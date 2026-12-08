@@ -225,6 +225,16 @@ button.wide { width: 100%; margin-top: 10px; }
 .bld.still { animation: none; }
 .bld img { display: block; width: 100%; }
 .bld i { position: absolute; right: -2px; top: -4px; min-width: 16px; padding: 0 3px; font-style: normal; font-size: 10px; line-height: 16px; text-align: center; color: var(--gold); background: #12110fd0; border: 1px solid #5a4c30; border-radius: 8px; }
+/* 干活的小人：4 帧横排动画图，脚底对准 left/top */
+.crew { position: absolute; display: block; background-size: 400% 100%; background-repeat: no-repeat; animation: crew-frames 0.9s steps(4) infinite, crew-in 1.6s ease-in both; pointer-events: none; }
+@keyframes crew-in { from, 55% { opacity: 0; } }
+@keyframes crew-frames { from { background-position-x: 0%; } to { background-position-x: 133.333%; } }
+.porter { position: absolute; left: var(--from); width: 0; height: 100%; animation: porter-walk 14s linear infinite alternate; pointer-events: none; }
+.porter-turn { position: absolute; left: 0; top: 0; width: 0; height: 100%; animation: porter-turn 28s steps(1) infinite; }
+.porter .crew { animation-duration: 0.8s, 1.6s; }
+@keyframes porter-walk { to { left: var(--to); } }
+@keyframes porter-turn { 50% { transform: scaleX(-1); } }
+@media (prefers-reduced-motion: reduce) { .crew, .porter, .porter-turn { animation: none; } }
 .campscene .lamp { position: absolute; left: 50.3%; top: 53.5%; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: #5a4a30; }
 .lit .lamp { background: #ffd58a; box-shadow: 0 0 6px 3px #e9a13b, 0 0 22px 10px #e9a13b66; animation: flicker 2.8s ease-in-out infinite; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }

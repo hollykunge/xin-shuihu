@@ -14,8 +14,8 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { GameState, Hero, JobId, Slot, Stats } from './core/types'
 import {
-  BUILDING_IMAGE, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
-  tileTexture, type TileKind,
+  BUILDING_IMAGE, CAMP_CREW, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, PORTER_PATH, ResIcon, Sprite,
+  SPRITES, storyArt, TILE_ICON, tileTexture, WORKER_HEIGHT, WORKER_META, WORKER_SHEET, type TileKind,
 } from './art'
 import { act, resetGame, save, useGame } from './store'
 
@@ -534,12 +534,48 @@ function sceneLayers(s: GameState): string[] {
   ]
 }
 
+/** 已建成的建筑里该出现哪些小人：有职业的按分配人数逐个出现，其余建成即有 */
+function campCrew(s: GameState, layers: string[]) {
+  const shown = new Set(layers)
+  const left: Partial<Record<JobId, number>> = { ...s.jobs }
+  const crew: { key: string; type: string; x: number; y: number; flip: boolean }[] = []
+  for (const c of CAMP_CREW) {
+    if (!shown.has(c.layer)) continue
+    let n = c.spots.length
+    if (c.job) {
+      n = Math.min(n, left[c.job] ?? 0)
+      left[c.job] = (left[c.job] ?? 0) - n
+    }
+    c.spots.slice(0, n).forEach(([x, y, flip], i) => crew.push({ key: `${c.layer}-${i}`, type: c.type, x, y, flip: !!flip }))
+  }
+  return crew
+}
+
+function Worker({ type, x, y, flip, delay }: { type: string; x: number; y: number; flip: boolean; delay: number }) {
+  const meta = WORKER_META[type]
+  if (!meta) return null
+  const ax = flip ? 1 - meta.ax : meta.ax
+  return (
+    <i
+      className="crew"
+      style={{
+        left: `${x}%`, top: `${y}%`, height: `${WORKER_HEIGHT * meta.h}%`, aspectRatio: meta.aspect,
+        backgroundImage: `url(${WORKER_SHEET[type]})`, animationDelay: `${-delay}s, 0s`,
+        transform: `translate(${-ax * 100}%, -100%)${flip ? ' scaleX(-1)' : ''}`,
+      }}
+    />
+  )
+}
+
 function CampScene({ s }: { s: GameState }) {
   const total = Object.values(s.buildings).reduce((a, b) => a + b, 0)
+  const layers = sceneLayers(s)
+  const crew = s.lampLit ? campCrew(s, layers) : []
+  const [px0, px1, py] = PORTER_PATH
   return (
     <div className={`campscene ${s.lampLit ? 'lit' : ''}`}>
       <img className="base" src={CAMP_IMAGE} alt="" draggable={false} />
-      {sceneLayers(s).map((id) => {
+      {layers.map((id) => {
         const [x, y, w] = CAMP_LAYOUT[id]
         const job = JOB_OF[id]
         return (
@@ -549,6 +585,14 @@ function CampScene({ s }: { s: GameState }) {
           </div>
         )
       })}
+      {crew.map(({ key, ...w }, i) => <Worker key={key} {...w} delay={(i * 0.37) % 1} />)}
+      {s.lampLit && s.population > 0 && (
+        <div className="porter" style={{ top: `${py}%`, ['--from' as string]: `${px0}%`, ['--to' as string]: `${px1}%` }}>
+          <div className="porter-turn">
+            <Worker type="porter" x={0} y={0} flip={false} delay={0} />
+          </div>
+        </div>
+      )}
       <div className="lamp" />
       {s.lampLit && (
         <div className="caption">
