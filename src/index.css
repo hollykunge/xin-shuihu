@@ -223,9 +223,9 @@ button.wide { width: 100%; margin-top: 10px; }
 .campscene .base { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bld { position: absolute; animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .bld.still { animation: none; }
-.bld img { display: block; width: 100%; filter: drop-shadow(1px 2px 2px #0007); }
+.bld img { display: block; width: 100%; }
 .bld i { position: absolute; right: -2px; top: -4px; min-width: 16px; padding: 0 3px; font-style: normal; font-size: 10px; line-height: 16px; text-align: center; color: var(--gold); background: #12110fd0; border: 1px solid #5a4c30; border-radius: 8px; }
-.campscene .lamp { position: absolute; left: 50%; top: 57%; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: #5a4a30; }
+.campscene .lamp { position: absolute; left: 50.3%; top: 53.5%; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: #5a4a30; }
 .lit .lamp { background: #ffd58a; box-shadow: 0 0 6px 3px #e9a13b, 0 0 22px 10px #e9a13b66; animation: flicker 2.8s ease-in-out infinite; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
 @keyframes flicker { 50% { opacity: 0.75; } }
