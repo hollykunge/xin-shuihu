@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# art-src 脚本运行时生成的缓存和预览
+art-src/refs/
+art-src/logs/
+art-src/workers/logs/
+art-src/workers/review/
+art-src/camp/layers/
+art-src/__pycache__/
+art-src/**/__pycache__/
