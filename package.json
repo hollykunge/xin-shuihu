@@ -8,10 +8,12 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "ios": "npm run build && cap sync ios",
+    "android": "npm run build && cap sync android",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
     "@capacitor/core": "^9.1.0",
     "@capacitor/ios": "^9.1.0",
     "react": "^19.3.1",
