@@ -18,9 +18,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
 
-def original_size(rel):
-    data = subprocess.check_output(['git', '-C', REPO, 'show', f'HEAD:src/assets/{rel}'])
-    return Image.open(io.BytesIO(data)).size
+# 新图没有旧版可对齐时的默认比例
+NEW_SIZE = {'card_bg': (1024, 1536)}
+
+
+def original_size(rel, kind):
+    r = subprocess.run(['git', '-C', REPO, 'show', f'HEAD:src/assets/{rel}'], capture_output=True)
+    if r.returncode == 0:
+        return Image.open(io.BytesIO(r.stdout)).size
+    return NEW_SIZE.get(kind, (1024, 1536))
 
 
 def trim(im):
@@ -55,6 +61,8 @@ def crop_aspect(im, aspect):
 def cap_for(key, kind, ow, oh):
     if kind in ('bg', 'camp_bg'):
         return 2048
+    if kind == 'card_bg':
+        return 1536
     if kind == 'camp':
         return min(1024, 4 * max(ow, oh))
     if key.startswith(('ic-', 'it-')):
@@ -70,8 +78,8 @@ for key in keys:
     src = Image.open(os.path.join(HERE, 'out', key + '.png'))
     for target in [key] + COPIES.get(key, []):
         rel = target.replace('__', '/') + '.webp'
-        ow, oh = original_size(rel)
-        if kind in ('bg', 'camp_bg'):
+        ow, oh = original_size(rel, kind)
+        if kind in ('bg', 'camp_bg', 'card_bg'):
             im = crop_aspect(src.convert('RGB'), ow / oh)
         else:
             im = trim(src.convert('RGBA'))
