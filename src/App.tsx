@@ -1,0 +1,642 @@
+import { useEffect, useState } from 'react'
+import type { BattleResult } from './core/battle'
+import {
+  assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild,
+  canEquip, canForge, canRecruit, cookRation, levelCap,
+  equip, expNeed, forge, formatRes, gatherWood, heroStats, idlePop, isStarving, jobUnlocked,
+  LAMP_COST, lightLamp, party, popCap, rates, recruit, recruitCost, tick, toggleParty,
+} from './core/camp'
+import {
+  BALANCE, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER,
+  MAPS, MAP_ORDER, REALMS, RES_NAME, RES_ORDER,
+} from './core/data'
+import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition } from './core/explore'
+import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
+import type { GameState, Hero, JobId, Slot, Stats } from './core/types'
+import {
+  BUILDING_IMAGE, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
+  tileTexture, type TileKind,
+} from './art'
+import { act, resetGame, save, useGame } from './store'
+
+type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
+interface BattleView { result: BattleResult; mapId: string; after?: string }
+
+export default function App() {
+  const s = useGame()
+  const [tab, setTab] = useState<Tab>('camp')
+  const [battle, setBattle] = useState<BattleView | null>(null)
+  const [visiting, setVisiting] = useState(false)
+  const [chronicle, setChronicle] = useState(false)
+  const beat = BEATS.find((b) => b.id === s.storyQueue[0])
+
+  useEffect(() => {
+    const t = setInterval(() => act((g) => { tick(g, 1); storyTick(g, 1) }), 1000)
+    const sv = setInterval(save, 5000)
+    const onHide = () => save()
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      clearInterval(t)
+      clearInterval(sv)
+      document.removeEventListener('visibilitychange', onHide)
+    }
+  }, [])
+
+  const tabs: [Tab, string, boolean][] = [
+    ['camp', '坞堡', true],
+    ['heroes', '部将', s.buildings.hall > 0],
+    ['forge', '军械', s.buildings.forge > 0],
+    ['gate', '出征', s.buildings.gate > 0],
+  ]
+
+  return (
+    <div className="app">
+      {s.expedition ? (
+        <ExpeditionView s={s} onBattle={setBattle} locked={!!battle} />
+      ) : (
+        <>
+          <ResBar s={s} />
+          <main className="scroll">
+            {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} />}
+            {tab === 'heroes' && <HeroesTab s={s} />}
+            {tab === 'forge' && <ForgeTab s={s} />}
+            {tab === 'gate' && <GateTab s={s} />}
+          </main>
+          {tabs.filter((t) => t[2]).length > 1 && (
+            <nav className="tabs">
+              {tabs.filter((t) => t[2]).map(([id, name]) => (
+                <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{name}</button>
+              ))}
+            </nav>
+          )}
+        </>
+      )}
+      {battle && <BattleOverlay {...battle} onClose={() => setBattle(null)} />}
+      {chronicle && <ChronicleOverlay s={s} onClose={() => setChronicle(false)} />}
+      {visiting && <VisitorOverlay s={s} onClose={() => setVisiting(false)} />}
+      {beat && !battle && !visiting && (
+        <StoryCard key={beat.id} art={beat.art} kicker="坞堡志" title={beat.title} text={beat.text}>
+          <button className="accent big" onClick={() => act(dismissStory)}>继续</button>
+        </StoryCard>
+      )}
+    </div>
+  )
+}
+
+// ---------- 通用 ----------
+
+const fmt = (n: number) => (n >= 100 ? Math.floor(n).toString() : (Math.floor(n * 10) / 10).toString())
+
+function ResBar({ s }: { s: GameState }) {
+  const r = rates(s)
+  const shown = RES_ORDER.filter((k) => s.res[k] > 0 || r[k] !== 0 || k === 'wood')
+  return (
+    <header className="resbar">
+      {shown.map((k) => (
+        <div key={k} className="res">
+          <ResIcon id={k} />
+          <span className="dim">{RES_NAME[k]}</span>
+          <b>{fmt(s.res[k])}</b>
+          {r[k] !== 0 && <i className={r[k] < 0 ? 'bad' : 'good'}>{r[k] > 0 ? '+' : ''}{r[k].toFixed(2)}</i>}
+        </div>
+      ))}
+    </header>
+  )
+}
+
+function Log({ s, lines }: { s: GameState; lines: number }) {
+  return (
+    <div className="log">
+      {s.log.slice(0, lines).map((t, i) => (
+        <p key={s.log.length - i} style={{ opacity: 1 - i / (lines + 1) }}>{t}</p>
+      ))}
+    </div>
+  )
+}
+
+function Section({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2><span>{title}</span>{right && <small>{right}</small>}</h2>
+      {children}
+    </section>
+  )
+}
+
+const statLine = (st: Partial<Stats>) =>
+  [st.hp && `生命 ${st.hp}`, st.atk && `攻击 ${st.atk}`, st.def && `防御 ${st.def}`, st.spd && `身手 ${st.spd}`].filter(Boolean).join('　')
+
+// ---------- 山门 ----------
+
+function CampTab({ s, onVisit, onChronicle }: { s: GameState; onVisit: () => void; onChronicle: () => void }) {
+  const visible = BUILDING_ORDER.filter((id) => buildingVisible(s, id) && s.buildings[id] < BUILDINGS[id].max)
+  const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
+  const visitor = currentVisitor(s)
+  return (
+    <>
+      <CampScene s={s} />
+      {visitor && (
+        <button className="visitor" onClick={onVisit}>
+          <span>寨门外有人等候</span>
+          <b>{visitor.title}</b>
+          <small>去看看 ›</small>
+        </button>
+      )}
+      <Log s={s} lines={4} />
+      <div className="row">
+        <button className="big" onClick={() => act(gatherWood)}>拾柴</button>
+        {!s.lampLit && (
+          <button className="big accent" disabled={!canAfford(s, LAMP_COST)} onClick={() => act(lightLamp)}>
+            点起灯火<small>{formatRes(LAMP_COST)}</small>
+          </button>
+        )}
+      </div>
+
+      {s.lampLit && (
+        <Section title="流民" right={`${s.population} / ${popCap(s)}　闲 ${idlePop(s)}`}>
+          {isStarving(s) && <p className="bad note">粮草吃完了，人人有气无力，产出大减。</p>}
+          {popCap(s) === 0 && <p className="dim note">没有住处，没人肯留下。</p>}
+          {jobs.map((j) => (
+            <div key={j} className="item">
+              <img className="bthumb" src={BUILDING_IMAGE[JOBS[j].building]} alt="" />
+              <div>
+                <b>{JOBS[j].name}</b>
+                <span className="dim">每人 {formatRes(JOBS[j].produces)}/秒</span>
+              </div>
+              <div className="stepper">
+                <button disabled={s.jobs[j] < 1} onClick={() => act((g) => assign(g, j, -1))}>−</button>
+                <b>{s.jobs[j]}</b>
+                <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, j, 1))}>＋</button>
+              </div>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      {s.buildings.kitchen > 0 && (
+        <Section title="伙房" right={`${BALANCE.grainPerRation} 粮草 → 1 干粮`}>
+          <div className="row">
+            <img className="bthumb" style={{ flex: 'none' }} src={BUILDING_IMAGE.kitchen} alt="" />
+            {[1, 10].map((n) => (
+              <button key={n} disabled={s.res.grain < n * BALANCE.grainPerRation} onClick={() => act((g) => cookRation(g, n))}>
+                做 {n} 份干粮
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {visible.length > 0 && (
+        <Section title="营造">
+          {visible.map((id) => (
+            <div key={id} className="item">
+              <img className={`bthumb ${s.buildings[id] > 0 ? '' : 'plan'}`} src={BUILDING_IMAGE[id]} alt="" />
+              <div>
+                <b>{BUILDINGS[id].name}{BUILDINGS[id].max > 1 && s.buildings[id] > 0 ? ` ×${s.buildings[id]}` : ''}</b>
+                <span className="dim">{BUILDINGS[id].desc}</span>
+              </div>
+              <button disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))}>
+                建造<small>{formatRes(buildingCost(s, id))}</small>
+              </button>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      {s.chronicle.length > 0 && (
+        <button className="wide" onClick={onChronicle}>坞堡志<small>已记 {s.chronicle.length} / {BEATS.length} 篇</small></button>
+      )}
+      <button className="ghost" onClick={() => confirm('确定抹掉全部进度，重新开始吗？') && resetGame()}>重新开始</button>
+    </>
+  )
+}
+
+// ---------- 弟子 ----------
+
+function HeroesTab({ s }: { s: GameState }) {
+  return (
+    <>
+      <Section title="招募" right={`${s.heroes.length} / ${BALANCE.maxHeroes}`}>
+        {CLASS_ORDER.map((c) => (
+          <div key={c} className="item">
+            <Sprite id={c} className="thumb" />
+            <div>
+              <b>{CLASSES[c].name}<em>{CLASSES[c].row === 'front' ? '前排' : '后排'}</em></b>
+              <span className="dim">{CLASSES[c].desc}{CLASSES[c].skill.name}：{CLASSES[c].skill.desc}</span>
+            </div>
+            <button disabled={!canRecruit(s, c)} onClick={() => act((g) => recruit(g, c))}>
+              招募<small>{formatRes(recruitCost(s, c))}</small>
+            </button>
+          </div>
+        ))}
+      </Section>
+      <Section title="帐下" right={`出战 ${party(s).length} / ${BALANCE.partySize}`}>
+        {s.heroes.length === 0 && <p className="dim note">帐下无人。</p>}
+        {s.heroes.map((h) => <HeroCard key={h.id} s={s} h={h} />)}
+      </Section>
+    </>
+  )
+}
+
+function HeroCard({ s, h }: { s: GameState; h: Hero }) {
+  const st = heroStats(h)
+  const atCap = h.level >= levelCap(h)
+  const cost = breakthroughCost(h)
+  const gear = (slot: Slot) => {
+    const options = ITEM_ORDER.filter((id) => ITEMS[id].slot === slot && ((s.items[id] ?? 0) > 0 || h[slot] === id))
+    return (
+      <select value={h[slot] ?? ''} onChange={(e) => act((g) => equip(g, h.id, slot, e.target.value || null))}>
+        <option value="">{slot === 'weapon' ? '无兵刃' : '无护甲'}</option>
+        {options.map((id) => (
+          <option key={id} value={id} disabled={!canEquip(h, id)}>
+            {ITEMS[id].name}（{canEquip(h, id) ? statLine(ITEMS[id].bonus) : `需${REALMS[ITEMS[id].realm!]}`}）
+          </option>
+        ))}
+      </select>
+    )
+  }
+  return (
+    <div className={`card ${h.inParty ? 'in' : ''}`}>
+      <div className="item plain">
+        <Sprite id={h.cls} className="thumb" />
+        <div>
+          <b>{h.name}<em>{CLASSES[h.cls].name} · {REALMS[h.realm]} {h.level} 级</em></b>
+          <span className="dim">{statLine(st)}</span>
+        </div>
+        <button className={h.inParty ? 'on' : ''} disabled={!h.inParty && party(s).length >= BALANCE.partySize} onClick={() => act((g) => toggleParty(g, h.id))}>
+          {h.inParty ? '出战中' : '留守'}
+        </button>
+      </div>
+      <div className="bar exp"><i style={{ width: `${(h.exp / expNeed(h.level)) * 100}%` }} /></div>
+      <div className="row">{gear('weapon')}{gear('armor')}</div>
+      {(h.weapon || h.armor) && (
+        <div className="gearicons">
+          {[h.weapon, h.armor].map((id) => id && ITEM_IMAGE[id] && <img key={id} src={ITEM_IMAGE[id]} alt={ITEMS[id].name} />)}
+        </div>
+      )}
+      {atCap && cost && (
+        <button className="accent wide" disabled={!canBreakthrough(s, h)} onClick={() => act((g) => breakthrough(g, h.id))}>
+          晋升{REALMS[h.realm + 1]}<small>{formatRes(cost)}</small>
+        </button>
+      )}
+      {atCap && !cost && <p className="dim note">已官至{REALMS[h.realm]}。</p>}
+    </div>
+  )
+}
+
+// ---------- 炼器 ----------
+
+function ForgeTab({ s }: { s: GameState }) {
+  return (
+    <Section title="铁匠铺">
+      {ITEM_ORDER.map((id) => (
+        <div key={id} className="item">
+          {ITEM_IMAGE[id] ? <img className="bthumb" src={ITEM_IMAGE[id]} alt="" /> : <span className="bthumb" />}
+          <div>
+            <b>{ITEMS[id].name}{(s.items[id] ?? 0) > 0 && <em>库存 {s.items[id]}</em>}</b>
+            <span className="dim">{statLine(ITEMS[id].bonus)}{ITEMS[id].realm ? `　需${REALMS[ITEMS[id].realm]}` : ''}</span>
+          </div>
+          <button disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))}>
+            打造<small>{formatRes(ITEMS[id].cost)}</small>
+          </button>
+        </div>
+      ))}
+      <p className="dim note">战功只能在寨外的战场上挣得。打好的兵甲到「部将」里穿戴。</p>
+    </Section>
+  )
+}
+
+// ---------- 出征准备 ----------
+
+function GateTab({ s }: { s: GameState }) {
+  const maxRation = Math.min(BALANCE.maxRation, Math.floor(s.res.ration))
+  const [ration, setRation] = useState(maxRation)
+  const r = Math.min(ration, maxRation)
+  return (
+    <>
+      <Section title="干粮" right={`携带 ${r} / 库存 ${Math.floor(s.res.ration)}`}>
+        <input type="range" min={0} max={Math.max(maxRation, 1)} value={r} disabled={maxRation === 0} onChange={(e) => setRation(+e.target.value)} />
+        <p className="dim note">每走一步吃一份。吃完之后每一步都会掉血。最多带 {BALANCE.maxRation} 份。</p>
+      </Section>
+      <Section title="去处" right={`出战 ${party(s).length} 人`}>
+        {party(s).length === 0 && <p className="bad note">还没有出战的部将。</p>}
+        {MAP_ORDER.map((id) => {
+          const m = MAPS[id]
+          const open = mapUnlocked(s, id)
+          return (
+            <div key={id} className="item">
+              <div className={`mapthumb ${open ? '' : 'locked'}`} style={{ backgroundImage: `url(${MAP_IMAGE[id]})` }} />
+              <div>
+                <b>{open ? m.name : '？？？'}{s.mapsCleared[id] && <em>已通</em>}</b>
+                <span className="dim">{open ? m.desc : `需先打通${MAPS[m.requires!].name}。`}</span>
+              </div>
+              <button className="accent" disabled={!canStart(s, id, r)} onClick={() => act((g) => startExpedition(g, id, r))}>出发</button>
+            </div>
+          )
+        })}
+      </Section>
+    </>
+  )
+}
+
+// ---------- 出征 ----------
+
+const TILE_KIND: Record<string, TileKind> = { c: 'chest', h: 'spring', e: 'event' }
+
+function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: BattleView) => void; locked: boolean }) {
+  const e = s.expedition!
+  const map = MAPS[e.mapId]
+  const team = party(s)
+  const [found, setFound] = useState<{ kind: 'chest' | 'spring' | 'event'; text: string } | null>(null)
+
+  const go = (dx: number, dy: number) => {
+    if (locked) return
+    const r = act((g) => move(g, dx, dy))
+    setFound(r.kind === 'chest' || r.kind === 'spring' || r.kind === 'event' ? { kind: r.kind, text: r.text ?? '' } : null)
+    if (r.battle) onBattle({ result: r.battle, mapId: map.id, after: r.wiped ? '全军覆没。战利品尽失。' : r.text })
+  }
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const d: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
+      if (d[ev.key]) {
+        ev.preventDefault()
+        go(...d[ev.key])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const w = map.grid[0].length
+  return (
+    <>
+      <header className="resbar scene-head" style={{ backgroundImage: `linear-gradient(#12110fb0, #12110fe8), url(${MAP_IMAGE[map.id]})` }}>
+        <div className="res"><b>{map.name}</b></div>
+        <div className="res"><span className="dim">干粮</span><b className={e.ration === 0 ? 'bad' : ''}>{e.ration}</b></div>
+        <div className="res"><span className="dim">行囊</span><b>{formatRes(e.loot) || '空'}</b></div>
+      </header>
+      <main className="scroll">
+        <div className="map" style={{ gridTemplateColumns: `repeat(${w}, 1fr)` }}>
+          {map.grid.flatMap((row, y) => [...row].map((ch, x) => {
+            const k = key(x, y)
+            const here = e.x === x && e.y === y
+            const near = Math.abs(e.x - x) + Math.abs(e.y - y) === 1
+            if (!e.seen[k]) return <div key={k} className="tile fog" />
+            const tex = { backgroundImage: `url(${tileTexture(ch === '#', x, y)})` }
+            if (ch === '#') return <div key={k} className="tile wall"><i className="tex" style={{ ...tex, filter: MAP_TINT[map.id] }} /></div>
+            const cleared = e.cleared[k]
+            const foe = map.legend[ch] && !cleared
+            const kind: TileKind | null = foe ? (ch === map.boss ? 'boss' : 'foe') : ch === 'S' ? 'gate' : cleared ? null : TILE_KIND[ch] ?? null
+            return (
+              <div key={k} className={`tile floor ${near ? 'near' : ''} ${here ? 'here' : ''}`} onClick={near ? () => go(x - e.x, y - e.y) : undefined}>
+                <i className="tex" style={{ ...tex, filter: MAP_TINT[map.id] }} />
+                {kind && <img src={TILE_ICON[kind]} className={`ticon t-${kind}`} alt="" draggable={false} />}
+                {here && <img src={TILE_ICON.me} className="ticon t-me" alt="" draggable={false} />}
+              </div>
+            )
+          }))}
+        </div>
+
+        <div className="team">
+          {team.map((h) => {
+            const max = heroStats(h).hp
+            return (
+              <div key={h.id} className={h.hp <= 0 ? 'down' : ''}>
+                <span>{h.name}<em>{CLASSES[h.cls].name} {h.level}</em></span>
+                <div className="bar hp"><i style={{ width: `${(h.hp / max) * 100}%` }} /></div>
+                <small className="dim">{h.hp} / {max}</small>
+              </div>
+            )
+          })}
+        </div>
+        {found && (
+          <div key={e.steps} className="found">
+            <img src={TILE_ICON[found.kind]} alt="" />
+            <p>{found.text}</p>
+          </div>
+        )}
+        <Log s={s} lines={3} />
+      </main>
+      <footer className="pad">
+        <button className={atStart(s) ? 'accent' : ''} onClick={() => (atStart(s) || confirm('不在入口，强行撤退会丢掉一半战利品。确定吗？')) && act(returnHome)}>
+          {atStart(s) ? '回寨' : '鸣金撤退'}
+        </button>
+        <div className="dpad">
+          <button className="u" onClick={() => go(0, -1)}>▲</button>
+          <button className="l" onClick={() => go(-1, 0)}>◀</button>
+          <button className="r" onClick={() => go(1, 0)}>▶</button>
+          <button className="d" onClick={() => go(0, 1)}>▼</button>
+        </div>
+      </footer>
+    </>
+  )
+}
+
+// ---------- 战斗回放 ----------
+
+// 站位：百分比坐标，x 从各自一侧算起，y 从场景底部算起
+const ALLY_SLOTS = { front: [[21, 7], [27, 21]], back: [[1, 7], [8, 21]] }
+const FOE_SLOTS = [[26, 6], [2, 6], [36, 22], [13, 22]]
+
+function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose: () => void }) {
+  const [step, setStep] = useState(0)
+  const [speed, setSpeed] = useState(1)
+  const done = step >= result.events.length
+
+  useEffect(() => {
+    if (done) return
+    const t = setTimeout(() => setStep((n) => n + 1), 700 / speed)
+    return () => clearTimeout(t)
+  }, [step, speed, done])
+
+  const hp = result.units.map((u) => u.hp)
+  for (const ev of result.events.slice(0, step)) for (const h of ev.hits) hp[h.target] = h.hp
+  const last = step > 0 ? result.events[step - 1] : null
+
+  const placed = (() => {
+    const used = { front: 0, back: 0 }
+    let foe = 0
+    return result.units.map((u) => {
+      if (u.side === 1) return FOE_SLOTS[foe++ % FOE_SLOTS.length]
+      const slots = ALLY_SLOTS[u.row]
+      return slots[used[u.row]++ % slots.length]
+    })
+  })()
+
+  return (
+    <div className="overlay">
+      <div className="scene" style={{ backgroundImage: `url(${MAP_IMAGE[mapId]})` }}>
+        {result.units.map((u) => {
+          const [x, y] = placed[u.idx]
+          const hit = last?.hits.find((h) => h.target === u.idx)
+          const acting = last?.actor === u.idx
+          const dead = hp[u.idx] <= 0
+          const size = SPRITES[u.key]?.size ?? 30
+          return (
+            <div
+              key={u.idx}
+              className={`actor ${u.side ? 'foe' : 'ally'} ${dead ? 'dead' : ''}`}
+              style={{ [u.side ? 'right' : 'left']: `${x}%`, bottom: `${y}%`, height: `${size}%`, zIndex: 100 - y }}
+            >
+              <div className="tag">
+                <span>{u.name}</span>
+                <div className={`bar ${u.side ? 'foehp' : 'hp'}`}><i style={{ width: `${(hp[u.idx] / u.maxHp) * 100}%` }} /></div>
+              </div>
+              <div key={acting ? `a${step}` : hit ? `h${step}` : 'idle'} className={`body ${acting ? (last?.skill ? 'cast' : 'lunge') : ''} ${hit && hit.amount > 0 ? 'hurt' : ''}`}>
+                <Sprite id={u.key} />
+              </div>
+              {hit && <b key={step} className={`pop ${hit.amount < 0 ? 'good' : 'bad'}`}>{hit.amount < 0 ? `+${-hit.amount}` : `-${hit.amount}`}</b>}
+            </div>
+          )
+        })}
+        {last?.skill && <div key={step} className="skillname">{last.skill}</div>}
+      </div>
+      <div className="blog">
+        {result.events.slice(Math.max(0, step - 6), step).reverse().map((ev, i) => (
+          <p key={step - i} style={{ opacity: 1 - i * 0.16 }} className={ev.skill ? 'skill' : ''}>{ev.text}</p>
+        ))}
+        {step === 0 && <p>狭路相逢。</p>}
+      </div>
+      <footer className="pad">
+        {done ? (
+          <>
+            <p className={result.win ? 'good' : 'bad'}>{after ?? (result.win ? '战胜。' : '战败。')}</p>
+            <button className="accent big" onClick={onClose}>继续</button>
+          </>
+        ) : (
+          <div className="row">
+            <button onClick={() => setSpeed(speed === 1 ? 3 : 1)}>{speed === 1 ? '加速' : '常速'}</button>
+            <button onClick={() => setStep(result.events.length)}>跳过</button>
+          </div>
+        )}
+      </footer>
+    </div>
+  )
+}
+
+// ---------- 山门全景 ----------
+
+// 每座建筑在全景里的位置：[横向中心 %, 离地 %, 宽度 %]
+// 全景里从远到近的叠放顺序；每层何时出现由 show 决定
+const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
+function sceneLayers(s: GameState): string[] {
+  const b = s.buildings
+  const on = (id: string, yes: boolean) => (yes ? [id] : [])
+  return [
+    ...on('lumber', b.lumber > 0), ...on('mine', b.mine > 0),
+    ...['hut3', 'hut4', 'hut1', 'hut2'].filter((id) => b.hut >= Number(id.slice(3))),
+    ...on('hall', b.hall > 0),
+    ...['hut5', 'hut6'].filter((id) => b.hut >= Number(id.slice(3))),
+    ...on('field2', b.field >= 2), ...on('field1', b.field >= 1),
+    ...on('array', b.array > 0), ...on('tree', !!s.landmarks.tree), ...on('kitchen', b.kitchen > 0), ...on('forge', b.forge > 0),
+    ...on('stele', !!s.landmarks.stele), 'front', ...on('gate', b.gate > 0), ...on('field3', b.field >= 3),
+  ]
+}
+
+function CampScene({ s }: { s: GameState }) {
+  const total = Object.values(s.buildings).reduce((a, b) => a + b, 0)
+  return (
+    <div className={`campscene ${s.lampLit ? 'lit' : ''}`}>
+      <img className="base" src={CAMP_IMAGE} alt="" draggable={false} />
+      {sceneLayers(s).map((id) => {
+        const [x, y, w] = CAMP_LAYOUT[id]
+        const job = JOB_OF[id]
+        return (
+          <div key={id} className={`bld ${id === 'front' ? 'still' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+            <img src={CAMP_LAYER[id]} alt="" draggable={false} />
+            {job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
+          </div>
+        )
+      })}
+      <div className="lamp" />
+      {s.lampLit && (
+        <div className="caption">
+          {total === 0 ? '一盏灯，一圈残墙。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　部将 ${s.heroes.length} 人` : ''}`}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------- 剧情与来客 ----------
+
+function StoryCard({ art, kicker, title, text, children }: { art: string; kicker: string; title: string; text: string; children: React.ReactNode }) {
+  const a = storyArt(art)
+  return (
+    <div className="overlay story">
+      <div className="storyart" style={{ backgroundImage: `url(${a.bg})` }}>
+        {a.icon && <img src={a.icon} alt="" />}
+      </div>
+      <div className="storytext">
+        <small className="dim">{kicker}</small>
+        <h3>{title}</h3>
+        {text.split('\n\n').map((p, i) => <p key={i} style={{ animationDelay: `${0.25 + i * 0.35}s` }}>{p}</p>)}
+      </div>
+      <footer className="pad">{children}</footer>
+    </div>
+  )
+}
+
+function VisitorOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
+  const v = currentVisitor(s)
+  // 选完之后来客就从存档里清掉了，所以把当时的来客和结局留在本地
+  const [shown] = useState(v)
+  const [result, setResult] = useState<string | null>(null)
+  // 没有来客却被打开（比如来客已被处理），直接关掉，免得挡住后面的剧情
+  useEffect(() => {
+    if (!shown) onClose()
+  }, [shown, onClose])
+  if (!shown) return null
+  if (result !== null) {
+    return (
+      <StoryCard art={shown.art} kicker="来客" title={shown.title} text={result}>
+        <button className="accent big" onClick={onClose}>继续</button>
+      </StoryCard>
+    )
+  }
+  return (
+    <StoryCard art={shown.art} kicker="来客" title={shown.title} text={shown.text}>
+      {shown.options.map((o, i) => (
+        <button key={i} className={i === 0 ? 'accent' : ''} disabled={!canChoose(s, o)} onClick={() => setResult(act((g) => chooseVisitor(g, i)) ?? '')}>
+          {o.label}
+          {(o.cost || o.hint) && <small>{[o.cost && `花费 ${formatRes(o.cost)}`, o.hint].filter(Boolean).join('　')}</small>}
+        </button>
+      ))}
+      <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>让他们再等等</button>
+    </StoryCard>
+  )
+}
+
+function ChronicleOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const beat = BEATS.find((b) => b.id === open)
+  if (beat) {
+    return (
+      <StoryCard art={beat.art} kicker="坞堡志" title={beat.title} text={beat.text}>
+        <button className="big" onClick={() => setOpen(null)}>合上</button>
+      </StoryCard>
+    )
+  }
+  return (
+    <div className="overlay story">
+      <div className="storytext">
+        <small className="dim">已记 {s.chronicle.length} / {BEATS.length} 篇</small>
+        <h3>坞堡志</h3>
+        {s.chronicle.map((id, i) => {
+          const b = BEATS.find((x) => x.id === id)
+          if (!b) return null
+          const a = storyArt(b.art)
+          return (
+            <button key={id} className="chapter" onClick={() => setOpen(id)}>
+              <span className="chthumb" style={{ backgroundImage: `url(${a.bg})` }}>{a.icon && <img src={a.icon} alt="" />}</span>
+              <span>第 {i + 1} 篇<b>{b.title}</b></span>
+            </button>
+          )
+        })}
+        {s.chronicle.length < BEATS.length && <p className="dim note" style={{ opacity: 1, animation: 'none' }}>后面的还没有发生。</p>}
+      </div>
+      <footer className="pad"><button className="big" onClick={onClose}>合上</button></footer>
+    </div>
+  )
+}
