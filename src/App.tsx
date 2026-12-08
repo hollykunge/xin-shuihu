@@ -14,9 +14,10 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { GameState, Hero, JobId, Slot, Stats } from './core/types'
 import {
-  BUILDING_IMAGE, CAMP_CREW, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, PORTER_PATH, ResIcon, Sprite,
-  SPRITES, storyArt, TILE_ICON, tileTexture, WORKER_HEIGHT, WORKER_META, WORKER_SHEET, type TileKind,
+  BUILDING_IMAGE, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
+  tileTexture, type TileKind,
 } from './art'
+import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
 import { act, resetGame, save, useGame } from './store'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
@@ -534,36 +535,42 @@ function sceneLayers(s: GameState): string[] {
   ]
 }
 
-/** 已建成的建筑里该出现哪些小人：有职业的按分配人数逐个出现，其余建成即有 */
-function campCrew(s: GameState, layers: string[]) {
-  const shown = new Set(layers)
-  const left: Partial<Record<JobId, number>> = { ...s.jobs }
-  const crew: { key: string; type: string; x: number; y: number; flip: boolean }[] = []
-  for (const c of CAMP_CREW) {
-    if (!shown.has(c.layer)) continue
-    let n = c.spots.length
-    if (c.job) {
-      n = Math.min(n, left[c.job] ?? 0)
-      left[c.job] = (left[c.job] ?? 0) - n
-    }
-    c.spots.slice(0, n).forEach(([x, y, flip], i) => crew.push({ key: `${c.layer}-${i}`, type: c.type, x, y, flip: !!flip }))
-  }
-  return crew
-}
+const CREW_STYLE = crewCss()
+/** 走一步大约前进自身身高的 0.4 倍，按这个算挑夫走一趟要多久，免得脚底打滑 */
+const PORTER_STRIDE_MS = cycleMs('porter') / 2
 
-function Worker({ type, x, y, flip, delay }: { type: string; x: number; y: number; flip: boolean; delay: number }) {
+/** 一个干活的小人。外层定位到脚底，里面依次是：左右挪动、转身、砸中时一沉、换帧 */
+function Worker({ id, type, x, y, flip, walk }: { id: string; type: string; x: number; y: number; flip: boolean; walk?: boolean }) {
   const meta = WORKER_META[type]
-  if (!meta) return null
-  const ax = flip ? 1 - meta.ax : meta.ax
+  const motion = WORKER_MOTION[type]
+  if (!meta || !motion) return null
+  const r = jitter(id)
+  const speed = walk ? 1 : 0.88 + r * 0.26 // 每人快慢略有不同
+  const dur = `${((cycleMs(type) * speed) / 1000).toFixed(2)}s`
+  const delay = `${(-r * cycleMs(type) * speed / 1000).toFixed(2)}s`
+  const origin = `${meta.ax * 100}% 100%`
   return (
     <i
       className="crew"
-      style={{
-        left: `${x}%`, top: `${y}%`, height: `${WORKER_HEIGHT * meta.h}%`, aspectRatio: meta.aspect,
-        backgroundImage: `url(${WORKER_SHEET[type]})`, animationDelay: `${-delay}s, 0s`,
-        transform: `translate(${-ax * 100}%, -100%)${flip ? ' scaleX(-1)' : ''}`,
-      }}
-    />
+      style={{ left: `${x}%`, top: `${y}%`, height: `${WORKER_HEIGHT * meta.h}%`, aspectRatio: meta.aspect, transform: `translate(${-meta.ax * 100}%, -100%)` }}
+    >
+      <i className={`crew-m${motion.roam ? ' roam' : ''}`} style={motion.roam ? { ['--roam' as string]: motion.roam * (flip ? -1 : 1), animationDuration: `${7 + r * 4}s`, animationDelay: `${-r * 9}s` } : undefined}>
+        <i
+          className={`crew-t${motion.turn ? ' turn' : ''}`}
+          style={{ transformOrigin: origin, transform: flip ? 'scaleX(-1)' : undefined, ...(motion.turn ? { animationDuration: `${14 + r * 10}s`, animationDelay: `${-r * 20}s` } : {}) }}
+        >
+          <i className="crew-b" style={{ transformOrigin: origin, animation: motion.impact !== undefined ? `crew-s-${type} ${dur} ${delay} infinite` : undefined }}>
+            <img
+              className="crew-strip"
+              src={WORKER_SHEET[type]}
+              alt=""
+              draggable={false}
+              style={{ width: `${meta.frames * 100}%`, animation: `crew-f-${type} ${dur} ${delay} infinite step-end` }}
+            />
+          </i>
+        </i>
+      </i>
+    </i>
   )
 }
 
@@ -572,6 +579,10 @@ function CampScene({ s }: { s: GameState }) {
   const layers = sceneLayers(s)
   const crew = s.lampLit ? campCrew(s, layers) : []
   const [px0, px1, py] = PORTER_PATH
+  // 走一趟需要的步数 × 每步时长，来回各一趟
+  const porterMeta = WORKER_META.porter
+  const stepWidth = ((WORKER_HEIGHT / porterMeta.h) * 0.4 * 2) / 3 // 一步的长度，占全景宽度的百分比（全景 3:2）
+  const walkMs = ((px1 - px0) / stepWidth) * PORTER_STRIDE_MS
   return (
     <div className={`campscene ${s.lampLit ? 'lit' : ''}`}>
       <img className="base" src={CAMP_IMAGE} alt="" draggable={false} />
@@ -585,11 +596,12 @@ function CampScene({ s }: { s: GameState }) {
           </div>
         )
       })}
-      {crew.map(({ key, ...w }, i) => <Worker key={key} {...w} delay={(i * 0.37) % 1} />)}
+      <style>{CREW_STYLE}</style>
+      {crew.map(({ key, ...w }) => <Worker key={key} id={key} {...w} />)}
       {s.lampLit && s.population > 0 && (
-        <div className="porter" style={{ top: `${py}%`, ['--from' as string]: `${px0}%`, ['--to' as string]: `${px1}%` }}>
-          <div className="porter-turn">
-            <Worker type="porter" x={0} y={0} flip={false} delay={0} />
+        <div className="porter" style={{ ['--dx' as string]: px1 - px0, animationDuration: `${(walkMs * 2) / 1000}s` }}>
+          <div className="porter-turn" style={{ left: `${px0}%`, top: `${py}%`, animationDuration: `${(walkMs * 2) / 1000}s` }}>
+            <Worker id="porter" type="porter" x={0} y={0} flip={false} walk />
           </div>
         </div>
       )}

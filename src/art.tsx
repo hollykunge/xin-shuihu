@@ -15,8 +15,7 @@ import icSpring from './assets/ic-spring.webp'
 import icStele from './assets/ic-stele.webp'
 import spBody from './assets/sp-body.webp'
 import pilgrim from './assets/sp-pilgrim.webp'
-import workerMeta from './assets/workers/workers.json'
-import type { JobId, ResId } from './core/types'
+import type { ResId } from './core/types'
 
 export const CAMP_IMAGE = camp
 /** 坞堡全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
@@ -25,44 +24,6 @@ export const CAMP_LAYER: Record<string, string> = Object.fromEntries(
 )
 export const CAMP_LAYOUT = campLayout as unknown as Record<string, [number, number, number]>
 export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar }
-
-/** 坞堡里干活的小人：每种一条 4 帧动画图。aspect 为单帧宽高比，ax 为脚底在单帧里的横向位置（0~1），h 为单帧高度与人物身高之比 */
-export const WORKER_SHEET: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('./assets/workers/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
-)
-export const WORKER_META = workerMeta as Record<string, { aspect: number; ax: number; h: number }>
-/** 小人站的位置：[脚底横向 %, 脚底纵向 %, 是否朝左]，坐标与全景图层相同 */
-type Spot = [number, number, boolean?]
-export interface CrewDef {
-  /** 跟随哪个全景图层出现 */
-  layer: string
-  type: string
-  spots: Spot[]
-  /** 有对应职业时，按分配到该职业的人数逐个出现；同职业的多个图层按顺序填满 */
-  job?: JobId
-}
-export const CAMP_CREW: CrewDef[] = [
-  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[3.5, 49], [7, 53.5], [4.5, 57.5]] },
-  { layer: 'field2', type: 'farmer', job: 'farmer', spots: [[92.5, 51], [96, 55, true], [93, 59]] },
-  { layer: 'field3', type: 'farmer', job: 'farmer', spots: [[3.5, 69], [7, 73], [4.5, 78]] },
-  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[4.5, 37.5], [9.5, 37.5, true]] },
-  { layer: 'mine', type: 'miner', job: 'miner', spots: [[92, 34.5], [98.5, 35, true]] },
-  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[61.5, 77.5], [69, 78], [75.5, 72.5, true]] },
-  { layer: 'forge', type: 'smith', spots: [[24, 78]] },
-  { layer: 'kitchen', type: 'cook', spots: [[79.5, 29.5, true]] },
-  { layer: 'hall', type: 'guard', spots: [[45.5, 37.5], [55, 37.5, true]] },
-  { layer: 'gate', type: 'guard', spots: [[44.5, 73], [55.5, 73, true]] },
-  { layer: 'hut1', type: 'sweeper', spots: [[26, 29.5, true]] },
-  { layer: 'hut3', type: 'sweeper', spots: [[26, 41.5, true]] },
-  { layer: 'hut5', type: 'sweeper', spots: [[26, 53.5, true]] },
-  { layer: 'hut2', type: 'sweeper', spots: [[74.5, 41.5]] },
-  { layer: 'hut4', type: 'sweeper', spots: [[74.5, 53.5]] },
-  { layer: 'hut6', type: 'sweeper', spots: [[74.5, 65.5]] },
-]
-/** 挑夫在两座民居和广场之间来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
-export const PORTER_PATH = [28, 42, 59.5] as const
-/** 小人身高，占全景高度的百分比 */
-export const WORKER_HEIGHT = 4.6
 
 // 墙和地面各有几种变体，按坐标挑一张，避免整片重复
 const tiles = import.meta.glob<string>('./assets/tile-*.webp', { eager: true, import: 'default' })

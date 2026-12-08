@@ -225,16 +225,22 @@ button.wide { width: 100%; margin-top: 10px; }
 .bld.still { animation: none; }
 .bld img { display: block; width: 100%; }
 .bld i { position: absolute; right: -2px; top: -4px; min-width: 16px; padding: 0 3px; font-style: normal; font-size: 10px; line-height: 16px; text-align: center; color: var(--gold); background: #12110fd0; border: 1px solid #5a4c30; border-radius: 8px; }
-/* 干活的小人：4 帧横排动画图，脚底对准 left/top */
-.crew { position: absolute; display: block; background-size: 400% 100%; background-repeat: no-repeat; animation: crew-frames 0.9s steps(4) infinite, crew-in 1.6s ease-in both; pointer-events: none; }
+/* 干活的小人：外层脚底定位；里面依次是左右挪动、转身、砸中一沉、换帧。全部用 transform/translate/scale 动画，不占主线程 */
+.crew { position: absolute; display: block; pointer-events: none; animation: crew-in 1.6s ease-in both; }
+.crew i { position: absolute; inset: 0; display: block; }
+.crew-b { overflow: hidden; }
+.crew-strip { display: block; height: 100%; max-width: none; will-change: transform; }
+.crew-m.roam { animation: crew-roam 9s ease-in-out infinite alternate; }
+.crew-t.turn { animation: crew-turn 18s step-end infinite; }
 @keyframes crew-in { from, 55% { opacity: 0; } }
-@keyframes crew-frames { from { background-position-x: 0%; } to { background-position-x: 133.333%; } }
-.porter { position: absolute; left: var(--from); width: 0; height: 100%; animation: porter-walk 14s linear infinite alternate; pointer-events: none; }
-.porter-turn { position: absolute; left: 0; top: 0; width: 0; height: 100%; animation: porter-turn 28s steps(1) infinite; }
-.porter .crew { animation-duration: 0.8s, 1.6s; }
-@keyframes porter-walk { to { left: var(--to); } }
-@keyframes porter-turn { 50% { transform: scaleX(-1); } }
-@media (prefers-reduced-motion: reduce) { .crew, .porter, .porter-turn { animation: none; } }
+@keyframes crew-roam { from { translate: calc(var(--roam) * -50%) 0; } to { translate: calc(var(--roam) * 50%) 0; } }
+@keyframes crew-turn { 0%, 100% { scale: 1 1; } 62% { scale: -1 1; } 80% { scale: 1 1; } }
+/* 挑夫：整层横移（来回一趟），中途掉头 */
+.porter { position: absolute; inset: 0; pointer-events: none; animation: porter-walk 10s linear infinite; }
+.porter-turn { position: absolute; width: 0; height: 100%; animation: porter-turn 10s step-end infinite; }
+@keyframes porter-walk { 50% { translate: calc(var(--dx) * 1%) 0; } }
+@keyframes porter-turn { 0%, 100% { scale: 1 1; } 50% { scale: -1 1; } }
+@media (prefers-reduced-motion: reduce) { .crew, .crew *, .porter, .porter-turn { animation: none !important; } }
 .campscene .lamp { position: absolute; left: 50.3%; top: 53.5%; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: #5a4a30; }
 .lit .lamp { background: #ffd58a; box-shadow: 0 0 6px 3px #e9a13b, 0 0 22px 10px #e9a13b66; animation: flicker 2.8s ease-in-out infinite; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
