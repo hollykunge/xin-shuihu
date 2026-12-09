@@ -12,12 +12,13 @@ import {
 } from './core/data'
 import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition } from './core/explore'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
-import type { GameState, Hero, JobId, Slot, Stats } from './core/types'
+import type { BuildingId, GameState, Hero, JobId, Slot, Stats } from './core/types'
 import {
-  BUILDING_IMAGE, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, HERO_CARD_BG, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
+  BUILDING_IMAGE, CAMP_ASPECT, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
   tileTexture, type TileKind,
 } from './art'
 import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
+import { LANDMARKS, sceneSpots, SPOTS, spotBuilding, spotName } from './places'
 import { act, resetGame, save, useGame } from './store'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
@@ -58,7 +59,7 @@ export default function App() {
         <>
           <ResBar s={s} />
           <main className="scroll">
-            {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} />}
+            {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onGo={setTab} />}
             {tab === 'heroes' && <HeroesTab s={s} />}
             {tab === 'forge' && <ForgeTab s={s} />}
             {tab === 'gate' && <GateTab s={s} />}
@@ -129,13 +130,15 @@ const statLine = (st: Partial<Stats>) =>
 
 // ---------- 山寨 ----------
 
-function CampTab({ s, onVisit, onChronicle }: { s: GameState; onVisit: () => void; onChronicle: () => void }) {
+function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Tab) => void }) {
+  const [place, setPlace] = useState<string | null>(null)
   const visible = BUILDING_ORDER.filter((id) => buildingVisible(s, id) && s.buildings[id] < BUILDINGS[id].max)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
   const visitor = currentVisitor(s)
   return (
     <>
-      <CampScene s={s} />
+      <CampScene s={s} onPick={setPlace} />
+      {place && <PlaceSheet s={s} place={place} onClose={() => setPlace(null)} onGo={(t) => { setPlace(null); onGo(t) }} />}
       {visitor && (
         <button className="visitor" onClick={onVisit}>
           <span>山门外有人等候</span>
@@ -530,17 +533,15 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 // 每座建筑在全景里的位置：[横向中心 %, 离地 %, 宽度 %]
 // 全景里从远到近的叠放顺序；每层何时出现由 show 决定
 const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
+/** 全景里从远到近（从上到下）的叠放顺序；每层何时出现由建造情况决定 */
 function sceneLayers(s: GameState): string[] {
   const b = s.buildings
   const on = (id: string, yes: boolean) => (yes ? [id] : [])
+  const hut = (n: number) => on(`hut${n}`, b.hut >= n)
   return [
-    ...on('lumber', b.lumber > 0), ...on('mine', b.mine > 0),
-    ...['hut3', 'hut4', 'hut1', 'hut2'].filter((id) => b.hut >= Number(id.slice(3))),
-    ...on('hall', b.hall > 0),
-    ...['hut5', 'hut6'].filter((id) => b.hut >= Number(id.slice(3))),
-    ...on('field2', b.field >= 2), ...on('field1', b.field >= 1),
-    ...on('array', b.array > 0), ...on('tree', !!s.landmarks.tree), ...on('kitchen', b.kitchen > 0), ...on('forge', b.forge > 0),
-    ...on('stele', !!s.landmarks.stele), 'front', ...on('gate', b.gate > 0), ...on('field3', b.field >= 3),
+    ...on('hall', b.hall > 0), ...on('kitchen', b.kitchen > 0), ...hut(1), ...hut(2), ...hut(3), ...on('tree', !!s.landmarks.tree),
+    ...hut(4), ...hut(5), ...on('forge', b.forge > 0), ...hut(6), ...on('gate', b.gate > 0), ...on('lumber', b.lumber > 0),
+    ...on('mine', b.mine > 0), ...on('stele', !!s.landmarks.stele), ...on('field1', b.field > 0), ...on('array', b.array > 0),
   ]
 }
 
@@ -583,14 +584,14 @@ function Worker({ id, type, x, y, flip, walk }: { id: string; type: string; x: n
   )
 }
 
-function CampScene({ s }: { s: GameState }) {
+function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void }) {
   const total = Object.values(s.buildings).reduce((a, b) => a + b, 0)
   const layers = sceneLayers(s)
   const crew = s.seized ? campCrew(s, layers) : []
   const [px0, px1, py] = PORTER_PATH
   // 走一趟需要的步数 × 每步时长，来回各一趟
   const porterMeta = WORKER_META.porter
-  const stepWidth = ((WORKER_HEIGHT / porterMeta.h) * 0.4 * 2) / 3 // 一步的长度，占全景宽度的百分比（全景 3:2）
+  const stepWidth = (WORKER_HEIGHT / porterMeta.h) * 0.4 * CAMP_ASPECT // 一步的长度，占全景宽度的百分比
   const walkMs = ((px1 - px0) / stepWidth) * PORTER_STRIDE_MS
   return (
     <div className={`campscene ${s.seized ? 'lit' : ''}`}>
@@ -599,7 +600,7 @@ function CampScene({ s }: { s: GameState }) {
         const [x, y, w] = CAMP_LAYOUT[id]
         const job = JOB_OF[id]
         return (
-          <div key={id} className={`bld ${id === 'front' ? 'still' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+          <div key={id} className="bld" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
             <img src={CAMP_LAYER[id]} alt="" draggable={false} />
             {job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
           </div>
@@ -614,12 +615,85 @@ function CampScene({ s }: { s: GameState }) {
           </div>
         </div>
       )}
-      <div className="lamp" />
+      {sceneSpots(s).map(({ spot, state }) => {
+        const [x0, y0, x1, y1] = SPOTS[spot]
+        return (
+          <button
+            key={spot}
+            className={`spot ${state}`}
+            style={{ left: `${x0}%`, top: `${y0}%`, width: `${x1 - x0}%`, height: `${y1 - y0}%` }}
+            onClick={() => onPick(spot)}
+            aria-label={spotName(spot)}
+          >
+            {state === 'plan' && <span>＋ {spotName(spot)}</span>}
+          </button>
+        )
+      })}
       {s.seized && (
         <div className="caption">
-          {total === 0 ? '火并之后，一片焦土。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　好汉 ${s.heroes.length} 人` : ''}`}
+          {total === 0 ? '火并之后，一片焦土。点画面里的标记开始营造。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　好汉 ${s.heroes.length} 人` : ''}　点地点查看`}
         </div>
       )}
+    </div>
+  )
+}
+
+/** 点了全景里的某个地点后弹出的面板：看介绍、建造、派人、去对应的页面 */
+function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; onClose: () => void; onGo: (t: Tab) => void }) {
+  const b = spotBuilding(place)
+  const lm = LANDMARKS[place]
+  const def = b ? BUILDINGS[b] : null
+  const job = b ? JOB_ORDER.find((j) => JOBS[j].building === b) : undefined
+  const icon = b ? BUILDING_IMAGE[b] : lm?.icon ? LANDMARK_IMAGE[lm.icon] : undefined
+  const built = b ? s.buildings[b] : 0
+  const go: Partial<Record<BuildingId, [Tab, string]>> = { hall: ['heroes', '招纳好汉'], forge: ['forge', '打造兵甲'], gate: ['gate', '下山出征'] }
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="item plain">
+          {icon && <img className="bthumb" src={icon} alt="" />}
+          <div>
+            <b>{spotName(place)}{b && def!.max > 1 && built > 0 && <em>{built} 座</em>}</b>
+            <span className="dim">{lm ? lm.text(s) : def!.desc}</span>
+          </div>
+        </div>
+        {b === 'hut' && built > 0 && <p className="dim note">流民 {s.population} / {popCap(s)}，闲着的 {idlePop(s)} 人。</p>}
+        {job && built > 0 && (
+          <div className="item">
+            <div>
+              <b>{JOBS[job].name}</b>
+              <span className="dim">每人 {formatRes(JOBS[job].produces)}/秒　闲着的 {idlePop(s)} 人</span>
+            </div>
+            <div className="stepper">
+              <button disabled={s.jobs[job] < 1} onClick={() => act((g) => assign(g, job, -1))}>−</button>
+              <b>{s.jobs[job]}</b>
+              <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, job, 1))}>＋</button>
+            </div>
+          </div>
+        )}
+        {b === 'kitchen' && built > 0 && (
+          <div className="row">
+            {[1, 10].map((n) => (
+              <button key={n} disabled={s.res.grain < n * BALANCE.grainPerRation} onClick={() => act((g) => cookRation(g, n))}>
+                做 {n} 份干粮<small>{formatRes({ grain: n * BALANCE.grainPerRation })}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {b && built > 0 && go[b] && (
+          <button className="accent wide" onClick={() => onGo(go[b]![0])}>{go[b]![1]}</button>
+        )}
+        {b && built < def!.max && (
+          buildingVisible(s, b) ? (
+            <button className={`wide ${built === 0 ? 'accent' : ''}`} disabled={!canBuild(s, b)} onClick={() => act((g) => build(g, b))}>
+              {built === 0 ? '建造' : '再建一座'}<small>{formatRes(buildingCost(s, b))}</small>
+            </button>
+          ) : (
+            <p className="dim note">要先建成{BUILDINGS[def!.requires!].name}。</p>
+          )
+        )}
+        <button className="ghost" style={{ marginTop: 8 }} onClick={onClose}>合上</button>
+      </div>
     </div>
   )
 }

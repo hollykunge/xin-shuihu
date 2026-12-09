@@ -1,4 +1,4 @@
-"""Render the fully-built camp scene like the game does (3:2 box, layers by layers.json).
+"""Render the fully-built camp scene like the game does (2:3 box, layers by layers.json).
 Usage: python camp.py <out.png> [git-rev]   (no rev = working tree)"""
 import io
 import os
@@ -9,8 +9,8 @@ import sys
 from PIL import Image
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ORDER = ['lumber', 'mine', 'hut3', 'hut4', 'hut1', 'hut2', 'hall', 'hut5', 'hut6', 'field2', 'field1',
-         'array', 'tree', 'kitchen', 'forge', 'stele', 'front', 'gate', 'field3']
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'camp'))
+from plan import LAYER_ORDER as ORDER  # noqa: E402
 rev = sys.argv[2] if len(sys.argv) > 2 else None
 
 
@@ -20,7 +20,7 @@ def load(rel):
     return Image.open(f'{REPO}/src/assets/{rel}')
 
 
-W, H = 1536, 1024
+W, H = 1024, 1536
 layout = json.loads(load('camp/layers.json').tobytes() if False else open(f'{REPO}/src/assets/camp/layers.json').read())
 scene = load('camp/base.webp').convert('RGBA').resize((W, H), Image.LANCZOS)
 for id in ORDER:

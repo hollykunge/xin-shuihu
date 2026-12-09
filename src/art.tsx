@@ -12,8 +12,6 @@ import icMe from './assets/ic-me.webp'
 import icGate from './assets/ic-gate.webp'
 import icSpring from './assets/ic-spring.webp'
 import icStele from './assets/ic-stele.webp'
-import spBody from './assets/sp-body.webp'
-import pilgrim from './assets/sp-pilgrim.webp'
 import type { ResId } from './core/types'
 
 export const CAMP_IMAGE = camp
@@ -22,6 +20,8 @@ export const CAMP_LAYER: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./assets/camp/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
 )
 export const CAMP_LAYOUT = campLayout as unknown as Record<string, [number, number, number]>
+/** 全景的宽高比（宽 / 高） */
+export const CAMP_ASPECT = 2 / 3
 export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar }
 
 // 墙和地面各有几种变体，按坐标挑一张，避免整片重复
@@ -67,7 +67,7 @@ interface SpriteDef {
   src: string
   /** 战斗场景里的高度，占场景高度的百分比 */
   size: number
-  /** 原图朝左，我方单位需要翻转成朝右 */
+  /** 左右翻转（画反了朝向的立绘） */
   flip?: boolean
   /** 同一张图调色后当另一种怪用（临时方案，等专属立绘） */
   filter?: string
@@ -83,18 +83,18 @@ export const SPRITES: Record<string, SpriteDef> = {
   talisman: { src: SG.talisman, size: 36 },
   pill: { src: SG.pill, size: 34 },
   body: { src: SG.body, size: 40 },
-  // 敌军（立绘朝左）
-  rat: { src: SG.rat, size: 32 },
+  // 敌人：立绘朝左；画成朝右的几张用 flip 翻过来
+  rat: { src: SG.rat, size: 34 },
   wolf: { src: SG.wolf, size: 38 },
-  puppet: { src: SG.puppet, size: 38 },
-  ghost: { src: SG.ghost, size: 36 },
-  cultist: { src: SG.cultist ?? pilgrim, size: 35 },
-  guardian: { src: SG.guardian, size: 46 },
-  envoy: { src: SG.envoy, size: 50 },
-  husk: { src: SG.husk, size: 37 },
-  warden: { src: SG.warden, size: 41 },
-  acolyte: { src: SG.acolyte, size: 34 },
-  keeper: SG.keeper ? { src: SG.keeper, size: 56 } : { src: spBody, size: 56, flip: true },
+  puppet: { src: SG.puppet, size: 39, flip: true },
+  ghost: { src: SG.ghost, size: 37 },
+  cultist: { src: SG.cultist, size: 38, flip: true },
+  guardian: { src: SG.guardian, size: 46, flip: true },
+  envoy: { src: SG.envoy, size: 48 },
+  husk: { src: SG.husk, size: 37, flip: true },
+  warden: { src: SG.warden, size: 41, flip: true },
+  acolyte: { src: SG.acolyte, size: 35, flip: true },
+  keeper: { src: SG.keeper, size: 54 },
 }
 
 export function Sprite({ id, className, style }: { id: string; className?: string; style?: CSSProperties }) {

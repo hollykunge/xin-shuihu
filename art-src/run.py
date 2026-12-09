@@ -1,7 +1,7 @@
 """Batch-generate game art through `codex exec` (image generation tool).
 
 Usage: python run.py [key ...]      (no keys = every key in spec.ITEMS without an output yet)
-Writes out/<key>.png; logs to logs/<batch>.txt. Runs batches of BATCH items, PAR batches at a time.
+Writes out/<key>.png; logs to logs/<key>.txt. Runs PAR images at a time.
 """
 import os
 import subprocess
@@ -21,41 +21,50 @@ for d in (OUT, REFS, LOGS):
     os.makedirs(d, exist_ok=True)
 
 
-# 好汉立绘与卡片背景走新画风，不参考旧美术
-OWN_STYLE = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE}
+# 每种图附哪些参考图、怎么说明它们。好汉立绘与卡片背景不附参考图。
+CAMP = os.path.join(HERE, 'camp')
 
 
-def ref(key):
-    p = os.path.join(REFS, key + '.png')
+def style_ref(name):
+    """把 src/assets 里的一张图转成 png 放进 refs/，用作画风参考"""
+    p = os.path.join(REFS, name + '.png')
     if not os.path.exists(p):
-        im = Image.open(os.path.join(ASSETS, key.replace('__', '/') + '.webp'))
+        im = Image.open(os.path.join(ASSETS, name + '.webp'))
         im.thumbnail((1024, 1024))
         im.save(p)
     return p
 
 
+def refs_for(kind):
+    if kind in ('hero', 'card_bg'):
+        return [], ''
+    if kind == 'camp_full':
+        return [os.path.join(CAMP, 'plan.png')], '附图是布局示意图，只用来确定每样东西的位置和大小。'
+    if kind == 'camp_empty':
+        return [os.path.join(CAMP, 'full.png')], '附图就是要修改的那张全景图。'
+    if kind in ('sprite_r', 'sprite_l'):
+        return ([style_ref('hr-linchong'), style_ref('hr-wuyong')],
+                '两张附图是游戏里已有的好汉立绘，只参考它们的画风、笔触、配色和人物画法，不要照抄人物和服饰。')
+    return [os.path.join(CAMP, 'full.png')], '附图是游戏的山寨全景，只参考它的画风、配色和视角，不要照抄内容。'
+
+
 def run_batch(i, keys):
-    lines, refs = [], []
-    own = ITEMS[keys[0]][0] in OWN_STYLE
-    for n, k in enumerate(keys, 1):
-        kind, desc = ITEMS[k]
-        head = f'第{n}张：' if own else f'第{n}张：参考第{n}张附图（它是旧版美术，只用来确定内容、姿势、朝向、视角和构图）。\n'
-        lines.append(f'{head}\n内容：{desc}\n要求：{KIND_RULES[kind]}\n完成后把生成的图片复制到当前目录下 out/{k}.png')
-        if not own:
-            refs.append(ref(k))
-    prompt = ('请用你的图像生成工具依次画下面几张游戏美术图，每张单独生成一次' + ('' if own else '（以附图为参考做重绘）') + '。'
-              '所有图使用完全相同的画风，像出自同一位画师之手。'
-              '每张生成后立刻复制到指定路径（保持 PNG 和透明通道），然后继续下一张。'
-              '不要修改当前目录里的其他文件，不要做别的事，最后只回复每张图的保存路径。\n\n'
-              + (OWN_STYLE[ITEMS[keys[0]][0]] if own else STYLE) + '\n\n' + '\n\n'.join(lines))
+    key = keys[0]
+    kind, desc = ITEMS[key]
+    refs, about = refs_for(kind)
+    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE}.get(kind, STYLE)
+    prompt = ('请用你的图像生成工具画一张游戏美术图。' + about +
+              f'生成后立刻复制到当前目录下 out/{key}.png（保持 PNG 和透明通道）。'
+              '不要修改当前目录里的其他文件，不要做别的事，最后只回复图片的保存路径。\n\n'
+              f'{style}\n\n内容：{desc}\n要求：{KIND_RULES[kind]}')
     cmd = [CODEX, 'exec', '--skip-git-repo-check', '-C', HERE, '--sandbox', 'workspace-write']
     for r in refs:
         cmd += ['-i', r]
     cmd += ['--', prompt]
-    with open(os.path.join(LOGS, f'batch{i:02d}.txt'), 'w', encoding='utf-8') as log:
-        r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=1800)
-    got = [k for k in keys if os.path.exists(os.path.join(OUT, k + '.png'))]
-    print(f'batch{i:02d} exit={r.returncode} {len(got)}/{len(keys)} missing={[k for k in keys if k not in got]}', flush=True)
+    with open(os.path.join(LOGS, f'{key}.txt'), 'w', encoding='utf-8') as log:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=1800)
+    ok = os.path.exists(os.path.join(OUT, key + '.png'))
+    print(f'{key} exit={r.returncode} {"OK" if ok else "MISSING"}', flush=True)
 
 
 keys = sys.argv[1:] or [k for k in ITEMS if not os.path.exists(os.path.join(OUT, k + '.png'))]
@@ -63,4 +72,4 @@ batches = [keys[i:i + BATCH] for i in range(0, len(keys), BATCH)]
 print(len(keys), 'images in', len(batches), 'batches', flush=True)
 with ThreadPoolExecutor(PAR) as ex:
     for i, b in enumerate(batches):
-        ex.submit(run_batch, i, b)
+        ex.submit(run_batch, i, b).add_done_callback(lambda f: f.exception() and print('ERROR', f.exception(), flush=True))

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { campCrew, crewCss, cycleMs, jitter, WORKER_META, WORKER_MOTION } from './crew'
+import { CAMP_LAYOUT } from './art'
+import { CAMP_CREW, campCrew, crewCss, cycleMs, jitter, WORKER_META, WORKER_MOTION } from './crew'
 
-describe('坞堡小人', () => {
+describe('山寨小人', () => {
   it('每种小人都有动画图和节奏，节奏里用到的帧都在图里', () => {
     for (const [type, m] of Object.entries(WORKER_MOTION)) {
       const meta = WORKER_META[type]
@@ -11,20 +12,24 @@ describe('坞堡小人', () => {
     }
   })
 
-  it('有职业的建筑按分配人数出现，同职业的田地依次填满', () => {
-    const jobs = { farmer: 4, woodcutter: 0, miner: 1, gatherer: 0 }
-    const crew = campCrew({ jobs }, ['field1', 'field2', 'lumber', 'mine', 'forge', 'hut1'])
+  it('有职业的建筑按分配人数出现，最多站满该处的位置', () => {
+    const spots = (layer: string) => CAMP_CREW.find((c) => c.layer === layer)!.spots.length
+    const jobs = { farmer: 2, woodcutter: 0, miner: 99, gatherer: 0 }
+    const crew = campCrew({ jobs }, ['field1', 'lumber', 'mine', 'forge', 'hut1'])
     const count = (layer: string) => crew.filter((c) => c.key.startsWith(layer + '-')).length
-    expect(count('field1')).toBe(3)
-    expect(count('field2')).toBe(1)
+    expect(count('field1')).toBe(2)
     expect(count('lumber')).toBe(0)
-    expect(count('mine')).toBe(1)
+    expect(count('mine')).toBe(spots('mine'))
     expect(count('forge')).toBe(1)
     expect(count('hut1')).toBe(1)
   })
 
+  it('每处小人都跟着一个真实存在的全景图层', () => {
+    for (const c of CAMP_CREW) expect(CAMP_LAYOUT[c.layer], c.layer).toBeDefined()
+  })
+
   it('没建的建筑不出现小人', () => {
-    expect(campCrew({ jobs: { farmer: 9, woodcutter: 9, miner: 9, gatherer: 9 } }, ['front'])).toEqual([])
+    expect(campCrew({ jobs: { farmer: 9, woodcutter: 9, miner: 9, gatherer: 9 } }, ['pavilion'])).toEqual([])
   })
 
   it('关键帧覆盖整个循环，砸中时有一沉', () => {

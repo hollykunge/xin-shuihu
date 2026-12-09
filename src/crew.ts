@@ -20,27 +20,25 @@ export interface CrewDef {
   job?: JobId
 }
 export const CAMP_CREW: CrewDef[] = [
-  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[3.5, 49], [7, 53.5], [4.5, 57.5]] },
-  { layer: 'field2', type: 'farmer', job: 'farmer', spots: [[92.5, 51], [96, 55, true], [93, 59]] },
-  { layer: 'field3', type: 'farmer', job: 'farmer', spots: [[3.5, 69], [7, 73], [4.5, 78]] },
-  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[4.5, 37.5], [9.5, 37.5, true]] },
-  { layer: 'mine', type: 'miner', job: 'miner', spots: [[92, 34.5], [98.5, 35, true]] },
-  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[61.5, 77.5], [69, 78], [75.5, 72.5, true]] },
-  { layer: 'forge', type: 'smith', spots: [[24, 78]] },
-  { layer: 'kitchen', type: 'cook', spots: [[79.5, 29.5, true]] },
-  { layer: 'hall', type: 'guard', spots: [[45.5, 37.5], [55, 37.5, true]] },
-  { layer: 'gate', type: 'guard', spots: [[44.5, 73], [55.5, 73, true]] },
-  { layer: 'hut1', type: 'sweeper', spots: [[26, 29.5, true]] },
-  { layer: 'hut3', type: 'sweeper', spots: [[26, 41.5, true]] },
-  { layer: 'hut5', type: 'sweeper', spots: [[26, 53.5, true]] },
-  { layer: 'hut2', type: 'sweeper', spots: [[74.5, 41.5]] },
-  { layer: 'hut4', type: 'sweeper', spots: [[74.5, 53.5]] },
-  { layer: 'hut6', type: 'sweeper', spots: [[74.5, 65.5]] },
+  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[16, 57.5], [27, 60, true], [18, 62.7], [26, 64.6, true]] },
+  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[11, 52.2], [29, 51.6, true], [20, 52.8]] },
+  { layer: 'mine', type: 'miner', job: 'miner', spots: [[70, 51.5], [90, 51.2, true], [80, 52]] },
+  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[9, 96.5], [33, 95.5, true], [20, 97]] },
+  { layer: 'forge', type: 'smith', spots: [[33.5, 39.6]] },
+  { layer: 'kitchen', type: 'cook', spots: [[69.5, 19.8]] },
+  { layer: 'hall', type: 'guard', spots: [[43.5, 20.4], [58, 20.4, true]] },
+  { layer: 'gate', type: 'guard', spots: [[45, 53], [56, 53, true]] },
+  { layer: 'hut1', type: 'sweeper', spots: [[24, 25]] },
+  { layer: 'hut3', type: 'sweeper', spots: [[23, 32]] },
+  { layer: 'hut5', type: 'sweeper', spots: [[23, 39.3]] },
+  { layer: 'hut2', type: 'sweeper', spots: [[66.5, 25.9]] },
+  { layer: 'hut4', type: 'sweeper', spots: [[67, 32.8]] },
+  { layer: 'hut6', type: 'sweeper', spots: [[67.5, 39.8]] },
 ]
-/** 挑夫在民居和广场之间来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
-export const PORTER_PATH = [28, 42, 59.5] as const
+/** 挑夫在营房和广场之间来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
+export const PORTER_PATH = [33, 46, 32.8] as const
 /** 小人身高，占全景高度的百分比 */
-export const WORKER_HEIGHT = 4.6
+export const WORKER_HEIGHT = 3.6
 
 /**
  * 每种小人的动作节奏。beats 是一个动作循环：[第几帧, 停留毫秒]，举起慢、落下快、砸中时停一下；
