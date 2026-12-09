@@ -13,13 +13,13 @@ it('从零到通关的节奏在预期范围内', () => {
   expect(min('山门'), report).toBeGreaterThan(6)
   expect(min('山门'), report).toBeLessThan(20)
   // 三张图依次打通，每一段都要花时间发育，不能一口气推平
-  expect(min('打通颍川道'), report).toBeLessThan(40)
-  expect(min('打通汜水关') - min('打通颍川道'), report).toBeGreaterThan(10)
-  expect(min('打通白马') - min('打通汜水关'), report).toBeGreaterThan(30)
-  // 两次突破都发生在对应首领之前（境界是过关的必要条件）
-  expect(min('首次突破至境界1'), report).toBeLessThan(min('打通汜水关'))
-  expect(min('首次突破至境界2'), report).toBeLessThan(min('打通白马'))
+  expect(min('打通桃花山'), report).toBeLessThan(40)
+  expect(min('打通高唐州') - min('打通桃花山'), report).toBeGreaterThan(10)
+  expect(min('打通祝家庄') - min('打通高唐州'), report).toBeGreaterThan(30)
+  // 两次升座都发生在对应首领之前（名位是过关的必要条件）
+  expect(min('首次升座至名位1'), report).toBeLessThan(min('打通高唐州'))
+  expect(min('首次升座至名位2'), report).toBeLessThan(min('打通祝家庄'))
   // 总时长：最优打法 1~4 小时
-  expect(min('打通白马'), report).toBeGreaterThan(60)
-  expect(min('打通白马'), report).toBeLessThan(240)
+  expect(min('打通祝家庄'), report).toBeGreaterThan(60)
+  expect(min('打通祝家庄'), report).toBeLessThan(240)
 })

@@ -3,7 +3,7 @@
 import { simulateBattle } from './battle'
 import {
   breakthrough, build, canBreakthrough, canBuild, canEquip, canForge, cookRation, equip, forge, gatherWood, heroSkill,
-  heroStats, lightLamp, newGame, party, recruit, tick,
+  heroStats, newGame, party, recruit, seizeCamp, tick,
 } from './camp'
 import { BALANCE, BUILDINGS, CLASSES, ITEMS, ITEM_ORDER, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS } from './data'
 import { findStart, key, mapUnlocked, move, returnHome, startExpedition, tileAt } from './explore'
@@ -175,28 +175,28 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
   while (elapsed < maxSeconds && !s.mapsCleared[lastMap]) {
     elapsed++
     tick(s, 1)
-    if (!s.lampLit) {
+    if (!s.seized) {
       gatherWood(s)
-      if (lightLamp(s)) mark('点灯')
-      // 点灯前游戏时间不走，这里手动计时
-      if (!s.lampLit) s.time++
+      if (seizeCamp(s)) mark('夺寨')
+      // 夺寨前游戏时间不走，这里手动计时
+      if (!s.seized) s.time++
       continue
     }
     if (s.jobs.woodcutter < 2) gatherWood(s)
 
     const next = BUILD_PLAN.find(([id, n]) => s.buildings[id] < n)
     if (next && canBuild(s, next[0]) && build(s, next[0])) {
-      if (next[0] === 'hall') mark('传功堂')
+      if (next[0] === 'hall') mark('聚义厅')
       if (next[0] === 'gate') mark('山门')
     }
     assignWorkers(s)
 
     if (s.buildings.hall > 0 && s.heroes.length < RECRUIT_PLAN.length) {
-      if (recruit(s, RECRUIT_PLAN[s.heroes.length])) mark(`第${s.heroes.length}名弟子`)
+      if (recruit(s, RECRUIT_PLAN[s.heroes.length])) mark(`第${s.heroes.length}位好汉`)
     }
     if (s.buildings.gate < 1 || s.heroes.length < RECRUIT_PLAN.length) continue
 
-    for (const h of s.heroes) if (canBreakthrough(s, h) && breakthrough(s, h.id)) mark(`首次突破至境界${h.realm}`)
+    for (const h of s.heroes) if (canBreakthrough(s, h) && breakthrough(s, h.id)) mark(`首次升座至名位${h.realm}`)
     gearUp(s)
     if (s.res.ration < BALANCE.maxRation && s.res.grain > 100) {
       cookRation(s, Math.min(BALANCE.maxRation - Math.floor(s.res.ration), Math.floor((s.res.grain - 60) / BALANCE.grainPerRation)))

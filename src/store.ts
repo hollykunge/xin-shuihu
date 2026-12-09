@@ -1,6 +1,6 @@
 // 界面与核心逻辑之间唯一的桥：持有存档、通知界面刷新、读写本地存储。
 import { useSyncExternalStore } from 'react'
-import { newGame, SAVE_VERSION, say, tick } from './core/camp'
+import { migrateSave, newGame, SAVE_VERSION, say, tick } from './core/camp'
 import { BALANCE } from './core/data'
 import { checkStory, ensureStory } from './core/story'
 import type { GameState } from './core/types'
@@ -12,16 +12,17 @@ function load(): GameState {
     const raw = localStorage.getItem(SAVE_KEY)
     if (raw) {
       const s = JSON.parse(raw) as GameState
+      migrateSave(s)
       if (s.version === SAVE_VERSION) {
         for (const h of s.heroes) h.realm ??= 0 // 兼容加入境界之前的存档
         if (!s.chronicle) {
-          // 兼容加入叙事之前的存档：已达成的剧情直接记入山门志，不再一条条弹出
+          // 兼容加入叙事之前的存档：已达成的剧情直接记入山寨志，不再一条条弹出
           ensureStory(s)
           checkStory(s)
           s.storyQueue = []
         }
         const away = Math.min(BALANCE.offlineCap, (Date.now() - s.lastSaved) / 1000)
-        if (s.lampLit && away > 60) {
+        if (s.seized && away > 60) {
           tick(s, away)
           say(s, `你离开了 ${Math.round(away / 60)} 分钟，寨里的人一直没闲着。`)
         }

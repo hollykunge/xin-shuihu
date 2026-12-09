@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { simulateBattle, type UnitInit } from './battle'
 import {
   addExp, assign, breakthrough, build, canBuild, cookRation, equip, expNeed, forge, heroSkill, heroStats, idlePop,
-  lightLamp, newGame, party, popCap, recruit, tick,
+  newGame, party, popCap, recruit, seizeCamp, tick,
 } from './camp'
-import { BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, ITEMS, MAPS, MAP_ORDER, MONSTERS } from './data'
+import { BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS } from './data'
 import { atStart, findStart, move, returnHome, startExpedition, tileAt } from './explore'
 import { makeRng } from './rng'
 import type { ClassId, GameState, Hero } from './types'
@@ -12,7 +12,7 @@ import type { ClassId, GameState, Hero } from './types'
 function rich(): GameState {
   const s = newGame(42)
   s.res = { wood: 9999, grain: 9999, iron: 9999, stone: 9999, ration: 0, core: 9999 }
-  lightLamp(s)
+  seizeCamp(s)
   return s
 }
 
@@ -35,11 +35,11 @@ function winRate(allies: UnitInit[], enemies: string[], n = 200): number {
 }
 
 describe('营地', () => {
-  it('点灯前不产出，点灯要花灵木', () => {
+  it('夺寨前不产出，火并要花木材', () => {
     const s = newGame()
-    expect(lightLamp(s)).toBe(false)
+    expect(seizeCamp(s)).toBe(false)
     s.res.wood = 5
-    expect(lightLamp(s)).toBe(true)
+    expect(seizeCamp(s)).toBe(true)
     expect(s.res.wood).toBe(0)
   })
 
@@ -95,7 +95,7 @@ describe('营地', () => {
   })
 })
 
-describe('弟子与装备', () => {
+describe('好汉与装备', () => {
   it('招募自动入队，队伍最多四人，招募越来越贵', () => {
     const s = rich()
     buildAll(s)
@@ -106,6 +106,27 @@ describe('弟子与装备', () => {
     expect(s.heroes.length).toBe(5)
     expect(party(s).length).toBe(4)
     expect(stone - s.res.stone).toBeGreaterThan(c1 * 5)
+  })
+
+  it('按名册请来好汉，同一职业依次来不同的人，名册空了用无名好汉', () => {
+    const s = rich()
+    buildAll(s)
+    s.res.stone = 1e9
+    s.res.grain = 1e9
+    const swords = HEROES.filter((d) => d.cls === 'sword')
+    for (let i = 0; i < swords.length; i++) expect(recruit(s, 'sword')?.who).toBe(swords[i].id)
+    const extra = recruit(s, 'sword')!
+    expect(extra.who).toBeUndefined()
+    expect(HEROES.some((d) => d.name === extra.name)).toBe(false)
+    expect(new Set(s.heroes.map((h) => h.name)).size).toBe(s.heroes.length)
+  })
+
+  it('名册里每位好汉的立绘都在', () => {
+    const files = Object.keys(import.meta.glob('../assets/{hr,cb}-*.webp'))
+    for (const d of HEROES) {
+      expect(files, d.name).toContain(`../assets/hr-${d.id}.webp`)
+      expect(files, d.name).toContain(`../assets/cb-${d.id}.webp`)
+    }
   })
 
   it('升级提升属性，经验按曲线扣除', () => {
@@ -192,7 +213,7 @@ describe('数值平衡（模拟）', () => {
   })
 })
 
-describe('境界', () => {
+describe('名位', () => {
   it('到上限后经验封顶，突破后继续升，属性和技能变强', () => {
     const s = rich()
     buildAll(s)
@@ -339,17 +360,17 @@ describe('出征', () => {
 })
 
 describe('叙事', () => {
-  it('达成里程碑时记入山门志并排队展示，且只记一次', async () => {
+  it('达成里程碑时记入山寨志并排队展示，且只记一次', async () => {
     const { checkStory, dismissStory } = await import('./story')
     const s = newGame(1)
     checkStory(s)
     expect(s.chronicle).toEqual([])
-    s.lampLit = true
+    s.seized = true
     s.buildings.hut = 1
     checkStory(s)
     checkStory(s)
-    expect(s.chronicle).toEqual(['lamp', 'hut'])
-    expect(s.storyQueue).toEqual(['lamp', 'hut'])
+    expect(s.chronicle).toEqual(['seize', 'hut'])
+    expect(s.storyQueue).toEqual(['seize', 'hut'])
     dismissStory(s)
     expect(s.storyQueue).toEqual(['hut'])
   })
@@ -357,7 +378,7 @@ describe('叙事', () => {
   it('来客按时上门，选择会扣花费并产生后果', async () => {
     const { storyTick, chooseVisitor, currentVisitor, VISITOR_SECONDS } = await import('./story')
     const s = newGame(1)
-    s.lampLit = true
+    s.seized = true
     s.buildings.hut = 2
     s.res.grain = 50
     storyTick(s, VISITOR_SECONDS - 1)
@@ -378,10 +399,10 @@ describe('叙事', () => {
   it('付不起或条件不满足的选项不能选，只来一次的来客不会再来', async () => {
     const { chooseVisitor, storyTick, VISITORS, VISITOR_SECONDS } = await import('./story')
     const s = newGame(1)
-    s.lampLit = true
+    s.seized = true
     s.population = 4
     s.visitor = 'sapling'
-    expect(chooseVisitor(s, 0)).toBeNull() // 没有灵木
+    expect(chooseVisitor(s, 0)).toBeNull() // 没有木材
     s.res.wood = 10
     expect(chooseVisitor(s, 0)).toBeTruthy()
     expect(s.landmarks.tree).toBe(true)
@@ -396,5 +417,18 @@ describe('叙事', () => {
     const { VISITORS, canChoose } = await import('./story')
     const s = newGame(1)
     for (const v of VISITORS) expect(canChoose(s, v.options[v.options.length - 1])).toBe(true)
+  })
+})
+
+describe('存档', () => {
+  it('第 1 版存档（点灯开局）迁移为夺寨', async () => {
+    const { migrateSave, SAVE_VERSION } = await import('./camp')
+    const old = { ...newGame(1), version: 1, lampLit: true, chronicle: ['lamp', 'hut'] } as GameState & { lampLit?: boolean }
+    delete (old as Partial<GameState>).seized
+    migrateSave(old)
+    expect(old.version).toBe(SAVE_VERSION)
+    expect(old.seized).toBe(true)
+    expect(old.lampLit).toBeUndefined()
+    expect(old.chronicle).toEqual(['seize', 'hut'])
   })
 })

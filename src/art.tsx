@@ -10,7 +10,6 @@ import icBoss from './assets/ic-boss.webp'
 import icFoe from './assets/ic-foe.webp'
 import icMe from './assets/ic-me.webp'
 import icGate from './assets/ic-gate.webp'
-import icLantern from './assets/ic-lantern.webp'
 import icSpring from './assets/ic-spring.webp'
 import icStele from './assets/ic-stele.webp'
 import spBody from './assets/sp-body.webp'
@@ -18,7 +17,7 @@ import pilgrim from './assets/sp-pilgrim.webp'
 import type { ResId } from './core/types'
 
 export const CAMP_IMAGE = camp
-/** 坞堡全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
+/** 山寨全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
 export const CAMP_LAYER: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./assets/camp/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
 )
@@ -48,7 +47,11 @@ export const BUILDING_IMAGE: Record<string, string> = named(import.meta.glob<str
 /** 装备图，key 为装备 id */
 export const ITEM_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/it-*.webp', { eager: true, import: 'default' }), 'it-')
 const LANDMARK: Record<string, string> = named(import.meta.glob<string>('./assets/lm-*.webp', { eager: true, import: 'default' }), 'lm-')
-export const LANDMARK_IMAGE: Record<string, string> = { ...LANDMARK, stele: icStele, lamp: icLantern }
+export const LANDMARK_IMAGE: Record<string, string> = { ...LANDMARK, stele: icStele }
+/** 好汉全身立绘（透明底，朝右），key 为名册 id */
+export const HERO_PORTRAIT: Record<string, string> = named(import.meta.glob<string>('./assets/hr-*.webp', { eager: true, import: 'default' }), 'hr-')
+/** 好汉卡片背景（该好汉的成名之地），key 为名册 id */
+export const HERO_CARD_BG: Record<string, string> = named(import.meta.glob<string>('./assets/cb-*.webp', { eager: true, import: 'default' }), 'cb-')
 
 /** 剧情配图：返回背景大图和（可选的）前景物件 */
 export function storyArt(key: string): { bg: string; icon?: string } {
@@ -74,7 +77,8 @@ interface SpriteDef {
 const SG: Record<string, string> = named(import.meta.glob<string>('./assets/sg-*.webp', { eager: true, import: 'default' }), 'sg-')
 
 export const SPRITES: Record<string, SpriteDef> = {
-  // 部将（立绘朝右）
+  // 好汉（立绘朝右）：名册里的好汉用自己的立绘，无名好汉用职业立绘
+  ...Object.fromEntries(Object.entries(HERO_PORTRAIT).map(([id, src]) => [id, { src, size: id === 'luzhishen' ? 42 : 40 }])),
   sword: { src: SG.sword, size: 38 },
   talisman: { src: SG.talisman, size: 36 },
   pill: { src: SG.pill, size: 34 },

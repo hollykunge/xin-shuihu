@@ -1,4 +1,4 @@
-// 坞堡全景里干活的小人：站在哪、什么时候出现、怎么动。界面只负责按这里的结果摆出来。
+// 山寨全景里干活的小人：站在哪、什么时候出现、怎么动。界面只负责按这里的结果摆出来。
 import workerMeta from './assets/workers/workers.json'
 import type { GameState, JobId } from './core/types'
 

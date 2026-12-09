@@ -54,7 +54,7 @@ export interface ItemDef {
   slot: Slot
   bonus: Partial<Stats>
   cost: Res
-  /** 穿戴所需的最低境界 */
+  /** 穿戴所需的最低名位 */
   realm?: number
 }
 
@@ -90,7 +90,7 @@ export interface MapDef {
   id: string
   name: string
   desc: string
-  /** 字符地图：# 墙 . 路 S 入口 c 宝箱 h 灵泉 e 奇遇，其余字符见 legend */
+  /** 字符地图：# 墙 . 路 S 入口 c 宝箱 h 村落 e 奇遇，其余字符见 legend */
   grid: string[]
   /** 字符 -> 怪物编队 */
   legend: Record<string, string[]>
@@ -102,12 +102,25 @@ export interface MapDef {
   clearText: string
 }
 
+export interface HeroDef {
+  id: string
+  name: string
+  /** 诨号 */
+  nick: string
+  /** 星宿 */
+  star: string
+  cls: ClassId
+  bio: string
+}
+
 export interface Hero {
   id: number
   name: string
+  /** 名册里的好汉 id（见 HEROES）；无名好汉没有 */
+  who?: string
   cls: ClassId
   level: number
-  /** 境界：0 炼气 1 筑基 2 金丹。每个境界有等级上限，需突破才能继续升 */
+  /** 名位（见 REALMS）。每个名位有等级上限，需升座才能继续升级 */
   realm: number
   exp: number
   hp: number
@@ -133,7 +146,8 @@ export interface GameState {
   version: number
   seed: number
   time: number
-  lampLit: boolean
+  /** 是否已火并夺寨。夺寨之前，山寨不运转 */
+  seized: boolean
   res: Record<ResId, number>
   buildings: Record<BuildingId, number>
   population: number
@@ -147,7 +161,7 @@ export interface GameState {
   expedition: Expedition | null
   log: string[]
   lastSaved: number
-  /** 已达成的剧情 id，按达成顺序（山门志） */
+  /** 已达成的剧情 id，按达成顺序（山寨志） */
   chronicle: string[]
   /** 等待展示的剧情 id */
   storyQueue: string[]

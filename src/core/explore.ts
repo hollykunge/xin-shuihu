@@ -47,7 +47,7 @@ export function startExpedition(s: GameState, mapId: string, ration: number): bo
   restAll(s)
   s.expedition = { mapId, ...findStart(map), seen: {}, cleared: {}, ration, loot: {}, steps: 0 }
   reveal(s)
-  say(s, `队伍带着 ${ration} 份干粮，开赴${map.name}。`)
+  say(s, `众好汉带着 ${ration} 份干粮，下山杀奔${map.name}。`)
   return true
 }
 
@@ -100,7 +100,7 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   } else {
     for (const h of team) if (h.hp > 0) h.hp = Math.max(0, h.hp - Math.ceil(heroStats(h).hp * BALANCE.starveRatio))
     if (team.every((h) => h.hp <= 0)) {
-      wipe(s, '干粮吃尽，队伍倒在了半路上。流民把人抬了回来，东西一件没剩。')
+      wipe(s, '干粮吃尽，队伍倒在了半路上。渔户们把人用船载了回来，东西一件没剩。')
       return done({ kind: 'starved', wiped: true, text: '队伍饿倒了。' })
     }
   }
@@ -124,7 +124,7 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
       const max = heroStats(h).hp
       h.hp = Math.min(max, h.hp + Math.ceil(max * BALANCE.springHeal))
     }
-    const text = '一处没被烧掉的村子。老人们端出热汤，裹了伤，倒下的也缓了过来。天亮时村子已经搬空了。'
+    const text = '一处小村子。乡亲们听说是梁山泊上的人，端出热汤，裹了伤，倒下的也缓了过来。天亮时，他们把你们送出了村口。'
     say(s, text)
     return done({ kind: 'spring', text })
   }
@@ -143,14 +143,14 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   // 遭遇战：只有还站着的人上场
   const fighters = team.filter((h) => h.hp > 0)
   const battle = simulateBattle(
-    fighters.map((h) => ({ name: h.name, key: h.cls, row: CLASSES[h.cls].row, stats: heroStats(h), hp: h.hp, skill: heroSkill(h) })),
+    fighters.map((h) => ({ name: h.name, key: h.who ?? h.cls, row: CLASSES[h.cls].row, stats: heroStats(h), hp: h.hp, skill: heroSkill(h) })),
     group.map((id) => ({ name: MONSTERS[id].name, key: id, row: 'front' as const, stats: MONSTERS[id].stats, skill: MONSTERS[id].skill })),
     rng,
   )
   fighters.forEach((h, i) => (h.hp = battle.allyHp[i]))
 
   if (!battle.win) {
-    wipe(s, `队伍在${map.name}全军覆没。流民把人抬了回来，东西一件没剩。`)
+    wipe(s, `队伍在${map.name}全军覆没。渔户们把人用船载了回来，东西一件没剩。`)
     return done({ kind: 'battle', battle, wiped: true })
   }
 
@@ -177,7 +177,7 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   return done({ kind: 'battle', battle, text, bossDown })
 }
 
-/** 是否站在入口。在入口回山带回全部战利品，否则只能带回一半。 */
+/** 是否站在入口。在入口回寨带回全部战利品，否则只能带回一半。 */
 export function atStart(s: GameState): boolean {
   const e = s.expedition
   return !!e && tileAt(MAPS[e.mapId], e.x, e.y) === 'S'
@@ -195,7 +195,7 @@ export function returnHome(s: GameState): Res | null {
   restAll(s)
   const got = formatRes(loot)
   say(s, full
-    ? `队伍平安回寨。${got ? `带回${got}。` : '两手空空。'}`
+    ? `众好汉平安回寨。${got ? `带回${got}。` : '两手空空。'}`
     : `队伍鸣金撤退，一半辎重丢在了路上。${got ? `带回${got}。` : ''}`)
   return loot
 }

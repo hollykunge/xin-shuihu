@@ -1,15 +1,15 @@
-// 营地：资源、建筑、流民、弟子、炼器。
-import { BALANCE, BREAKTHROUGH_COST, BUILDINGS, CLASSES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME } from './data'
-import type { BuildingId, ClassId, GameState, Hero, JobId, Res, ResId, SkillDef, Slot, Stats } from './types'
+// 山寨：资源、建筑、流民、好汉、打造兵甲。
+import { BALANCE, BREAKTHROUGH_COST, BUILDINGS, CLASSES, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME } from './data'
+import type { BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, Stats } from './types'
 
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 
 export function newGame(seed = 1): GameState {
   return {
     version: SAVE_VERSION,
     seed,
     time: 0,
-    lampLit: false,
+    seized: false,
     res: { wood: 0, grain: 15, iron: 0, stone: 0, ration: 0, core: 0 },
     buildings: { hut: 0, field: 0, lumber: 0, mine: 0, array: 0, kitchen: 0, hall: 0, forge: 0, gate: 0 },
     population: 0,
@@ -20,7 +20,7 @@ export function newGame(seed = 1): GameState {
     items: {},
     mapsCleared: {},
     expedition: null,
-    log: ['中平年间，天下大乱。你逃进一座废弃的坞堡，四下漆黑，墙角有一盏没油的灯。'],
+    log: ['政和年间，奸臣当道。你吃了官司，一路逃进梁山泊。寨主王伦收留了你，却只拨给你一间柴房，叫你每日上山砍柴。'],
     lastSaved: 0,
     chronicle: [],
     storyQueue: [],
@@ -63,14 +63,25 @@ export function gatherWood(s: GameState) {
   s.res.wood += BALANCE.manualWood
 }
 
-export const LAMP_COST: Res = { wood: 5 }
+/** 火并要用的柴：堆在王伦的草厅后头，三更举火为号 */
+export const SEIZE_COST: Res = { wood: 5 }
 
-export function lightLamp(s: GameState): boolean {
-  if (s.lampLit || !canAfford(s, LAMP_COST)) return false
-  pay(s, LAMP_COST)
-  s.lampLit = true
-  say(s, '灯亮了。火光照出断壁残垣，也照出寨外游荡的人影。')
+export function seizeCamp(s: GameState): boolean {
+  if (s.seized || !canAfford(s, SEIZE_COST)) return false
+  pay(s, SEIZE_COST)
+  s.seized = true
+  say(s, '三更举火。王伦提着刀从草厅里冲出来，没走出三步。山寨烧了大半，剩下的人都看着你。')
   return true
+}
+
+/** 读取旧存档时调用：第 1 版是汉末坞堡题材，点灯即开局 */
+export function migrateSave(s: GameState & { lampLit?: boolean }) {
+  if (s.version === 1) {
+    s.seized = !!s.lampLit
+    delete s.lampLit
+    s.chronicle = s.chronicle?.map((id) => (id === 'lamp' ? 'seize' : id))
+    s.version = 2
+  }
 }
 
 // ---------- 建筑 ----------
@@ -86,7 +97,7 @@ export function buildingCost(s: GameState, id: BuildingId): Res {
 /** 建筑是否已出现在列表里（前置已建成） */
 export function buildingVisible(s: GameState, id: BuildingId): boolean {
   const req = BUILDINGS[id].requires
-  return s.lampLit && (!req || s.buildings[req] > 0)
+  return s.seized && (!req || s.buildings[req] > 0)
 }
 
 export function canBuild(s: GameState, id: BuildingId): boolean {
@@ -144,7 +155,7 @@ export function isStarving(s: GameState): boolean {
 }
 
 export function tick(s: GameState, dt: number) {
-  if (!s.lampLit || dt <= 0) return
+  if (!s.seized || dt <= 0) return
   // 大段时间（离线收益）拆成 1 秒一步，保证结果与在线一致
   let left = dt
   while (left > 0) {
@@ -158,7 +169,7 @@ export function tick(s: GameState, dt: number) {
       if (s.arrival >= 1) {
         s.arrival = 0
         s.population++
-        say(s, '一个流民循着灯光进了寨，留了下来。')
+        say(s, '一个流民划着小船过了水泊，上山留了下来。')
       }
     } else {
       s.arrival = 0
@@ -166,7 +177,7 @@ export function tick(s: GameState, dt: number) {
   }
 }
 
-// ---------- 灶房 ----------
+// ---------- 伙房 ----------
 
 export function cookRation(s: GameState, n: number): boolean {
   const cost = { grain: n * BALANCE.grainPerRation }
@@ -176,7 +187,7 @@ export function cookRation(s: GameState, n: number): boolean {
   return true
 }
 
-// ---------- 弟子 ----------
+// ---------- 好汉 ----------
 
 export function expNeed(level: number): number {
   return Math.round(20 * Math.pow(level, 1.6))
@@ -203,7 +214,7 @@ export function heroStats(h: Hero): Stats {
   return { hp: Math.round(st.hp), atk: Math.round(st.atk), def: Math.round(st.def), spd: Math.round(st.spd * 10) / 10 }
 }
 
-/** 技能威力随境界提升 */
+/** 技能威力随名位提升 */
 export function heroSkill(h: Hero): SkillDef {
   const sk = CLASSES[h.cls].skill
   if (sk.kind === 'guard') return sk
@@ -230,7 +241,7 @@ export function breakthrough(s: GameState, heroId: number): boolean {
   h.realm++
   addExp(h, 0)
   h.hp = heroStats(h).hp
-  say(s, `${h.name}积功晋升，受${REALMS[h.realm]}印。`)
+  say(s, `${h.name}积下战功，在聚义厅坐上了${REALMS[h.realm]}的交椅。`)
   return true
 }
 
@@ -249,14 +260,25 @@ export function canRecruit(s: GameState, cls: ClassId): boolean {
 export function recruit(s: GameState, cls: ClassId): Hero | null {
   if (!canRecruit(s, cls)) return null
   pay(s, recruitCost(s, cls))
+  const def = nextHero(s, cls)
   const used = new Set(s.heroes.map((h) => h.name))
-  const name = HERO_NAMES.find((n) => !used.has(n)) ?? `部将${s.nextHeroId}`
-  const hero: Hero = { id: s.nextHeroId++, name, cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false }
+  const name = def?.name ?? HERO_NAMES.find((n) => !used.has(n)) ?? `好汉${s.nextHeroId}`
+  const hero: Hero = { id: s.nextHeroId++, name, who: def?.id, cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false }
   hero.hp = heroStats(hero).hp
   hero.inParty = party(s).length < BALANCE.partySize
   s.heroes.push(hero)
-  say(s, `${name}前来投效，是个${CLASSES[cls].name}。`)
+  say(s, def ? `${def.star}${def.nick}${def.name}上山入伙。` : `${name}上山入伙，是个${CLASSES[cls].name}。`)
   return hero
+}
+
+/** 招纳这个职业时会来的下一位名册好汉；名册里没人了返回 null */
+export function nextHero(s: GameState, cls: ClassId): HeroDef | null {
+  const here = new Set(s.heroes.map((h) => h.who))
+  return HEROES.find((d) => d.cls === cls && !here.has(d.id)) ?? null
+}
+
+export function heroDef(h: Hero): HeroDef | null {
+  return HEROES.find((d) => d.id === h.who) ?? null
 }
 
 export function party(s: GameState): Hero[] {
@@ -271,7 +293,7 @@ export function toggleParty(s: GameState, heroId: number): boolean {
   return true
 }
 
-/** 加经验并处理升级，返回升了几级。到达境界上限后经验攒满即止，等待突破。 */
+/** 加经验并处理升级，返回升了几级。到达名位上限后经验攒满即止，等待升座。 */
 export function addExp(h: Hero, exp: number): number {
   h.exp += exp
   let ups = 0
@@ -291,7 +313,7 @@ export function restAll(s: GameState) {
   for (const h of s.heroes) h.hp = heroStats(h).hp
 }
 
-// ---------- 炼器 ----------
+// ---------- 打造 ----------
 
 export function canForge(s: GameState, itemId: string): boolean {
   return s.buildings.forge > 0 && canAfford(s, ITEMS[itemId].cost)
@@ -309,7 +331,7 @@ export function canEquip(h: Hero, itemId: string): boolean {
   return h.realm >= (ITEMS[itemId].realm ?? 0)
 }
 
-/** 给弟子换装。itemId 传 null 表示卸下。换下的装备回到库存。 */
+/** 给好汉换装。itemId 传 null 表示卸下。换下的装备回到库存。 */
 export function equip(s: GameState, heroId: number, slot: Slot, itemId: string | null): boolean {
   const h = s.heroes.find((x) => x.id === heroId)
   if (!h) return false
