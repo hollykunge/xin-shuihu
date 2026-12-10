@@ -66,6 +66,9 @@ if __name__ == '__main__':
     im.save(os.path.join(here, 'plan.png'))
     spots = {k: [round(v, 2) for v in SPOT.get(k, rects[0])] for k, rects in PLAN.items()}
     spots.update({k: list(r) for k, r in LANDMARKS.items()})
+    from plan2 import PLAN2, LAYER_ORDER2
+    spots.update({k: [round(v, 2) for v in PLAN2[k][0]] for k in PLAN2})
+    print('order2', LAYER_ORDER2)
     out = os.path.join(here, '..', '..', 'src', 'assets', 'camp', 'spots.json')
     json.dump(spots, open(out, 'w'), indent=1)
     print('ok')

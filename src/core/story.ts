@@ -1,7 +1,8 @@
 // 叙事：山寨志（里程碑剧情）与来客（带选择的小事件）。
 // 只读写存档，不依赖界面；机器人和节奏测试不调用这里，所以不影响数值节奏。
-import { addExp, canAfford, formatRes, gain, pay, popCap, say } from './camp'
-import type { GameState, Res } from './types'
+import { addExp, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, popCap, say } from './camp'
+import { CLASSES, FAME, HEROES, SPECS } from './data'
+import type { GameState, HeroDef, Res } from './types'
 
 export interface Beat {
   id: string
@@ -224,6 +225,41 @@ export function ensureStory(s: GameState) {
   s.visitorSeen ??= {}
   s.landmarks ??= {}
   s.tribute ??= 0
+  s.fameTimer ??= FAME.firstHeroSeconds
+}
+
+// ---------- 闻名来投 ----------
+
+const HERO_VISITOR = 'hero:'
+
+/** 会自己找上门的好汉：名望够了、没上山、没被婉拒过，声望高的先来 */
+export function famousCandidates(s: GameState): HeroDef[] {
+  return heroesInReach(s).filter((d) => !s.visitorSeen[HERO_VISITOR + d.id])
+}
+
+/** 好汉闻名来投的来客：请上山不花钱，婉拒了就不会再自己上门（仍可在聚义厅花钱去请） */
+function heroVisitor(d: HeroDef): Visitor {
+  const ta = d.female ? '她' : '他'
+  const spec = SPECS[d.spec]
+  return {
+    id: HERO_VISITOR + d.id,
+    title: `${d.nick}${d.name}闻名来投`,
+    art: HERO_VISITOR + d.id,
+    when: () => true,
+    text: `${d.star}${d.nick}${d.name}。${d.bio}
+
+${ta}在山下酒店里坐了半日，听人说了不少梁山泊的事，这才放了响箭。"久闻寨主大名，特来入伙。"
+
+${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spec.post}。`,
+    options: [
+      {
+        label: '请上山入伙', hint: '不花钱，要有空着的交椅',
+        can: (s) => s.heroes.length < maxHeroes(s) && !s.heroes.some((h) => h.who === d.id),
+        run: (s) => { joinHero(s, d, d.cls); return `聚义厅里摆了酒。${d.name}向众人唱了个大喏，坐了一把交椅。` },
+      },
+      { label: '婉拒', run: () => `${d.name}没说什么，拱了拱手，坐船走了。往后要请${ta}，得自己派人去。` },
+    ],
+  }
 }
 
 /** 检查有没有新达成的剧情，有就记入山寨志并排队展示 */
@@ -246,6 +282,20 @@ const eligible = (s: GameState) => VISITORS.filter((v) => v.when(s) && !(v.once 
 export function storyTick(s: GameState, dt: number) {
   checkStory(s)
   if (!s.seized || s.visitor) return
+  // 好汉闻名来投：名望越高、有筵宴厅，来得越勤；没空的交椅就先不来
+  if (has(s, 'hall')) {
+    s.fameTimer -= dt * (1 + fame(s) / 40 * FAME.heroPer40) * (has(s, 'feast') ? 1.5 : 1)
+    if (s.fameTimer <= 0) {
+      const d = famousCandidates(s)[0]
+      if (d && s.heroes.length < maxHeroes(s)) {
+        s.fameTimer = FAME.heroSeconds
+        s.visitor = HERO_VISITOR + d.id
+        say(s, `山下酒店来报：${d.nick}${d.name}闻名来投。`)
+        return
+      }
+      s.fameTimer = 60
+    }
+  }
   s.visitorTimer -= dt
   if (s.visitorTimer > 0) return
   const pool = eligible(s)
@@ -261,6 +311,10 @@ export function storyTick(s: GameState, dt: number) {
 }
 
 export function currentVisitor(s: GameState): Visitor | null {
+  if (s.visitor?.startsWith(HERO_VISITOR)) {
+    const d = HEROES.find((x) => HERO_VISITOR + x.id === s.visitor)
+    return d ? heroVisitor(d) : null
+  }
   return VISITORS.find((v) => v.id === s.visitor) ?? null
 }
 

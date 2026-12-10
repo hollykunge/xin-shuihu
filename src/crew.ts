@@ -24,42 +24,42 @@ export interface CrewDef {
  * x、y 是这间草房门口的位置。
  */
 const hutCrew = (layer: string, x: number, y: number): CrewDef[] => [
-  { layer, type: 'sweeper', spots: [[x - 2.3, y]] },
-  { layer, type: 'laundry', spots: [[x + 2.4, y + 0.2, true]] },
+  { layer, type: 'sweeper', spots: [[x - 1.6, y]] },
+  { layer, type: 'laundry', spots: [[x + 1.7, y + 0.1, true]] },
 ]
 /** 每一类建筑有自己的一套小人；同一类建筑（六间草房）用同一套 */
 export const CAMP_CREW: CrewDef[] = [
   // 山田：农夫；伐木场：樵夫；铁矿：矿工；山下酒店：酒保 —— 按分配到这个活计的人数出现
-  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[40, 60.3], [44, 63, true], [46, 66.8], [52, 70.5, true]] },
-  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[14.5, 42.6], [23.5, 42.4, true], [19, 43]] },
-  { layer: 'mine', type: 'miner', job: 'miner', spots: [[73, 47], [80.5, 47.2, true], [76.5, 47.6]] },
-  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[8, 90.5], [20.5, 90, true], [14, 91.3]] },
-  { layer: 'array', type: 'drinker', spots: [[17.5, 89.4, true]] }, // 酒店门前喝酒的客人
+  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[29, 50.4], [33.5, 52.4, true], [36, 54.2], [30.5, 54.4, true]] },
+  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[19.8, 46.8], [24.8, 46.9, true], [22.3, 47.4]] },
+  { layer: 'mine', type: 'miner', job: 'miner', spots: [[68.3, 62], [72.2, 62.3, true], [70.3, 62.8]] },
+  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[86, 37.6], [91.5, 37.2, true], [88.6, 37.9]] },
+  { layer: 'array', type: 'drinker', spots: [[90.3, 37.5, true]] }, // 酒店门前喝酒的客人
   // 铁匠铺：铁匠
-  { layer: 'forge', type: 'smith', spots: [[57, 53.6]] },
+  { layer: 'forge', type: 'smith', spots: [[60.8, 49.4]] },
   // 伙房：掌勺的伙夫、舂米的汉子
-  { layer: 'kitchen', type: 'cook', spots: [[69.5, 27]] },
-  { layer: 'kitchen', type: 'pounder', spots: [[75.5, 27.2, true]] },
+  { layer: 'kitchen', type: 'cook', spots: [[63.8, 29.9]] },
+  { layer: 'kitchen', type: 'pounder', spots: [[67.6, 29.9, true]] },
   // 聚义厅：厅前练棍的喽啰
-  { layer: 'hall', type: 'trainee', spots: [[53, 29.6], [63.5, 29.6, true]] },
+  { layer: 'hall', type: 'trainee', spots: [[50.8, 29.4], [59.8, 29.2, true]] },
   // 山门：把门的守卫、码头渡船上撑篙的船夫
-  { layer: 'gate', type: 'guard', spots: [[58.8, 64.2], [64.2, 64.2, true]] },
-  { layer: 'gate', type: 'boatman', spots: [[70, 82.6]] },
-  // 草房
-  ...hutCrew('hut1', 28, 40.2),
-  ...hutCrew('hut2', 37.5, 41.4),
-  ...hutCrew('hut3', 47, 42.2),
-  ...hutCrew('hut4', 32, 48.4),
-  ...hutCrew('hut5', 41, 49.4),
-  ...hutCrew('hut6', 49.5, 50.4),
+  { layer: 'gate', type: 'guard', spots: [[42.9, 75.4], [47.6, 75.4, true]] },
+  { layer: 'gate', type: 'boatman', spots: [[60.5, 84]] },
+  // 草房：x、y 是门口
+  ...hutCrew('hut1', 28.6, 37.4),
+  ...hutCrew('hut2', 34.4, 41.6),
+  ...hutCrew('hut3', 37.2, 46.5),
+  ...hutCrew('hut4', 42.5, 36.7),
+  ...hutCrew('hut5', 44.8, 42.3),
+  ...hutCrew('hut6', 48.1, 47),
   // 桃树：浇水的老妇；石碑：刻字的石匠
-  { layer: 'tree', type: 'waterer', spots: [[36.8, 33.4]] },
-  { layer: 'stele', type: 'mason', spots: [[57.9, 73.6]] },
+  { layer: 'tree', type: 'waterer', spots: [[37.2, 33.2]] },
+  { layer: 'stele', type: 'mason', spots: [[41.7, 79.9]] },
 ]
-/** 挑夫在下排营房和铁匠铺之间来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
-export const PORTER_PATH = [45, 55, 52.4] as const
+/** 挑夫在金沙滩上来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
+export const PORTER_PATH = [37.5, 46.5, 84.6] as const
 /** 小人身高，占全景高度的百分比 */
-export const WORKER_HEIGHT = 4.2
+export const WORKER_HEIGHT = 2.6
 
 /**
  * 每种小人的动作节奏。beats 是一个动作循环：[第几帧, 停留毫秒]，举起慢、落下快、砸中时停一下；

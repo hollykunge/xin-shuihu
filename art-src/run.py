@@ -47,6 +47,35 @@ def refs_for(kind, key=''):
         else:
             src = day if night else 'full.png'
         return [os.path.join(CAMP, src)], '附图就是要修改的那张全景图。'
+    if kind == 'camp_add':
+        if key.startswith('camp__add'):  # 夏天分两遍：第一遍改 full.png，第二遍改第一遍的成品 add-a.png；红框示意图由 camp/plan2.py 画
+            w = key[-1]
+            return ([os.path.join(CAMP, 'full.png' if w == 'a' else 'add-a.png'), os.path.join(CAMP, f'guide-{w}.png'), os.path.join(CAMP, 'ref-buildings.png')],
+                    '第一张附图就是要修改的那张全景图，第二张附图是标了位置的示意图，第三张附图是建筑样式参考。')
+        v = key[len('camp_'):-len('__add')].replace('_', '-')  # 其余七套：改那一套的旧建成图，照夏天的成品画
+        return ([os.path.join(CAMP, f'full-{v}.png'), os.path.join(CAMP, f'guide-{v}.png'), os.path.join(CAMP, 'add.png')],
+                '第一张附图就是要修改的那张全景图，第二张附图是标了位置的示意图，第三张附图是画好了新建筑的夏天版本。')
+    if kind == 'camp_concept':
+        return [os.path.join(CAMP, 'add.png')], '附图是游戏现在的山寨全景，只用来了解山寨里有哪些东西和大致布局，画风不要照它，要比它逼真得多。'
+    if kind == 'camp_concept_b':
+        return [os.path.join(OUT, 'camp_concept_b.png')], '附图是已经选定的画风样张。'
+    if kind == 'camp2_empty':
+        return [os.path.join(HERE, 'camp2', 'concept.png')], '附图就是要修改的那张全景图。'
+    if kind == 'camp2_add':  # 新全景分三遍加建筑：a 改空岛，b 改 a 的成品，c 改 b 的成品
+        w = key[-1]
+        C2 = os.path.join(HERE, 'camp2')
+        src = {'a': 'empty.png', 'b': 'add-a.png', 'c': 'add-b.png'}[w]
+        return ([os.path.join(C2, src), os.path.join(C2, f'guide-{w}.png'), os.path.join(C2, 'concept.png')],
+                '第一张附图就是要修改的那张全景图，第二张附图是标了位置的示意图，第三张附图是画风和建筑样式样张。')
+    if kind in ('camp2_season', 'camp2_season_empty'):
+        # camp2_<季节>__full 改夏天建成图；camp2_<季节>_night__full 改那一季白天的建成图；__empty 改同名的建成图
+        name, part = key[len('camp2_'):].split('__')
+        season, night = name.replace('_night', ''), name.endswith('_night')
+        day = 'full.png' if season == 'summer' else f'full-{season}.png'
+        src = (f'full-{season}-night.png' if night else day) if part == 'empty' else (day if night else 'full.png')
+        return [os.path.join(HERE, 'camp2', src)], '附图就是要修改的那张全景图。'
+    if kind == 'camp2_real':
+        return [os.path.join(HERE, 'camp2', 'full.png')], '附图就是要重新渲染的那张全景图。'
     if kind == 'camp_full':
         return ([os.path.join(CAMP, 'empty.png'), os.path.join(CAMP, 'ref-buildings.png')],
                 '第一张附图就是要修改的那张图（空山），第二张附图是建筑样式参考。')
@@ -60,7 +89,7 @@ def run_batch(i, keys):
     key = keys[0]
     kind, desc = ITEMS[key]
     refs, about = refs_for(kind, key)
-    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
+    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
     prompt = ('请用你的图像生成工具画一张游戏美术图。' + about +
               f'生成后立刻复制到当前目录下 out/{key}.png（保持 PNG 和透明通道）。'
               '不要修改当前目录里的其他文件，不要做别的事，最后只回复图片的保存路径。\n\n'

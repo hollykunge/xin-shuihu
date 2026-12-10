@@ -34,6 +34,7 @@ export interface Hit {
 export interface BattleEvent {
   /** 战斗内时间，用于回放节奏 */
   t: number
+  /** 出手的单位；开战前的炮击为 -1 */
   actor: number
   skill?: string
   kind: 'attack' | 'strike' | 'aoe' | 'heal' | 'guard'
@@ -59,7 +60,14 @@ interface Live extends BattleUnit {
 
 const MAX_ACTIONS = 400
 
-export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng): BattleResult {
+export interface BattleOptions {
+  /** 开战前的炮击：敌人各掉这个比例的生命（火器营） */
+  barrage?: number
+  /** 炮击每人最多打掉多少 */
+  barrageCap?: number
+}
+
+export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng, opts: BattleOptions = {}): BattleResult {
   const units: Live[] = []
   const add = (u: UnitInit, side: 0 | 1) =>
     units.push({
@@ -76,6 +84,18 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
   const events: BattleEvent[] = []
   const alive = (side: 0 | 1) => units.filter((u) => u.side === side && u.hp > 0)
   let t = 0
+
+  // 火器营的号炮：开打前先轰一轮，不耗随机数，不影响之后的战斗走向
+  if (opts.barrage) {
+    const hits = units.filter((u) => u.side === 1).map((u) => {
+      const amount = Math.max(1, Math.min(opts.barrageCap ?? Infinity, Math.round(u.maxHp * opts.barrage!)))
+      u.hp = Math.max(0, u.hp - amount)
+      return { target: u.idx, amount, hp: u.hp, dead: u.hp === 0 }
+    })
+    const ev: BattleEvent = { t: 0, actor: -1, skill: '轰天炮', kind: 'aoe', hits, text: '火器营的号炮先响了，炮子砸进对面阵里。' }
+    for (const h of hits) if (h.dead) ev.text += `${units[h.target].name}倒下了。`
+    events.push(ev)
+  }
 
   const pickTarget = (actor: Live): Live => {
     const foes = alive(actor.side === 0 ? 1 : 0)

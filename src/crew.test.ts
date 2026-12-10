@@ -14,7 +14,7 @@ describe('山寨小人', () => {
 
   it('有职业的建筑按分配人数出现，最多站满该处的位置', () => {
     const spots = (layer: string) => CAMP_CREW.find((c) => c.layer === layer)!.spots.length
-    const jobs = { farmer: 2, woodcutter: 0, miner: 99, gatherer: 0 }
+    const jobs = { farmer: 2, fisher: 0, woodcutter: 0, miner: 99, gatherer: 0 }
     const crew = campCrew({ jobs }, ['field1', 'lumber', 'mine', 'forge', 'hut1'])
     const count = (layer: string) => crew.filter((c) => c.key.startsWith(layer + '-')).length
     expect(count('field1')).toBe(2)
@@ -38,7 +38,7 @@ describe('山寨小人', () => {
   })
 
   it('没建的建筑不出现小人', () => {
-    expect(campCrew({ jobs: { farmer: 9, woodcutter: 9, miner: 9, gatherer: 9 } }, ['pavilion'])).toEqual([])
+    expect(campCrew({ jobs: { farmer: 9, fisher: 9, woodcutter: 9, miner: 9, gatherer: 9 } }, ['pavilion'])).toEqual([])
   })
 
   it('关键帧覆盖整个循环，砸中时有一沉', () => {

@@ -19,7 +19,26 @@ Python 依赖：Pillow、numpy、scipy。
 - `review.py`：把几张图拼在一起，方便对比。
 - `camp.py <out.png> [git-rev]`：按游戏的方式把山寨全景全部建成的样子渲染成一张图。
 
-## 山寨全景（`camp/`）
+## 山寨全景（`camp2/`，现用）
+
+游戏里的山寨全景是 `camp2/`：照片级写实、水泊环绕的孤岛（画风样张 `concept.png` 是 `run.py camp_concept_i` 出的候选 I）。
+
+- `empty.png`：空岛（`run.py camp2__empty`，从样张里拆掉所有人造的东西）。
+- `plan.py`：每座建筑、地标、水寨在画面里的像素框，分三遍：a 核心山寨和山路，b 关隘旱寨水寨，c 酒店和各处作坊。
+  `python plan.py guide a|b|c` 画该遍的红框示意图；`python plan.py` 写 `plan.png` 和游戏用的 `src/assets/camp/spots.json`。
+- 三遍加盖：`run.py camp2__adda` → `add-a.png`，`camp2__addb` → `add-b.png`，`camp2__addc` → 成品存为 `full.png`。每遍只改红框里的像素。
+- 写实重渲染：`run.py camp2__real_r2` 把三遍加盖的成品整张重渲成真实航拍照片的质感（布局不动），
+  它就是现在的 `full.png`（重渲时丢了帅旗台，用 `patch.py` 从 `v1/` 补回）。`v1/` 是重渲之前的整套原图。
+- 三季和夜景：`run.py camp2_<季节>__full`、`camp2_<季节>_night__full` 画建成图（存为 `full-<季节>[-night].png`），
+  `camp2_<...>__empty` 再从建成图里拆掉建筑（存为 `empty-<...>.png`）。夏天的空岛 `empty.png` 来自 `camp2_summer__empty`。
+- 空岛里拆不干净的建筑用 `python patch.py <空岛> <别的空岛> <id ...>` 从别的空岛按框补掉。
+- `python cut.py [套 ...]`：每套用"建成 − 空岛"的差切出图层，写进 `src/assets/camp[-<套>]/`（会先删掉那里旧的图层）。
+- `python render.py <套> <out.png> [id ...]`：按游戏的方式拼出某几座建筑建成的样子，用来检查。
+- 改了图层叠放顺序（`plan.LAYER_ORDER`）要同步改 `src/App.tsx` 的 `LAYER_ORDER`；小人站位在 `src/crew.ts`。
+
+下面的 `camp/` 是上一版全景的原图和脚本，已不再使用；**不要再运行 `camp/plan.py`**，它会用旧坐标覆盖 `spots.json`。
+
+## 旧版山寨全景（`camp/`，已停用）
 
 全景是一张横版 3:2 的整画（1536×1024）：一张空山原画，加上在它上面原样加盖出来的山寨，两张相减切成图层，建成哪座就显示哪层。
 这样建筑的地基、投影、透视始终和山对得上。游戏里全景比屏幕宽，可以左右拖动。
@@ -43,3 +62,14 @@ Python 依赖：Pillow、numpy、scipy。
 - `pack.py <目标目录> out8`：切帧、按脚底对齐，生成游戏用的横排动画图和 `workers.json`。目标目录一般是 `../../src/assets/workers`。
 
 各工种的动作节奏在 `src/crew.ts` 的 `MOTION_8` 里调，不需要重画。
+
+### 第二批建筑（六关、旱寨、水寨、酒店、各处作坊）
+
+后加的 30 处建筑不重画全景，而是在每一套旧建成图上"只改红框里"地加画，所以旧图层和底图都不用动：
+
+- `plan2.py`：每处新建筑的红框位置。`python plan2.py a|b` 画夏天两遍用的示意图，`python plan2.py spring winter-night …` 画其余各套的示意图（`guide-*.png`）。
+- 夏天分两遍：`python run.py camp__adda` 得 `add-a.png`（关隘、旱寨、水寨），`python run.py camp__addb` 得 `add.png`（酒店和作坊）。
+- 其余七套各一遍：`python run.py camp_<季节>[_night]__add`，照 `add.png` 把新建筑画进 `full-<季节>[-night].png` 的红框里，成品存为 `add-<季节>[-night].png`。
+- `python cut2.py`：每套用"加画后 − 加画前"的差切出新图层，写进 `src/assets/camp*/` 并补全 `layers.json`。
+- 军机房、文书房、军政司、账房、印信房、筵宴厅、宰牲房没有单独的房子（算在聚义厅和伙房里）。
+

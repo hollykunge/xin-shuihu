@@ -2,24 +2,25 @@ import { useEffect, useState } from 'react'
 import type { BattleResult } from './core/battle'
 import {
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild,
-  canEquip, canForge, canRecruit, cookRation, levelCap,
+  canEquip, canForge, canRecruit, canRecruitHero, cookRation, fame, grainPerRation, heroAttrs, heroCost, heroesInReach, heroesOutOfReach,
+  heroFame, itemCost, itemSpecReady, jobBoost, levelCap, maxHeroes, nextBuildingName, recruitHero, specCount, specNeed, specReady,
   equip, expNeed, forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked,
-  nextHero, party, popCap, rates, recruit, recruitCost, SEIZE_COST, seizeCamp, tick, toggleParty,
+  party, popCap, rates, recruit, recruitCost, SEIZE_COST, seizeCamp, tick, toggleParty,
 } from './core/camp'
 import {
-  BALANCE, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER,
-  MAPS, MAP_ORDER, REALMS, RES_NAME, RES_ORDER,
+  BALANCE, BUILDINGS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER,
+  MAPS, MAP_ORDER, REALMS, RES_NAME, RES_ORDER, SPECS,
 } from './core/data'
 import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition } from './core/explore'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
-import type { BuildingId, GameState, Hero, JobId, Slot, Stats } from './core/types'
+import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  BUILDING_IMAGE, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, spriteOf, storyArt, TILE_ICON,
   tileTexture, type TileKind,
 } from './art'
 import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
 import { calendar, SEASON_NAME } from './core/calendar'
-import { LANDMARKS, sceneSpots, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
+import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
 import { act, resetGame, save, useGame } from './store'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
@@ -129,12 +130,42 @@ function Section({ title, right, children }: { title: string; right?: React.Reac
 const statLine = (st: Partial<Stats>) =>
   [st.hp && `生命 ${st.hp}`, st.atk && `攻击 ${st.atk}`, st.def && `防御 ${st.def}`, st.spd && `身手 ${st.spd}`].filter(Boolean).join('　')
 
+/** 这项专精能开出哪些建筑（和兵甲） */
+function specUnlocks(spec: SpecId): string[] {
+  const out = BUILDING_ORDER.filter((id) => BUILDINGS[id].spec === spec).map((id) => BUILDINGS[id].name)
+  for (const id of ITEM_ORDER) if (ITEMS[id].spec === spec) out.push(ITEMS[id].name)
+  return out
+}
+
+/** 精通这项专精的好汉，举几个名字 */
+const specMasters = (spec: SpecId) => HEROES.filter((d) => d.spec === spec).slice(0, 3).map((d) => d.name).join('、')
+
+/** 属性一行：生命、力量、敏捷、智力、声望 */
+function AttrLine({ hp, str, agi, int, fame }: { hp: number; str: number; agi: number; int: number; fame: number }) {
+  return (
+    <span className="attrs">
+      <i>生命<b>{hp}</b></i><i>力量<b>{str}</b></i><i>敏捷<b>{agi}</b></i><i>智力<b>{int}</b></i><i>声望<b>{fame}</b></i>
+    </span>
+  )
+}
+
+/** 专精一行：专精名、原著职司、能开出的建筑 */
+function SpecLine({ spec }: { spec: SpecId }) {
+  const unlocks = specUnlocks(spec)
+  return (
+    <span className="spec">
+      专精<b>{SPECS[spec].name}</b>{unlocks.length > 0 && <>　解锁{unlocks.join('、')}</>}
+    </span>
+  )
+}
+
 // ---------- 山寨 ----------
 
 function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Tab) => void }) {
   const [place, setPlace] = useState<string | null>(null)
   const visible = BUILDING_ORDER.filter((id) => buildingVisible(s, id) && s.buildings[id] < BUILDINGS[id].max)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
+  const per = grainPerRation(s)
   const visitor = currentVisitor(s)
   return (
     <>
@@ -163,10 +194,10 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
           {popCap(s) === 0 && <p className="dim note">没有住处，没人肯留下。</p>}
           {jobs.map((j) => (
             <div key={j} className="item">
-              <img className="bthumb" src={BUILDING_IMAGE[JOBS[j].building]} alt="" />
+              <img className="bthumb" src={buildingImage(JOBS[j].building)} alt="" />
               <div>
                 <b>{JOBS[j].name}</b>
-                <span className="dim">每人 {formatRes(JOBS[j].produces)}/秒</span>
+                <span className="dim">每人 {jobRate(s, j)}/秒</span>
               </div>
               <div className="stepper">
                 <button disabled={s.jobs[j] < 1} onClick={() => act((g) => assign(g, j, -1))}>−</button>
@@ -179,11 +210,11 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
       )}
 
       {s.buildings.kitchen > 0 && (
-        <Section title="伙房" right={`${BALANCE.grainPerRation} 粮草 → 1 干粮`}>
+        <Section title="伙房" right={`${per} 粮草 → 1 干粮`}>
           <div className="row">
-            <img className="bthumb" style={{ flex: 'none' }} src={BUILDING_IMAGE.kitchen} alt="" />
+            <img className="bthumb" style={{ flex: 'none' }} src={buildingImage('kitchen')} alt="" />
             {[1, 10].map((n) => (
-              <button key={n} disabled={s.res.grain < n * BALANCE.grainPerRation} onClick={() => act((g) => cookRation(g, n))}>
+              <button key={n} disabled={s.res.grain < n * per} onClick={() => act((g) => cookRation(g, n))}>
                 做 {n} 份干粮
               </button>
             ))}
@@ -191,22 +222,17 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
         </Section>
       )}
 
-      {visible.length > 0 && (
-        <Section title="营造">
-          {visible.map((id) => (
-            <div key={id} className="item">
-              <img className={`bthumb ${s.buildings[id] > 0 ? '' : 'plan'}`} src={BUILDING_IMAGE[id]} alt="" />
-              <div>
-                <b>{BUILDINGS[id].name}{BUILDINGS[id].max > 1 && s.buildings[id] > 0 ? ` ×${s.buildings[id]}` : ''}</b>
-                <span className="dim">{BUILDINGS[id].desc}</span>
-              </div>
-              <button disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))}>
-                建造<small>{formatRes(buildingCost(s, id))}</small>
-              </button>
-            </div>
-          ))}
-        </Section>
-      )}
+      {s.seized && BUILDING_GROUPS.map((g) => {
+        const list = visible.filter((id) => BUILDINGS[id].group === g.id)
+        const done = BUILDING_ORDER.filter((id) => BUILDINGS[id].group === g.id && s.buildings[id] > 0)
+        if (!list.length) return null
+        return (
+          <Section key={g.id} title={g.id === 'core' ? '营造' : `营造 · ${g.name}`} right={g.id === 'core' ? undefined : `已建 ${done.reduce((n, id) => n + s.buildings[id], 0)}`}>
+            {g.note && <p className="dim note">{g.note}</p>}
+            {list.map((id) => <BuildRow key={id} s={s} id={id} />)}
+          </Section>
+        )
+      })}
 
       {s.chronicle.length > 0 && (
         <button className="wide" onClick={onChronicle}>山寨志<small>已记 {s.chronicle.length} / {BEATS.length} 篇</small></button>
@@ -216,27 +242,78 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
   )
 }
 
+/** 每人每秒的产出，算上各处建筑的加成 */
+function jobRate(s: GameState, j: JobId): string {
+  const p: Res = {}
+  for (const [k, v] of Object.entries(JOBS[j].produces)) p[k as keyof Res] = Math.round((v ?? 0) * jobBoost(s, j) * 1000) / 1000
+  return formatRes(p)
+}
+
+/** 营造列表里的一行：名字、作用、缺哪位好汉、建造按钮 */
+function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
+  const def = BUILDINGS[id]
+  const built = s.buildings[id]
+  const need = specNeed(s, id)
+  const ready = specReady(s, id)
+  const names = def.names?.slice(0, built)
+  return (
+    <div className={`item ${ready ? '' : 'locked'}`}>
+      <img className={`bthumb ${built > 0 ? '' : 'plan'}`} src={buildingImage(id)} alt="" />
+      <div>
+        <b>{nextBuildingName(s, id)}{def.max > 1 && built > 0 && <em>已建 {built} / {def.max}</em>}</b>
+        <span className="dim">{def.desc}</span>
+        {names && names.length > 0 && <span className="dim">已建：{names.join('、')}</span>}
+        {def.spec && (
+          <span className={ready ? 'good' : 'bad'}>
+            需{need > 1 ? ` ${need} 位` : ''}专精「{SPECS[def.spec].name}」的好汉（寨里有 {specCount(s, def.spec)} 位）{!ready && `，如${specMasters(def.spec)}`}
+          </span>
+        )}
+      </div>
+      <button disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))}>
+        建造<small>{formatRes(buildingCost(s, id))}</small>
+      </button>
+    </div>
+  )
+}
+
 // ---------- 好汉 ----------
 
 function HeroesTab({ s }: { s: GameState }) {
+  const f = fame(s)
+  const reach = heroesInReach(s)
+  const far = heroesOutOfReach(s)
+  const cap = maxHeroes(s)
+  const full = s.heroes.length >= cap
   return (
     <>
-      <Section title="招纳" right={`${s.heroes.length} / ${BALANCE.maxHeroes}`}>
-        {CLASS_ORDER.map((c) => {
-          const d = nextHero(s, c)
-          return (
-            <div key={c} className="item">
-              {d ? <Face id={d.id} /> : <Sprite id={c} className="thumb" />}
-              <div>
-                <b>{d ? `${d.nick} ${d.name}` : `江湖${CLASSES[c].name}`}<em>{CLASSES[c].name} · {CLASSES[c].row === 'front' ? '前排' : '后排'}</em></b>
-                <span className="dim">{d ? d.bio : CLASSES[c].desc}{CLASSES[c].skill.name}：{CLASSES[c].skill.desc}</span>
-              </div>
-              <button disabled={!canRecruit(s, c)} onClick={() => act((g) => recruit(g, c))}>
-                请上山<small>{formatRes(recruitCost(s, c))}</small>
-              </button>
+      <Section title="江湖名望" right={`${f}`}>
+        <p className="dim note">
+          好汉的声望、关寨和酒店、打下的地方都会给梁山泊添名望。名望越高，流民来得越勤，名气大的好汉也越肯上山，还会自己找上门来。
+        </p>
+        {far.length > 0 && (
+          <p className="note">
+            名望到 <b>{far[0].fame}</b>，{far[0].star}{far[0].nick}{far[0].name}就会听说梁山泊。还有 {far.length} 位好汉嫌这里名声不够响。
+          </p>
+        )}
+      </Section>
+      <Section title="闻名而来" right={`交椅 ${s.heroes.length} / ${cap}`}>
+        {full && <p className="bad note">交椅坐满了。筑关、扎寨能添交椅。</p>}
+        {reach.length === 0 && <p className="dim note">眼下没有肯上山的好汉。</p>}
+        {reach.map((d) => <RosterRow key={d.id} s={s} d={d} />)}
+      </Section>
+      <Section title="招募无名好汉">
+        {CLASS_ORDER.map((c) => (
+          <div key={c} className="item">
+            <Sprite id={c} className="thumb" />
+            <div>
+              <b>江湖{CLASSES[c].name}<em>{CLASSES[c].row === 'front' ? '前排' : '后排'}</em></b>
+              <span className="dim">{CLASSES[c].desc}{CLASSES[c].skill.name}：{CLASSES[c].skill.desc}属性平平，没有专精。</span>
             </div>
-          )
-        })}
+            <button disabled={!canRecruit(s, c)} onClick={() => act((g) => recruit(g, c))}>
+              招募<small>{formatRes(recruitCost(s, c))}</small>
+            </button>
+          </div>
+        ))}
       </Section>
       <Section title="众好汉" right={`出战 ${party(s).length} / ${BALANCE.partySize}`}>
         {s.heroes.length === 0 && <p className="dim note">聚义厅里还没有好汉。</p>}
@@ -246,9 +323,28 @@ function HeroesTab({ s }: { s: GameState }) {
   )
 }
 
-/** 好汉头像：从全身立绘上截出头肩 */
+/** 名望够了、可以请上山的一位名册好汉 */
+function RosterRow({ s, d }: { s: GameState; d: HeroDef }) {
+  return (
+    <div className="item">
+      <Face id={d.id} />
+      <div>
+        <b>{d.nick} {d.name}<em>{d.star} · {CLASSES[d.cls].name}</em></b>
+        <AttrLine {...d.attrs} fame={d.fame} />
+        <SpecLine spec={d.spec} />
+        <span className="dim">{d.bio}</span>
+      </div>
+      <button disabled={!canRecruitHero(s, d.id)} onClick={() => act((g) => recruitHero(g, d.id))}>
+        请上山<small>{formatRes(heroCost(s, d))}</small>
+      </button>
+    </div>
+  )
+}
+
+/** 好汉头像：从全身立绘上截出头肩；没画立绘的用职业立绘 */
 function Face({ id }: { id: string }) {
-  return <span className="face" style={{ backgroundImage: `url(${HERO_PORTRAIT[id]})` }} />
+  const src = HERO_PORTRAIT[id] ?? spriteOf(id)?.src
+  return <span className={`face ${HERO_PORTRAIT[id] ? '' : 'stand-in'}`} style={{ backgroundImage: `url(${src})` }} />
 }
 
 function HeroCard({ s, h }: { s: GameState; h: Hero }) {
@@ -275,7 +371,9 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
         {d ? <Face id={d.id} /> : <Sprite id={h.cls} className="thumb" />}
         <div>
           <b>{d ? `${d.nick} ${h.name}` : h.name}<em>{CLASSES[h.cls].name} · {REALMS[h.realm]} {h.level} 级</em></b>
-          <span className="dim">{statLine(st)}</span>
+          <AttrLine {...heroAttrs(h)} hp={st.hp} fame={heroFame(h)} />
+          {d ? <SpecLine spec={d.spec} /> : <span className="dim">无名好汉，没有专精。</span>}
+          <span className="dim">{statLine({ atk: st.atk, def: st.def, spd: st.spd })}</span>
         </div>
         <button className={h.inParty ? 'on' : ''} disabled={!h.inParty && party(s).length >= BALANCE.partySize} onClick={() => act((g) => toggleParty(g, h.id))}>
           {h.inParty ? '出战中' : '留守'}
@@ -309,9 +407,12 @@ function ForgeTab({ s }: { s: GameState }) {
           <div>
             <b>{ITEMS[id].name}{(s.items[id] ?? 0) > 0 && <em>库存 {s.items[id]}</em>}</b>
             <span className="dim">{statLine(ITEMS[id].bonus)}{ITEMS[id].realm ? `　需${REALMS[ITEMS[id].realm]}` : ''}</span>
+            {ITEMS[id].spec && !itemSpecReady(s, id) && (
+              <span className="bad">要有专精「{SPECS[ITEMS[id].spec!].name}」的好汉才会打，如{specMasters(ITEMS[id].spec!)}</span>
+            )}
           </div>
           <button disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))}>
-            打造<small>{formatRes(ITEMS[id].cost)}</small>
+            打造<small>{formatRes(itemCost(s, id))}</small>
           </button>
         </div>
       ))}
@@ -486,7 +587,7 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
           const hit = last?.hits.find((h) => h.target === u.idx)
           const acting = last?.actor === u.idx
           const dead = hp[u.idx] <= 0
-          const size = SPRITES[u.key]?.size ?? 30
+          const size = spriteOf(u.key)?.size ?? 38
           return (
             <div
               key={u.idx}
@@ -535,15 +636,17 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 // 全景里从远到近的叠放顺序；每层何时出现由 show 决定
 const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
 /** 全景里从远到近（从上到下）的叠放顺序；每层何时出现由建造情况决定 */
+/** 全景里从远到近（从上到下）的叠放顺序，与 art-src/camp2/plan.py 的 LAYER_ORDER 一致 */
+const LAYER_ORDER = ['scouts', 'pass6', 'innN', 'guardpost', 'innE', 'innW', 'stockade3', 'banner', 'clinic', 'hall', 'kitchen', 'tree', 'hut4',
+  'hut1', 'pass3', 'stockade4', 'works', 'naval2', 'hut2', 'hut5', 'array', 'hut3', 'lumber', 'hut6', 'firearm', 'forge', 'pass4', 'naval4', 'masonry', 'pass2', 'field1',
+  'brewery', 'pass5', 'pass1', 'stockade2', 'stable', 'mine', 'stockade1', 'tailor', 'granary', 'stele', 'relay', 'shipyard', 'gate', 'naval3', 'naval1']
+/** 已经出现在全景里的图层：建筑按建了几座，桃树和石碑按剧情 */
 function sceneLayers(s: GameState): string[] {
-  const b = s.buildings
-  const on = (id: string, yes: boolean) => (yes ? [id] : [])
-  const hut = (n: number) => on(`hut${n}`, b.hut >= n)
-  return [
-    ...on('hall', b.hall > 0), ...on('kitchen', b.kitchen > 0), ...on('tree', !!s.landmarks.tree), ...hut(1), ...hut(2), ...hut(3),
-    ...on('lumber', b.lumber > 0), ...on('mine', b.mine > 0), ...hut(4), ...hut(5), ...hut(6), ...on('forge', b.forge > 0),
-    ...on('gate', b.gate > 0), ...on('field1', b.field > 0), ...on('stele', !!s.landmarks.stele), ...on('array', b.array > 0),
-  ]
+  return LAYER_ORDER.filter((id) => {
+    if (id === 'tree' || id === 'stele') return !!s.landmarks[id]
+    const b = spotBuilding(id)
+    return !!b && s.buildings[b] >= spotIndex(id)
+  })
 }
 
 const CREW_STYLE = crewCss()
@@ -591,6 +694,7 @@ function Scenery({ art, layers, s, badges }: { art: CampArt; layers: string[]; s
     <>
       <img className="base" src={art.base} alt="" draggable={false} />
       {layers.map((id) => {
+        if (!art.layout[id]) return null // 这一套全景还没画这座建筑
         const [x, y, w] = art.layout[id]
         const job = JOB_OF[id]
         return (
@@ -666,7 +770,7 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
   const lm = LANDMARKS[place]
   const def = b ? BUILDINGS[b] : null
   const job = b ? JOB_ORDER.find((j) => JOBS[j].building === b) : undefined
-  const icon = b ? BUILDING_IMAGE[b] : lm?.icon ? LANDMARK_IMAGE[lm.icon] : undefined
+  const icon = b ? buildingImage(b) : lm?.icon ? LANDMARK_IMAGE[lm.icon] : undefined
   const built = b ? s.buildings[b] : 0
   const go: Partial<Record<BuildingId, [Tab, string]>> = { hall: ['heroes', '招纳好汉'], forge: ['forge', '打造兵甲'], gate: ['gate', '下山出征'] }
   return (
@@ -684,7 +788,7 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
           <div className="item">
             <div>
               <b>{JOBS[job].name}</b>
-              <span className="dim">每人 {formatRes(JOBS[job].produces)}/秒　闲着的 {idlePop(s)} 人</span>
+              <span className="dim">每人 {jobRate(s, job)}/秒　闲着的 {idlePop(s)} 人</span>
             </div>
             <div className="stepper">
               <button disabled={s.jobs[job] < 1} onClick={() => act((g) => assign(g, job, -1))}>−</button>
@@ -696,8 +800,8 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
         {b === 'kitchen' && built > 0 && (
           <div className="row">
             {[1, 10].map((n) => (
-              <button key={n} disabled={s.res.grain < n * BALANCE.grainPerRation} onClick={() => act((g) => cookRation(g, n))}>
-                做 {n} 份干粮<small>{formatRes({ grain: n * BALANCE.grainPerRation })}</small>
+              <button key={n} disabled={s.res.grain < n * grainPerRation(s)} onClick={() => act((g) => cookRation(g, n))}>
+                做 {n} 份干粮<small>{formatRes({ grain: n * grainPerRation(s) })}</small>
               </button>
             ))}
           </div>

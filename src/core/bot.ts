@@ -5,7 +5,7 @@ import {
   breakthrough, build, canBreakthrough, canBuild, canEquip, canForge, cookRation, equip, forge, gatherWood, heroSkill,
   heroStats, newGame, party, recruit, seizeCamp, tick,
 } from './camp'
-import { BALANCE, BUILDINGS, CLASSES, ITEMS, ITEM_ORDER, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS } from './data'
+import { BALANCE, CLASSES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS } from './data'
 import { findStart, key, mapUnlocked, move, returnHome, startExpedition, tileAt } from './explore'
 import { makeRng } from './rng'
 import type { BuildingId, ClassId, GameState, JobId, MapDef, Slot } from './types'
@@ -27,7 +27,7 @@ const BUILD_PLAN: [BuildingId, number][] = [
   ['hut', 1], ['field', 1], ['lumber', 1], ['hut', 3], ['kitchen', 1], ['mine', 1], ['hut', 4],
   ['array', 1], ['hut', 5], ['hall', 1], ['forge', 1], ['gate', 1], ['hut', 7], ['hut', 9], ['hut', 12],
 ]
-const JOB_WEIGHT: Record<JobId, number> = { farmer: 3, woodcutter: 2, miner: 2, gatherer: 3 }
+const JOB_WEIGHT: Record<JobId, number> = { farmer: 3, fisher: 2, woodcutter: 2, miner: 2, gatherer: 3 }
 const RECRUIT_PLAN: ClassId[] = ['sword', 'body', 'pill', 'talisman']
 
 /** 用当前队伍满血状态估算对某个编队的胜率 */
@@ -41,7 +41,7 @@ export function estimate(s: GameState, group: string[], n = 12): number {
 }
 
 function assignWorkers(s: GameState) {
-  const jobs = JOB_ORDER.filter((j) => s.buildings[BUILDINGS[{ farmer: 'field', woodcutter: 'lumber', miner: 'mine', gatherer: 'array' }[j] as BuildingId].id] > 0)
+  const jobs = JOB_ORDER.filter((j) => s.buildings[JOBS[j].building] > 0)
   if (!jobs.length) return
   const total = jobs.reduce((n, j) => n + JOB_WEIGHT[j], 0)
   let left = s.population

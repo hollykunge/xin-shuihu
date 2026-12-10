@@ -3,17 +3,28 @@
 export type ResId = 'wood' | 'grain' | 'iron' | 'stone' | 'ration' | 'core'
 export type Res = Partial<Record<ResId, number>>
 
-export type JobId = 'woodcutter' | 'farmer' | 'miner' | 'gatherer'
+export type JobId = 'woodcutter' | 'farmer' | 'miner' | 'gatherer' | 'fisher'
 export type BuildingId =
-  | 'hut'
-  | 'field'
-  | 'lumber'
-  | 'mine'
-  | 'array'
-  | 'kitchen'
-  | 'hall'
-  | 'forge'
-  | 'gate'
+  // 山寨
+  | 'hut' | 'field' | 'lumber' | 'mine' | 'kitchen' | 'hall' | 'gate'
+  // 六关八寨（第七十一回：山前三关、东西北三关；四旱寨、四水寨）
+  | 'pass' | 'stockade' | 'naval'
+  // 四店：南山酒店即山下酒店（array），另有东山、西山、北山三家
+  | 'array' | 'innE' | 'innW' | 'innN'
+  // 掌管监造诸事的十六处
+  | 'forge' | 'firearm' | 'clinic' | 'stable' | 'shipyard' | 'scribe' | 'seal' | 'court'
+  | 'ledger' | 'tailor' | 'works' | 'butcher' | 'feast' | 'brewery' | 'masonry' | 'banner'
+  // 中军：军机、钱粮、护卫、神行、哨探
+  | 'council' | 'granary' | 'guardpost' | 'relay' | 'scouts'
+
+/** 建筑在营造列表里的分组 */
+export type BuildingGroup = 'core' | 'pass' | 'stockade' | 'inn' | 'command' | 'works'
+
+/** 好汉的专精，对应第七十一回的职司。有这项专精的好汉在寨里，才能盖对应的建筑 */
+export type SpecId =
+  | 'cavalry' | 'infantry' | 'navy' | 'strategy' | 'treasury' | 'inn' | 'runner' | 'scout' | 'guard'
+  | 'law' | 'writ' | 'account' | 'ship' | 'seal' | 'tailor' | 'horse' | 'medic' | 'arms' | 'cannon'
+  | 'build' | 'butcher' | 'feast' | 'brew' | 'wall' | 'banner'
 
 export type ClassId = 'sword' | 'body' | 'talisman' | 'pill'
 export type Row = 'front' | 'back'
@@ -56,6 +67,8 @@ export interface ItemDef {
   cost: Res
   /** 穿戴所需的最低名位 */
   realm?: number
+  /** 寨里要有这项专精的好汉才能打造 */
+  spec?: SpecId
 }
 
 export interface MonsterDef {
@@ -76,6 +89,15 @@ export interface BuildingDef {
   costScale: number
   max: number
   requires?: BuildingId
+  group: BuildingGroup
+  /** 要有这项专精的好汉在寨里才能建 */
+  spec?: SpecId
+  /** 需要几位该专精的好汉；不填时，可建多座的建筑第 n 座要 n 位，其余要 1 位 */
+  specCount?: number
+  /** 可建多座的建筑，每一座的名字（山前第一关、东山关……） */
+  names?: string[]
+  /** 每座给山寨添的名望 */
+  fame?: number
 }
 
 export interface JobDef {
@@ -102,6 +124,14 @@ export interface MapDef {
   clearText: string
 }
 
+/** 好汉的天生属性。生命是一级时的生命上限；力量、敏捷、智力 1~100，50 为常人 */
+export interface Attrs {
+  hp: number
+  str: number
+  agi: number
+  int: number
+}
+
 export interface HeroDef {
   id: string
   name: string
@@ -110,7 +140,13 @@ export interface HeroDef {
   /** 星宿 */
   star: string
   cls: ClassId
+  /** 专精：第七十一回排座次后分派的职司 */
+  spec: SpecId
+  attrs: Attrs
+  /** 江湖声望 1~100：山寨名望到了这个数，他才肯来；来了之后也给山寨添名望 */
+  fame: number
   bio: string
+  female?: boolean
 }
 
 export interface Hero {
@@ -173,4 +209,6 @@ export interface GameState {
   /** 来客留下的景物 */
   landmarks: { tree?: true; stele?: true }
   tribute: number
+  /** 下一位好汉闻名来投的倒计时（秒，名望越高走得越快） */
+  fameTimer: number
 }

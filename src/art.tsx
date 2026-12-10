@@ -13,7 +13,8 @@ import icGate from './assets/ic-gate.webp'
 import icSpring from './assets/ic-spring.webp'
 import icStele from './assets/ic-stele.webp'
 import type { Season } from './core/calendar'
-import type { ResId } from './core/types'
+import { BUILDINGS, HEROES } from './core/data'
+import type { BuildingGroup, ResId } from './core/types'
 
 export const CAMP_IMAGE = camp
 /** 山寨全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
@@ -68,6 +69,14 @@ const named = (files: Record<string, string>, prefix: string) =>
   Object.fromEntries(Object.entries(files).map(([k, v]) => [k.slice(k.lastIndexOf(prefix) + prefix.length, -5), v]))
 /** 建筑图，key 为建筑 id */
 export const BUILDING_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/bd-*.webp', { eager: true, import: 'default' }), 'bd-')
+/** 还没画图标的建筑先借同类建筑的图 */
+const GROUP_ICON: Record<BuildingGroup, string> = { core: 'hall', pass: 'gate', stockade: 'hall', inn: 'array', command: 'hall', works: 'forge' }
+export function buildingImage(id: string): string {
+  if (BUILDING_IMAGE[id]) return BUILDING_IMAGE[id]
+  if (id === 'naval') return icGate
+  const group = BUILDINGS[id as keyof typeof BUILDINGS]?.group
+  return BUILDING_IMAGE[group ? GROUP_ICON[group] : 'hall']
+}
 /** 装备图，key 为装备 id */
 export const ITEM_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/it-*.webp', { eager: true, import: 'default' }), 'it-')
 const LANDMARK: Record<string, string> = named(import.meta.glob<string>('./assets/lm-*.webp', { eager: true, import: 'default' }), 'lm-')
@@ -77,9 +86,13 @@ export const HERO_PORTRAIT: Record<string, string> = named(import.meta.glob<stri
 /** 好汉卡片背景（该好汉的成名之地），key 为名册 id */
 export const HERO_CARD_BG: Record<string, string> = named(import.meta.glob<string>('./assets/cb-*.webp', { eager: true, import: 'default' }), 'cb-')
 
-/** 剧情配图：返回背景大图和（可选的）前景物件 */
+/** 剧情配图：返回背景大图和（可选的）前景物件。hero:<id> 是闻名来投的好汉 */
 export function storyArt(key: string): { bg: string; icon?: string } {
   if (MAP_IMAGE[key]) return { bg: MAP_IMAGE[key] }
+  if (key.startsWith('hero:')) {
+    const id = key.slice(5)
+    return { bg: HERO_CARD_BG[id] ?? camp, icon: spriteOf(id)?.src }
+  }
   return { bg: camp, icon: BUILDING_IMAGE[key] ?? LANDMARK_IMAGE[key] }
 }
 
@@ -121,8 +134,13 @@ export const SPRITES: Record<string, SpriteDef> = {
   keeper: { src: SG.keeper, size: 54 },
 }
 
+/** 立绘：名册里还没画立绘的好汉，先用他职业的立绘 */
+export function spriteOf(id: string): SpriteDef | undefined {
+  return SPRITES[id] ?? SPRITES[HEROES.find((d) => d.id === id)?.cls ?? '']
+}
+
 export function Sprite({ id, className, style }: { id: string; className?: string; style?: CSSProperties }) {
-  const sp = SPRITES[id]
+  const sp = spriteOf(id)
   if (!sp) return null
   return (
     <img

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { simulateBattle, type UnitInit } from './battle'
 import {
-  addExp, assign, breakthrough, build, canBuild, cookRation, equip, expNeed, forge, heroSkill, heroStats, idlePop,
-  newGame, party, popCap, recruit, seizeCamp, tick,
+  addExp, assign, breakthrough, build, buildingCost, canBuild, canForge, canRecruitHero, cookRation, equip, expNeed, fame, forge,
+  heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, recruit, recruitHero, seizeCamp, tick,
 } from './camp'
-import { BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS } from './data'
+import { BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, SPECS } from './data'
 import { atStart, findStart, move, returnHome, startExpedition, tileAt } from './explore'
 import { makeRng } from './rng'
 import type { ClassId, GameState, Hero } from './types'
@@ -19,6 +19,14 @@ function rich(): GameState {
 function buildAll(s: GameState) {
   // 按前置顺序反复尝试，直到全部建成
   for (let i = 0; i < 5; i++) for (const id of BUILDING_ORDER) build(s, id)
+}
+
+/** 不问名望、不花钱，直接请名册好汉上山（测试用） */
+function bring(s: GameState, ...ids: string[]) {
+  for (const id of ids) {
+    const d = HEROES.find((x) => x.id === id)!
+    joinHero(s, d, d.cls)
+  }
 }
 
 function hero(cls: ClassId, level: number, weapon?: string, armor?: string, realm = 0): UnitInit {
@@ -54,10 +62,14 @@ describe('营地', () => {
     expect(canBuild(s, 'field')).toBe(true)
   })
 
-  it('所有建筑都能沿前置链建成', () => {
+  it('所有建筑都能沿前置链建成（缺专精的要先请来对应的好汉）', () => {
     const s = rich()
     buildAll(s)
-    for (const id of BUILDING_ORDER) expect(s.buildings[id], BUILDINGS[id].name).toBeGreaterThan(0)
+    expect(s.buildings.firearm).toBe(0) // 没有会造炮的人
+    for (const id of BUILDING_ORDER) if (!BUILDINGS[id].spec) expect(s.buildings[id], BUILDINGS[id].name).toBeGreaterThan(0)
+    bring(s, ...HEROES.map((d) => d.id))
+    for (let i = 0; i < 6; i++) buildAll(s)
+    for (const id of BUILDING_ORDER) expect(s.buildings[id], BUILDINGS[id].name).toBe(BUILDINGS[id].max)
   })
 
   it('流民陆续到来，不超过上限，可分配工作并产出', () => {
@@ -108,24 +120,37 @@ describe('好汉与装备', () => {
     expect(stone - s.res.stone).toBeGreaterThan(c1 * 5)
   })
 
-  it('按名册请来好汉，同一职业依次来不同的人，名册空了用无名好汉', () => {
+  it('招募来的是无名好汉，名字不重复，也不和名册好汉重名', () => {
     const s = rich()
     buildAll(s)
-    s.res.stone = 1e9
-    s.res.grain = 1e9
-    const swords = HEROES.filter((d) => d.cls === 'sword')
-    for (let i = 0; i < swords.length; i++) expect(recruit(s, 'sword')?.who).toBe(swords[i].id)
-    const extra = recruit(s, 'sword')!
-    expect(extra.who).toBeUndefined()
-    expect(HEROES.some((d) => d.name === extra.name)).toBe(false)
+    for (const c of CLASS_ORDER) recruit(s, c)
+    expect(s.heroes.every((h) => h.who === undefined)).toBe(true)
+    expect(s.heroes.some((h) => HEROES.some((d) => d.name === h.name))).toBe(false)
     expect(new Set(s.heroes.map((h) => h.name)).size).toBe(s.heroes.length)
   })
 
-  it('名册里每位好汉的立绘都在', () => {
+  it('画了立绘的好汉都在名册里，立绘和卡片背景成对', () => {
     const files = Object.keys(import.meta.glob('../assets/{hr,cb}-*.webp'))
+    const ids = files.filter((f) => f.includes('/hr-')).map((f) => f.slice(f.indexOf('/hr-') + 4, -5))
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) {
+      expect(HEROES.some((d) => d.id === id), id).toBe(true)
+      expect(files, id).toContain(`../assets/cb-${id}.webp`)
+    }
+  })
+
+  it('名册：id 不重复，属性在 1~100 之内，每种专精都有人会', () => {
+    expect(new Set(HEROES.map((d) => d.id)).size).toBe(HEROES.length)
+    expect(new Set(HEROES.map((d) => d.star)).size).toBe(HEROES.length)
     for (const d of HEROES) {
-      expect(files, d.name).toContain(`../assets/hr-${d.id}.webp`)
-      expect(files, d.name).toContain(`../assets/cb-${d.id}.webp`)
+      for (const v of [d.attrs.str, d.attrs.agi, d.attrs.int, d.fame]) expect(v, d.name).toBeGreaterThanOrEqual(1)
+      for (const v of [d.attrs.str, d.attrs.agi, d.attrs.int, d.fame]) expect(v, d.name).toBeLessThanOrEqual(100)
+    }
+    for (const spec of Object.keys(SPECS)) expect(HEROES.some((d) => d.spec === spec), spec).toBe(true)
+    // 每座需要专精的建筑，名册里会这项专精的人够把它盖满
+    for (const id of BUILDING_ORDER) {
+      const def = BUILDINGS[id]
+      if (def.spec) expect(HEROES.filter((d) => d.spec === def.spec).length, def.name).toBeGreaterThanOrEqual(def.specCount ?? def.max)
     }
   })
 
@@ -149,6 +174,85 @@ describe('好汉与装备', () => {
     expect(s.items.ironSword).toBe(0)
     equip(s, h.id, 'weapon', null)
     expect(s.items.ironSword).toBe(1)
+  })
+})
+
+describe('属性、名望与专精', () => {
+  it('无名好汉是常人，战斗数值就是职业的底子；名册好汉照属性算', () => {
+    const plain: Hero = { id: 1, name: '石敢', cls: 'sword', level: 1, realm: 0, exp: 0, hp: 0, inParty: true }
+    expect(heroStats(plain)).toEqual(CLASSES.sword.base)
+    const lin: Hero = { ...plain, name: '林冲', who: 'linchong' }
+    expect(heroStats(lin).atk).toBeGreaterThan(CLASSES.sword.base.atk) // 力量 90
+    expect(heroStats(lin).hp).toBe(HEROES.find((d) => d.id === 'linchong')!.attrs.hp)
+    // 军师的攻击看智力：吴用比常人军师强得多
+    const wu: Hero = { ...plain, cls: 'talisman', name: '吴用', who: 'wuyong' }
+    expect(heroStats(wu).atk).toBeGreaterThan(CLASSES.talisman.base.atk * 1.4)
+  })
+
+  it('名望来自建筑、好汉和打下的地方；名望不够请不来大人物', () => {
+    const s = rich()
+    expect(fame(s)).toBe(5)
+    buildAll(s)
+    const base = fame(s)
+    expect(base).toBeGreaterThan(20)
+    expect(canRecruitHero(s, 'chaijin')).toBe(false) // 柴进声望 88
+    expect(recruitHero(s, 'chaijin')).toBeNull()
+    expect(heroesInReach(s).every((d) => d.fame <= base)).toBe(true)
+    const small = heroesInReach(s)[0]
+    expect(recruitHero(s, small.id)?.who).toBe(small.id)
+    expect(fame(s)).toBeGreaterThanOrEqual(base)
+    s.mapsCleared.backhill = true
+    expect(fame(s)).toBeGreaterThanOrEqual(base + 10)
+  })
+
+  it('名望越高，流民来得越快', () => {
+    const a = rich()
+    const b = rich()
+    a.buildings.hut = b.buildings.hut = 12
+    b.mapsCleared = { backhill: true, valley: true, altar: true }
+    tick(a, 30)
+    tick(b, 30)
+    expect(b.population).toBeGreaterThan(a.population)
+  })
+
+  it('请来凌振才能建火器营；第几座关要几位步军头领；关寨添交椅', () => {
+    const s = rich()
+    buildAll(s)
+    expect(canBuild(s, 'firearm')).toBe(false)
+    bring(s, 'lingzhen')
+    expect(canBuild(s, 'firearm')).toBe(true)
+    expect(canBuild(s, 'pass')).toBe(false)
+    bring(s, 'luzhishen')
+    const cap = maxHeroes(s)
+    expect(build(s, 'pass')).toBe(true)
+    expect(maxHeroes(s)).toBe(cap + 1)
+    expect(canBuild(s, 'pass')).toBe(false) // 第二座关要两位步军头领
+    bring(s, 'wusong')
+    expect(canBuild(s, 'pass')).toBe(true)
+  })
+
+  it('专精建筑的效果：营造司省料，宰牲房省粮，汤隆会打钩镰枪', () => {
+    const s = rich()
+    buildAll(s)
+    const before = buildingCost(s, 'hut').wood!
+    bring(s, 'liyun', 'caozheng')
+    build(s, 'works')
+    build(s, 'butcher')
+    expect(buildingCost(s, 'hut').wood!).toBeLessThan(before)
+    const grain = s.res.grain
+    cookRation(s, 10)
+    expect(grain - s.res.grain).toBe(20)
+    expect(canForge(s, 'hookSpear')).toBe(false)
+    bring(s, 'tanglong')
+    expect(canForge(s, 'hookSpear')).toBe(true)
+  })
+
+  it('火器营：开战前先放一轮炮，炮击不耗随机数', () => {
+    const plain = simulateBattle([hero('sword', 3)], foes(['wolf', 'wolf']), makeRng(4))
+    const boom = simulateBattle([hero('sword', 3)], foes(['wolf', 'wolf']), makeRng(4), { barrage: 0.1, barrageCap: 150 })
+    expect(boom.events[0].actor).toBe(-1)
+    expect(boom.events[0].hits.map((h) => h.amount)).toEqual([6, 6])
+    expect(plain.events[0].actor).not.toBe(-1)
   })
 })
 
@@ -413,6 +517,27 @@ describe('叙事', () => {
     }
   })
 
+  it('名望够了，好汉会自己上门；请上山不花钱，婉拒了就不再自己来', async () => {
+    const { storyTick, chooseVisitor, currentVisitor, famousCandidates } = await import('./story')
+    const s = rich()
+    buildAll(s)
+    s.visitorTimer = 1e9 // 只看好汉来投
+    const first = famousCandidates(s)[0]
+    storyTick(s, 3600)
+    expect(s.visitor).toBe(`hero:${first.id}`)
+    const stone = s.res.stone
+    expect(currentVisitor(s)!.title).toContain(first.name)
+    chooseVisitor(s, 0)
+    expect(s.heroes.some((h) => h.who === first.id)).toBe(true)
+    expect(s.res.stone).toBe(stone)
+    const second = famousCandidates(s)[0]
+    storyTick(s, 3600)
+    expect(s.visitor).toBe(`hero:${second.id}`)
+    chooseVisitor(s, 1)
+    expect(s.heroes.some((h) => h.who === second.id)).toBe(false)
+    expect(famousCandidates(s).some((d) => d.id === second.id)).toBe(false)
+  })
+
   it('每位来客的最后一个选项永远可选，不会把玩家卡住', async () => {
     const { VISITORS, canChoose } = await import('./story')
     const s = newGame(1)
@@ -421,6 +546,22 @@ describe('叙事', () => {
 })
 
 describe('存档', () => {
+  it('第 2 版存档补上新建筑、渔户和来投倒计时', async () => {
+    const { migrateSave, SAVE_VERSION } = await import('./camp')
+    const old = newGame(1) as GameState
+    old.version = 2
+    old.buildings = { hut: 3, field: 1 } as GameState['buildings']
+    old.jobs = { farmer: 2, woodcutter: 1, miner: 0, gatherer: 0 } as GameState['jobs']
+    delete (old as Partial<GameState>).fameTimer
+    migrateSave(old)
+    expect(old.version).toBe(SAVE_VERSION)
+    expect(old.buildings.hut).toBe(3)
+    expect(old.buildings.firearm).toBe(0)
+    expect(old.buildings.pass).toBe(0)
+    expect(old.jobs.fisher).toBe(0)
+    expect(old.fameTimer).toBeGreaterThan(0)
+  })
+
   it('第 1 版存档（点灯开局）迁移为夺寨', async () => {
     const { migrateSave, SAVE_VERSION } = await import('./camp')
     const old = { ...newGame(1), version: 1, lampLit: true, chronicle: ['lamp', 'hut'] } as GameState & { lampLit?: boolean }

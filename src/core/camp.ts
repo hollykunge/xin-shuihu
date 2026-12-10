@@ -1,8 +1,10 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BREAKTHROUGH_COST, BUILDINGS, CLASSES, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME } from './data'
-import type { BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, Stats } from './types'
+import { BALANCE, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME } from './data'
+import type { Attrs, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats } from './types'
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
+
+const zeros = <K extends string>(keys: K[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>
 
 export function newGame(seed = 1): GameState {
   return {
@@ -11,9 +13,9 @@ export function newGame(seed = 1): GameState {
     time: 0,
     seized: false,
     res: { wood: 0, grain: 15, iron: 0, stone: 0, ration: 0, core: 0 },
-    buildings: { hut: 0, field: 0, lumber: 0, mine: 0, array: 0, kitchen: 0, hall: 0, forge: 0, gate: 0 },
+    buildings: zeros(Object.keys(BUILDINGS) as BuildingId[]),
     population: 0,
-    jobs: { woodcutter: 0, farmer: 0, miner: 0, gatherer: 0 },
+    jobs: zeros(JOB_ORDER),
     arrival: 0,
     heroes: [],
     nextHeroId: 1,
@@ -30,6 +32,7 @@ export function newGame(seed = 1): GameState {
     visitorSeen: {},
     landmarks: {},
     tribute: 0,
+    fameTimer: FAME.firstHeroSeconds,
   }
 }
 
@@ -74,7 +77,7 @@ export function seizeCamp(s: GameState): boolean {
   return true
 }
 
-/** 读取旧存档时调用：第 1 版是汉末坞堡题材，点灯即开局 */
+/** 读取旧存档时调用：第 1 版是汉末坞堡题材，点灯即开局；第 2 版还没有六关八寨和各处监造 */
 export function migrateSave(s: GameState & { lampLit?: boolean }) {
   if (s.version === 1) {
     s.seized = !!s.lampLit
@@ -82,13 +85,59 @@ export function migrateSave(s: GameState & { lampLit?: boolean }) {
     s.chronicle = s.chronicle?.map((id) => (id === 'lamp' ? 'seize' : id))
     s.version = 2
   }
+  if (s.version === 2) {
+    for (const id of Object.keys(BUILDINGS) as BuildingId[]) s.buildings[id] ??= 0
+    for (const j of JOB_ORDER) s.jobs[j] ??= 0
+    s.fameTimer ??= FAME.firstHeroSeconds
+    s.version = 3
+  }
+}
+
+// ---------- 名望与专精 ----------
+
+/** 这座建筑是否已建成 */
+export const has = (s: GameState, id: BuildingId) => s.buildings[id] > 0
+
+/** 寨里有几位好汉精通这一项 */
+export function specCount(s: GameState, spec: SpecId): number {
+  return s.heroes.filter((h) => heroDef(h)?.spec === spec).length
+}
+
+/** 盖下一座这种建筑，需要几位有对应专精的好汉（不要专精时为 0） */
+export function specNeed(s: GameState, id: BuildingId): number {
+  const def = BUILDINGS[id]
+  if (!def.spec) return 0
+  return def.specCount ?? (def.max > 1 ? s.buildings[id] + 1 : 1)
+}
+
+export function specReady(s: GameState, id: BuildingId): boolean {
+  const def = BUILDINGS[id]
+  return !def.spec || specCount(s, def.spec) >= specNeed(s, id)
+}
+
+/** 山寨的江湖名望：好汉的声望、关寨酒店等建筑、打下的地方，有文书房再加两成 */
+export function fame(s: GameState): number {
+  if (!s.seized) return 0
+  let f = FAME.seized
+  for (const id of Object.keys(s.buildings) as BuildingId[]) f += (BUILDINGS[id]?.fame ?? 0) * s.buildings[id]
+  for (const id of Object.keys(s.mapsCleared)) f += FAME.map[id] ?? 0
+  for (const h of s.heroes) f += heroFame(h) * FAME.heroShare
+  if (has(s, 'scribe')) f *= 1.2
+  return Math.floor(f)
+}
+
+/** 好汉名额：聚义厅里的交椅，每座关、寨再添几把 */
+export function maxHeroes(s: GameState): number {
+  return BALANCE.maxHeroes + s.buildings.pass + s.buildings.stockade * 3 + s.buildings.naval * 2
 }
 
 // ---------- 建筑 ----------
 
 export function buildingCost(s: GameState, id: BuildingId): Res {
   const def = BUILDINGS[id]
-  const scale = Math.pow(def.costScale, s.buildings[id])
+  let scale = Math.pow(def.costScale, s.buildings[id])
+  if (has(s, 'works')) scale *= 0.8
+  if (has(s, 'masonry') && (id === 'pass' || id === 'stockade' || id === 'naval')) scale *= 0.7
   const out: Res = {}
   for (const k of Object.keys(def.cost) as ResId[]) out[k] = Math.ceil((def.cost[k] ?? 0) * scale)
   return out
@@ -101,14 +150,21 @@ export function buildingVisible(s: GameState, id: BuildingId): boolean {
 }
 
 export function canBuild(s: GameState, id: BuildingId): boolean {
-  return buildingVisible(s, id) && s.buildings[id] < BUILDINGS[id].max && canAfford(s, buildingCost(s, id))
+  return buildingVisible(s, id) && s.buildings[id] < BUILDINGS[id].max && specReady(s, id) && canAfford(s, buildingCost(s, id))
+}
+
+/** 下一座这种建筑叫什么（六关、八寨每一座有自己的名字） */
+export function nextBuildingName(s: GameState, id: BuildingId): string {
+  const def = BUILDINGS[id]
+  return def.names?.[s.buildings[id]] ?? def.name
 }
 
 export function build(s: GameState, id: BuildingId): boolean {
   if (!canBuild(s, id)) return false
+  const name = nextBuildingName(s, id)
   pay(s, buildingCost(s, id))
   s.buildings[id]++
-  say(s, `${BUILDINGS[id].name}建成了。`)
+  say(s, `${name}建成了。`)
   return true
 }
 
@@ -135,18 +191,30 @@ export function assign(s: GameState, job: JobId, delta: number): boolean {
 }
 
 /** 每秒净产出（用于界面显示），与 tick 使用同一套计算 */
+/** 各工种的产出倍率，来自四店、酒坊、账房、钱粮库、水寨 */
+export function jobBoost(s: GameState, job: JobId): number {
+  if (job === 'farmer') return has(s, 'granary') ? 1.2 : 1
+  if (job === 'fisher') return 1 + 0.25 * Math.max(0, s.buildings.naval - 1)
+  if (job === 'gatherer') {
+    const inns = s.buildings.innE + s.buildings.innW + s.buildings.innN
+    return (1 + 0.2 * inns) * (has(s, 'brewery') ? 1.4 : 1) * (has(s, 'ledger') ? 1.3 : 1)
+  }
+  return 1
+}
+
 export function rates(s: GameState): Record<ResId, number> {
   const r: Record<ResId, number> = { wood: 0, grain: 0, iron: 0, stone: 0, ration: 0, core: 0 }
   const eat = s.population * BALANCE.grainPerPop
-  const farm = s.jobs.farmer * (JOBS.farmer.produces.grain ?? 0)
-  const starving = s.res.grain <= 0 && farm < eat
+  // 种田、打鱼得来的粮不受断粮影响，其余活计饿着肚子干不动
+  const food = (['farmer', 'fisher'] as JobId[]).reduce((n, j) => n + s.jobs[j] * (JOBS[j].produces.grain ?? 0) * jobBoost(s, j), 0)
+  const starving = s.res.grain <= 0 && food < eat
   const factor = starving ? 0.3 : 1
   for (const j of JOB_ORDER) {
-    if (j === 'farmer') continue
+    if (j === 'farmer' || j === 'fisher') continue
     const p = JOBS[j].produces
-    for (const k of Object.keys(p) as ResId[]) r[k] += s.jobs[j] * (p[k] ?? 0) * factor
+    for (const k of Object.keys(p) as ResId[]) r[k] += s.jobs[j] * (p[k] ?? 0) * factor * jobBoost(s, j)
   }
-  r.grain = farm - eat
+  r.grain = food - eat
   return r
 }
 
@@ -165,7 +233,8 @@ export function tick(s: GameState, dt: number) {
     const r = rates(s)
     for (const k of Object.keys(r) as ResId[]) s.res[k] = Math.max(0, s.res[k] + r[k] * step)
     if (s.population < popCap(s)) {
-      s.arrival += step / BALANCE.arrivalSeconds
+      // 名望越高，来投的流民越多
+      s.arrival += (step / BALANCE.arrivalSeconds) * (1 + (fame(s) / 100) * FAME.arrivalPer100)
       if (s.arrival >= 1) {
         s.arrival = 0
         s.population++
@@ -179,8 +248,13 @@ export function tick(s: GameState, dt: number) {
 
 // ---------- 伙房 ----------
 
+/** 一份干粮要几份粮草：有宰牲房少用一份 */
+export function grainPerRation(s: GameState): number {
+  return BALANCE.grainPerRation - (has(s, 'butcher') ? 1 : 0)
+}
+
 export function cookRation(s: GameState, n: number): boolean {
-  const cost = { grain: n * BALANCE.grainPerRation }
+  const cost = { grain: n * grainPerRation(s) }
   if (s.buildings.kitchen < 1 || n <= 0 || !canAfford(s, cost)) return false
   pay(s, cost)
   s.res.ration += n
@@ -193,15 +267,37 @@ export function expNeed(level: number): number {
   return Math.round(20 * Math.pow(level, 1.6))
 }
 
+/** 无名好汉是常人：生命按职业，力量、敏捷、智力都是 50，声望 10 */
+const COMMON = { str: 50, agi: 50, int: 50, fame: 10 }
+
+/** 好汉的天生属性：名册里的好汉照名册，无名好汉是常人 */
+export function heroAttrs(h: Pick<Hero, 'who' | 'cls'>): Attrs {
+  const d = HEROES.find((x) => x.id === h.who)
+  return d ? d.attrs : { hp: CLASSES[h.cls].base.hp, str: COMMON.str, agi: COMMON.agi, int: COMMON.int }
+}
+
+export function heroFame(h: Pick<Hero, 'who'>): number {
+  return HEROES.find((x) => x.id === h.who)?.fame ?? COMMON.fame
+}
+
+/** 属性对战斗数值的倍率：50 为 1 倍，每高 10 点多一成 */
+const attrMul = (v: number) => 0.5 + v / 100
+
+/**
+ * 战斗数值 = 职业的底子 × 天生属性 + 升级的成长，再乘名位加成。
+ * 好汉、力士的攻击看力量，军师、神医的攻击（计策、医术）看智力；防御看力量，身手看敏捷。
+ */
 export function heroStats(h: Hero): Stats {
   const c = CLASSES[h.cls]
+  const a = heroAttrs(h)
   const lv = h.level - 1
   const m = 1 + BALANCE.realmStatBonus * h.realm
+  const mind = h.cls === 'talisman' || h.cls === 'pill'
   const st: Stats = {
-    hp: (c.base.hp + c.growth.hp * lv) * m,
-    atk: (c.base.atk + c.growth.atk * lv) * m,
-    def: (c.base.def + c.growth.def * lv) * m,
-    spd: c.base.spd + c.growth.spd * lv,
+    hp: (a.hp + c.growth.hp * lv) * m,
+    atk: (c.base.atk * attrMul(mind ? a.int : a.str) + c.growth.atk * lv) * m,
+    def: (c.base.def * attrMul(a.str) + c.growth.def * lv) * m,
+    spd: c.base.spd * (0.75 + a.agi / 200) + c.growth.spd * lv,
   }
   for (const id of [h.weapon, h.armor]) {
     if (!id) continue
@@ -245,36 +341,72 @@ export function breakthrough(s: GameState, heroId: number): boolean {
   return true
 }
 
-export function recruitCost(s: GameState, cls: ClassId): Res {
-  const scale = Math.pow(1.3, s.heroes.length)
-  const base = CLASSES[cls].cost
+const scaled = (base: Res, k: number): Res => {
   const out: Res = {}
-  for (const k of Object.keys(base) as ResId[]) out[k] = Math.ceil((base[k] ?? 0) * scale)
+  for (const r of Object.keys(base) as ResId[]) out[r] = Math.ceil((base[r] ?? 0) * k)
   return out
+}
+/** 请人上山的花费：寨里人越多越贵；有印信房少两成半 */
+const recruitScale = (s: GameState) => Math.pow(1.3, s.heroes.length) * (has(s, 'seal') ? 0.75 : 1)
+
+/** 招一位无名好汉的花费 */
+export function recruitCost(s: GameState, cls: ClassId): Res {
+  return scaled(CLASSES[cls].cost, recruitScale(s))
+}
+
+/** 请一位名册好汉的花费：声望越大，排场越大 */
+export function heroCost(s: GameState, d: HeroDef): Res {
+  return scaled(CLASSES[d.cls].cost, recruitScale(s) * (0.6 + d.fame / 100))
 }
 
 export function canRecruit(s: GameState, cls: ClassId): boolean {
-  return s.buildings.hall > 0 && s.heroes.length < BALANCE.maxHeroes && canAfford(s, recruitCost(s, cls))
+  return s.buildings.hall > 0 && s.heroes.length < maxHeroes(s) && canAfford(s, recruitCost(s, cls))
 }
 
-export function recruit(s: GameState, cls: ClassId): Hero | null {
-  if (!canRecruit(s, cls)) return null
-  pay(s, recruitCost(s, cls))
-  const def = nextHero(s, cls)
+/** 名望够了、还没上山的名册好汉，声望高的在前 */
+export function heroesInReach(s: GameState): HeroDef[] {
+  const here = new Set(s.heroes.map((h) => h.who))
+  const f = fame(s)
+  return HEROES.filter((d) => !here.has(d.id) && d.fame <= f).sort((a, b) => b.fame - a.fame)
+}
+
+/** 名望还不够、请不来的名册好汉，按声望从低到高 */
+export function heroesOutOfReach(s: GameState): HeroDef[] {
+  const here = new Set(s.heroes.map((h) => h.who))
+  const f = fame(s)
+  return HEROES.filter((d) => !here.has(d.id) && d.fame > f).sort((a, b) => a.fame - b.fame)
+}
+
+export function canRecruitHero(s: GameState, id: string): boolean {
+  const d = HEROES.find((x) => x.id === id)
+  return !!d && s.buildings.hall > 0 && s.heroes.length < maxHeroes(s) && heroesInReach(s).includes(d) && canAfford(s, heroCost(s, d))
+}
+
+/** 好汉上山入伙（不管花费），返回新好汉 */
+export function joinHero(s: GameState, d: HeroDef | null, cls: ClassId): Hero {
   const used = new Set(s.heroes.map((h) => h.name))
-  const name = def?.name ?? HERO_NAMES.find((n) => !used.has(n)) ?? `好汉${s.nextHeroId}`
-  const hero: Hero = { id: s.nextHeroId++, name, who: def?.id, cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false }
+  const name = d?.name ?? HERO_NAMES.find((n) => !used.has(n)) ?? `好汉${s.nextHeroId}`
+  const hero: Hero = { id: s.nextHeroId++, name, who: d?.id, cls: d?.cls ?? cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false }
   hero.hp = heroStats(hero).hp
   hero.inParty = party(s).length < BALANCE.partySize
   s.heroes.push(hero)
-  say(s, def ? `${def.star}${def.nick}${def.name}上山入伙。` : `${name}上山入伙，是个${CLASSES[cls].name}。`)
+  say(s, d ? `${d.star}${d.nick}${d.name}上山入伙。` : `${name}上山入伙，是个${CLASSES[hero.cls].name}。`)
   return hero
 }
 
-/** 招纳这个职业时会来的下一位名册好汉；名册里没人了返回 null */
-export function nextHero(s: GameState, cls: ClassId): HeroDef | null {
-  const here = new Set(s.heroes.map((h) => h.who))
-  return HEROES.find((d) => d.cls === cls && !here.has(d.id)) ?? null
+/** 花钱请一位名册好汉上山 */
+export function recruitHero(s: GameState, id: string): Hero | null {
+  if (!canRecruitHero(s, id)) return null
+  const d = HEROES.find((x) => x.id === id)!
+  pay(s, heroCost(s, d))
+  return joinHero(s, d, d.cls)
+}
+
+/** 招一位无名好汉 */
+export function recruit(s: GameState, cls: ClassId): Hero | null {
+  if (!canRecruit(s, cls)) return null
+  pay(s, recruitCost(s, cls))
+  return joinHero(s, null, cls)
 }
 
 export function heroDef(h: Hero): HeroDef | null {
@@ -315,13 +447,26 @@ export function restAll(s: GameState) {
 
 // ---------- 打造 ----------
 
+/** 打造花费：有专精军器的好汉在寨里，用铁少两成 */
+export function itemCost(s: GameState, itemId: string): Res {
+  const cost = { ...ITEMS[itemId].cost }
+  if (cost.iron && specCount(s, 'arms') > 0) cost.iron = Math.ceil(cost.iron * 0.8)
+  return cost
+}
+
+/** 这件兵甲要的专精，寨里有没有人会 */
+export function itemSpecReady(s: GameState, itemId: string): boolean {
+  const spec = ITEMS[itemId].spec
+  return !spec || specCount(s, spec) > 0
+}
+
 export function canForge(s: GameState, itemId: string): boolean {
-  return s.buildings.forge > 0 && canAfford(s, ITEMS[itemId].cost)
+  return s.buildings.forge > 0 && itemSpecReady(s, itemId) && canAfford(s, itemCost(s, itemId))
 }
 
 export function forge(s: GameState, itemId: string): boolean {
   if (!canForge(s, itemId)) return false
-  pay(s, ITEMS[itemId].cost)
+  pay(s, itemCost(s, itemId))
   s.items[itemId] = (s.items[itemId] ?? 0) + 1
   say(s, `打成了一件${ITEMS[itemId].name}。`)
   return true

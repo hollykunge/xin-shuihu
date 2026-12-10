@@ -1,9 +1,9 @@
 // 出征：迷雾格子地图、干粮消耗、遭遇战、战利品。
 import { simulateBattle, type BattleResult } from './battle'
-import { addExp, gain, heroSkill, heroStats, party, restAll, say, formatRes } from './camp'
+import { addExp, gain, has, heroSkill, heroStats, party, restAll, say, formatRes } from './camp'
 import { BALANCE, CLASSES, EVENT_TEXTS, MAPS, MONSTERS } from './data'
 import { makeRng } from './rng'
-import type { GameState, MapDef, Res, ResId } from './types'
+import type { GameState, Hero, MapDef, Res, ResId, SkillDef, Stats } from './types'
 
 export const key = (x: number, y: number) => `${x},${y}`
 
@@ -24,10 +24,37 @@ export function mapUnlocked(s: GameState, mapId: string): boolean {
   return s.buildings.gate > 0 && (!req || !!s.mapsCleared[req])
 }
 
+/** 看得见几格：有神行驿多看一圈 */
+export function sight(s: GameState): number {
+  return has(s, 'relay') ? 2 : 1
+}
+
 function reveal(s: GameState) {
   const e = s.expedition!
-  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) e.seen[key(e.x + dx, e.y + dy)] = true
+  const r = sight(s)
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) e.seen[key(e.x + dx, e.y + dy)] = true
 }
+
+/** 出征时的战斗数值：山寨里各处建筑的加成（帅旗台、袍袄坊、中军帐、马院）只在打仗时算 */
+export function battleStats(s: GameState, h: Hero): Stats {
+  const st = { ...heroStats(h) }
+  if (has(s, 'banner')) st.atk = Math.round(st.atk * 1.08)
+  let def = 1
+  if (has(s, 'tailor')) def *= 1.15
+  if (has(s, 'guardpost') && CLASSES[h.cls].row === 'back') def *= 1.4
+  st.def = Math.round(st.def * def)
+  if (has(s, 'stable')) st.spd = Math.round(st.spd * 1.1 * 10) / 10
+  return st
+}
+
+/** 出征时的技能：有军机房威力加一成半 */
+export function battleSkill(s: GameState, h: Hero): SkillDef {
+  const sk = heroSkill(h)
+  return has(s, 'council') && sk.kind !== 'guard' ? { ...sk, power: sk.power * 1.15 } : sk
+}
+
+/** 开箱、奇遇的收获倍率：有探子房多五成 */
+const findMul = (s: GameState) => (has(s, 'scouts') ? 1.5 : 1)
 
 export function canStart(s: GameState, mapId: string, ration: number): boolean {
   return (
@@ -111,7 +138,7 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   if (tile === 'c') {
     e.cleared[k] = true
     const loot: Res = {}
-    for (const r of Object.keys(map.chest) as ResId[]) loot[r] = Math.round((map.chest[r] ?? 0) * (0.8 + rng.next() * 0.4))
+    for (const r of Object.keys(map.chest) as ResId[]) loot[r] = Math.round((map.chest[r] ?? 0) * (0.8 + rng.next() * 0.4) * findMul(s))
     addLoot(s, loot)
     const text = `撬开一只旧木箱：${formatRes(loot)}。`
     say(s, text)
@@ -132,8 +159,9 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   if (tile === 'e') {
     e.cleared[k] = true
     const text = rng.pick(EVENT_TEXTS)
-    addLoot(s, { stone: 5 })
-    say(s, `${text}（拾得钱帛 5）`)
+    const got = Math.round(5 * findMul(s))
+    addLoot(s, { stone: got })
+    say(s, `${text}（拾得钱帛 ${got}）`)
     return done({ kind: 'event', text })
   }
 
@@ -143,9 +171,10 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   // 遭遇战：只有还站着的人上场
   const fighters = team.filter((h) => h.hp > 0)
   const battle = simulateBattle(
-    fighters.map((h) => ({ name: h.name, key: h.who ?? h.cls, row: CLASSES[h.cls].row, stats: heroStats(h), hp: h.hp, skill: heroSkill(h) })),
+    fighters.map((h) => ({ name: h.name, key: h.who ?? h.cls, row: CLASSES[h.cls].row, stats: battleStats(s, h), hp: h.hp, skill: battleSkill(s, h) })),
     group.map((id) => ({ name: MONSTERS[id].name, key: id, row: 'front' as const, stats: MONSTERS[id].stats, skill: MONSTERS[id].skill })),
     rng,
+    has(s, 'firearm') ? { barrage: 0.1, barrageCap: 150 } : {},
   )
   fighters.forEach((h, i) => (h.hp = battle.allyHp[i]))
 
@@ -163,7 +192,10 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   }
   addLoot(s, loot)
   const survivors = fighters.filter((h) => h.hp > 0)
-  const share = Math.ceil(exp / survivors.length)
+  // 药局：打完一仗，活着的人裹伤回一成半生命
+  if (has(s, 'clinic')) for (const h of survivors) h.hp = Math.min(heroStats(h).hp, h.hp + Math.ceil(heroStats(h).hp * 0.15))
+  // 军政司：赏罚分明，历练多两成
+  const share = Math.ceil((exp * (has(s, 'court') ? 1.2 : 1)) / survivors.length)
   const ups = survivors.filter((h) => addExp(h, share) > 0).map((h) => h.name)
   let text = `战胜。得到${formatRes(loot)}，每人历练 +${share}。`
   if (ups.length) text += `${ups.join('、')}升级了。`

@@ -12,6 +12,7 @@ import type {
   MonsterDef,
   Res,
   ResId,
+  SpecId,
 } from './types'
 
 export const RES_NAME: Record<ResId, string> = {
@@ -60,26 +61,135 @@ export const BREAKTHROUGH_COST: Res[] = [
   { core: 14, stone: 100 },
 ]
 
-export const BUILDINGS: Record<BuildingId, BuildingDef> = {
-  hut: { id: 'hut', name: '草房', desc: '容纳两名流民。', cost: { wood: 8 }, costScale: 1.35, max: 12 },
-  field: { id: 'field', name: '山田', desc: '后山坡上开荒，流民可在此耕种粮草。', cost: { wood: 12 }, costScale: 1, max: 1, requires: 'hut' },
-  lumber: { id: 'lumber', name: '伐木场', desc: '流民可在此砍伐木材。', cost: { wood: 15 }, costScale: 1, max: 1, requires: 'hut' },
-  mine: { id: 'mine', name: '铁矿', desc: '流民可在此开采生铁。', cost: { wood: 40, grain: 20 }, costScale: 1, max: 1, requires: 'lumber' },
-  array: { id: 'array', name: '山下酒店', desc: '开在水泊对岸，流民在此卖酒，换回钱帛。', cost: { wood: 50, iron: 15 }, costScale: 1, max: 1, requires: 'mine' },
-  kitchen: { id: 'kitchen', name: '伙房', desc: '把粮草制成出征用的干粮。', cost: { wood: 30, grain: 20 }, costScale: 1, max: 1, requires: 'field' },
-  hall: { id: 'hall', name: '聚义厅', desc: '招纳好汉，组建队伍。', cost: { wood: 60, stone: 10 }, costScale: 1, max: 1, requires: 'array' },
-  forge: { id: 'forge', name: '铁匠铺', desc: '打造兵刃与护甲。', cost: { wood: 50, iron: 30 }, costScale: 1, max: 1, requires: 'mine' },
-  gate: { id: 'gate', name: '山门', desc: '修好山门与渡船，方可下山征战。', cost: { wood: 80, iron: 20, stone: 10 }, costScale: 1, max: 1, requires: 'hall' },
+/** 名望：山寨在江湖上的名气。好汉的声望、关寨、酒店和打下的地方合起来算 */
+export const FAME = {
+  /** 火并夺寨之后的底子 */
+  seized: 5,
+  /** 每打通一张图添的名望 */
+  map: { backhill: 10, valley: 15, altar: 20 } as Record<string, number>,
+  /** 每位好汉把自己声望的几分之一带给山寨 */
+  heroShare: 1 / 8,
+  /** 名望每高 100，流民来得快一倍 */
+  arrivalPer100: 1,
+  /** 好汉闻名来投：头一位在聚义厅建成后这么多秒来，之后每位的间隔（名望越高越快） */
+  firstHeroSeconds: 180,
+  heroSeconds: 360,
+  /** 名望每高 40，来投的间隔缩短一倍 */
+  heroPer40: 1,
 }
-export const BUILDING_ORDER: BuildingId[] = ['hut', 'field', 'lumber', 'kitchen', 'mine', 'array', 'forge', 'hall', 'gate']
+
+const B = (id: BuildingId, name: string, group: BuildingDef['group'], desc: string, cost: Res, more: Partial<BuildingDef> = {}): BuildingDef =>
+  ({ id, name, group, desc, cost, costScale: 1, max: 1, ...more })
+
+export const BUILDINGS: Record<BuildingId, BuildingDef> = {
+  // ---- 山寨 ----
+  hut: B('hut', '草房', 'core', '容纳两名流民。', { wood: 8 }, { costScale: 1.35, max: 12 }),
+  field: B('field', '山田', 'core', '后山坡上开荒，流民可在此耕种粮草。', { wood: 12 }, { requires: 'hut' }),
+  lumber: B('lumber', '伐木场', 'core', '流民可在此砍伐木材。', { wood: 15 }, { requires: 'hut' }),
+  mine: B('mine', '铁矿', 'core', '流民可在此开采生铁。', { wood: 40, grain: 20 }, { requires: 'lumber' }),
+  kitchen: B('kitchen', '伙房', 'core', '把粮草制成出征用的干粮。', { wood: 30, grain: 20 }, { requires: 'field', fame: 1 }),
+  hall: B('hall', '聚义厅', 'core', '招纳好汉，组建队伍。厅立起来，江湖上才知道这里有个山寨。', { wood: 60, stone: 10 }, { requires: 'array', fame: 10 }),
+  gate: B('gate', '山门', 'core', '修好山门与渡船，方可下山征战。', { wood: 80, iron: 20, stone: 10 }, { requires: 'hall', fame: 5 }),
+
+  // ---- 六关八寨 ----
+  pass: B('pass', '关隘', 'pass', '上山的路上筑一道关，由步军头领把守。每座关：名望 +4，好汉名额 +1。第几座关就要有几位步军头领。',
+    { wood: 60, iron: 20, stone: 15 }, { requires: 'gate', spec: 'infantry', max: 6, costScale: 1.25, fame: 4,
+      names: ['山前第一关', '山前第二关', '山前第三关', '东山关', '西山关', '北山关'] }),
+  stockade: B('stockade', '旱寨', 'stockade', '山上屯驻马步军的大寨，由马军头领统领。每座寨：名望 +4，好汉名额 +3。第几座寨就要有几位马军头领。',
+    { wood: 100, iron: 40, stone: 30 }, { requires: 'pass', spec: 'cavalry', max: 4, costScale: 1.3, fame: 4,
+      names: ['正东旱寨', '正西旱寨', '正南旱寨', '正北旱寨'] }),
+  naval: B('naval', '水寨', 'stockade', '水边扎下的水寨，水军头领带人驾船巡湖、打鱼。每座水寨：名望 +3，好汉名额 +2；可派流民做渔户，水寨越多渔获越多。第几座水寨就要有几位水军头领。',
+    { wood: 90, iron: 20, stone: 20 }, { requires: 'shipyard', spec: 'navy', max: 4, costScale: 1.3, fame: 3,
+      names: ['东南水寨', '西南水寨', '东北水寨', '西北水寨'] }),
+
+  // ---- 四店：打听声息，邀接来宾 ----
+  array: B('array', '山下酒店', 'inn', '南山酒店。开在水泊对岸，流民在此卖酒，换回钱帛；有落难的好汉，响箭一放就派船去接。', { wood: 50, iron: 15 }, { requires: 'mine', fame: 4 }),
+  innE: B('innE', '东山酒店', 'inn', '东山路口的酒店，打听声息、邀接来宾。酒保赚的钱帛 +20%，名望 +3。要有一位会开店的好汉。',
+    { wood: 50, iron: 10, stone: 15 }, { requires: 'array', spec: 'inn', specCount: 1, fame: 3 }),
+  innW: B('innW', '西山酒店', 'inn', '西山岔路上的酒店。酒保赚的钱帛 +20%，名望 +3。要有两位会开店的好汉。',
+    { wood: 50, iron: 10, stone: 15 }, { requires: 'array', spec: 'inn', specCount: 2, fame: 3 }),
+  innN: B('innN', '北山酒店', 'inn', '北山水边的酒店。酒保赚的钱帛 +20%，名望 +3。要有三位会开店的好汉。',
+    { wood: 50, iron: 10, stone: 15 }, { requires: 'array', spec: 'inn', specCount: 3, fame: 3 }),
+
+  // ---- 中军：军机、钱粮、护卫、神行、哨探 ----
+  council: B('council', '军机房', 'command', '掌管机密、参赞军务。出征时好汉技能威力 +15%。', { wood: 50, stone: 30 }, { requires: 'hall', spec: 'strategy' }),
+  granary: B('granary', '钱粮库', 'command', '掌管钱粮。农夫的粮草产出 +20%。', { wood: 60, grain: 30 }, { requires: 'field', spec: 'treasury' }),
+  guardpost: B('guardpost', '中军帐', 'command', '守护中军。出征时后排好汉防御 +40%。', { wood: 60, iron: 20, stone: 20 }, { requires: 'hall', spec: 'guard' }),
+  relay: B('relay', '神行驿', 'command', '总探声息。出征时看得更远：迷雾多揭开一圈。', { wood: 40, grain: 30, stone: 20 }, { requires: 'gate', spec: 'runner' }),
+  scouts: B('scouts', '探子房', 'command', '走报机密、打探军情。出征开箱、奇遇的收获 +50%。', { wood: 50, stone: 20 }, { requires: 'gate', spec: 'scout' }),
+
+  // ---- 掌管监造诸事 ----
+  scribe: B('scribe', '文书房', 'works', '行文走檄、调兵遣将。檄文传遍江湖，名望 +20%。', { wood: 30, stone: 15 }, { requires: 'hall', spec: 'writ' }),
+  court: B('court', '军政司', 'works', '定功赏罚。赏罚分明，好汉历练 +20%。', { wood: 40, stone: 20 }, { requires: 'hall', spec: 'law' }),
+  ledger: B('ledger', '账房', 'works', '考算钱粮支出纳入。酒保赚的钱帛 +30%。', { wood: 30, stone: 20 }, { requires: 'array', spec: 'account' }),
+  shipyard: B('shipyard', '船坞', 'works', '监造战船。有了船坞才能扎水寨。', { wood: 80, iron: 20 }, { requires: 'lumber', spec: 'ship' }),
+  seal: B('seal', '印信房', 'works', '专造兵符印信。路引文书来得方便，请好汉上山的花费 −25%。', { wood: 30, iron: 10, stone: 15 }, { requires: 'hall', spec: 'seal' }),
+  tailor: B('tailor', '袍袄坊', 'works', '专造旌旗袍袄。出征时好汉防御 +15%。', { wood: 40, grain: 20, stone: 10 }, { requires: 'hut', spec: 'tailor' }),
+  stable: B('stable', '马院', 'works', '专治马匹，养起战马。出征时好汉身手 +10%。', { wood: 60, grain: 40 }, { requires: 'hall', spec: 'horse' }),
+  clinic: B('clinic', '药局', 'works', '专治内外科诸病。出征每打赢一仗，活着的好汉各回一成半生命。', { wood: 40, grain: 40, stone: 20 }, { requires: 'hall', spec: 'medic' }),
+  forge: B('forge', '铁匠铺', 'works', '打造兵刃与护甲。有专精军器的好汉在寨里，打造用铁少两成，还能打钩镰枪。', { wood: 50, iron: 30 }, { requires: 'mine', fame: 2 }),
+  firearm: B('firearm', '火器营', 'works', '专造大小号炮。出征时每场仗开打前先放一轮炮，敌人各掉一成生命（最多 150）。', { wood: 40, iron: 80, stone: 30 }, { requires: 'forge', spec: 'cannon' }),
+  works: B('works', '营造司', 'works', '起造修缉房舍。往后建造一切房屋花费 −20%。', { wood: 60 }, { requires: 'lumber', spec: 'build' }),
+  butcher: B('butcher', '宰牲房', 'works', '屠宰牛马猪羊。伙房做一份干粮少用 1 份粮草。', { wood: 40, grain: 20 }, { requires: 'kitchen', spec: 'butcher' }),
+  feast: B('feast', '筵宴厅', 'works', '排设筵宴、款待来宾。好汉闻名来投快五成，名望 +5。', { wood: 60, grain: 60, stone: 20 }, { requires: 'hall', spec: 'feast', fame: 5 }),
+  brewery: B('brewery', '酒坊', 'works', '监造供应一切酒醋。山下的酒出了名，酒保赚的钱帛 +40%。', { wood: 40, grain: 50 }, { requires: 'array', spec: 'brew' }),
+  masonry: B('masonry', '石作场', 'works', '监筑一应城垣。筑关、扎寨的花费 −30%。', { wood: 40, iron: 20 }, { requires: 'mine', spec: 'wall' }),
+  banner: B('banner', '帅旗台', 'works', '专一把捧帅字旗。帅旗所在，士气高涨：出征时攻击 +8%，名望 +3。', { wood: 50, iron: 10, stone: 20 }, { requires: 'hall', spec: 'banner', fame: 3 }),
+}
+export const BUILDING_ORDER: BuildingId[] = [
+  'hut', 'field', 'lumber', 'kitchen', 'mine', 'array', 'forge', 'hall', 'gate',
+  'pass', 'stockade', 'naval',
+  'innE', 'innW', 'innN',
+  'council', 'granary', 'guardpost', 'relay', 'scouts',
+  'scribe', 'court', 'ledger', 'shipyard', 'seal', 'tailor', 'stable', 'clinic', 'firearm', 'works', 'butcher', 'feast', 'brewery', 'masonry', 'banner',
+]
+/** 营造列表的分组：名字和说明 */
+export const BUILDING_GROUPS: { id: BuildingDef['group']; name: string; note?: string }[] = [
+  { id: 'core', name: '山寨' },
+  { id: 'pass', name: '六关', note: '山前三关、东山关、西山关、北山关，各由步军头领把守。' },
+  { id: 'stockade', name: '八寨', note: '四座旱寨由马军头领统领，四座水寨由水军头领统领。' },
+  { id: 'inn', name: '四店', note: '东西南北四家酒店，打听声息，邀接来宾。' },
+  { id: 'command', name: '中军', note: '军师掌管机密，柴进、李应掌管钱粮，戴宗总探声息，另有哨探与中军护卫。' },
+  { id: 'works', name: '监造', note: '掌管监造诸事的十六位头领，各管一摊。' },
+]
+
+/** 专精：名字取自第七十一回的职司 */
+export const SPECS: Record<SpecId, { name: string; post: string }> = {
+  cavalry: { name: '马军', post: '马军五虎将、八骠骑' },
+  infantry: { name: '步军', post: '步军头领' },
+  navy: { name: '水军', post: '四寨水军头领' },
+  strategy: { name: '军师', post: '掌管机密军师' },
+  treasury: { name: '钱粮', post: '掌管钱粮头领' },
+  inn: { name: '开店', post: '四店打听声息、邀接来宾头领' },
+  runner: { name: '神行', post: '总探声息头领' },
+  scout: { name: '哨探', post: '走报机密、三军内探事头领' },
+  guard: { name: '护卫', post: '守护中军骁将' },
+  law: { name: '军政', post: '定功赏罚军政司' },
+  writ: { name: '文书', post: '行文走檄调兵遣将' },
+  account: { name: '算账', post: '考算钱粮支出纳入' },
+  ship: { name: '造船', post: '监督打造战船' },
+  seal: { name: '刻印', post: '专造一应兵符印信' },
+  tailor: { name: '袍袄', post: '专造一应旌旗袍袄' },
+  horse: { name: '医马', post: '专治一应马匹' },
+  medic: { name: '医术', post: '专治内外科诸病医士' },
+  arms: { name: '军器', post: '监督打造一应军器铁甲' },
+  cannon: { name: '火炮', post: '专造一应大小号炮' },
+  build: { name: '营造', post: '起造修缉房舍' },
+  butcher: { name: '屠宰', post: '屠宰牛马猪羊牲口' },
+  feast: { name: '筵宴', post: '排设筵宴' },
+  brew: { name: '酿酒', post: '监造供应一切酒醋' },
+  wall: { name: '城垣', post: '监筑梁山泊一应城垣' },
+  banner: { name: '帅旗', post: '专一把捧帅字旗' },
+}
 
 export const JOBS: Record<JobId, JobDef> = {
   woodcutter: { id: 'woodcutter', name: '樵夫', building: 'lumber', produces: { wood: 0.25 } },
   farmer: { id: 'farmer', name: '农夫', building: 'field', produces: { grain: 0.22 } },
   miner: { id: 'miner', name: '矿工', building: 'mine', produces: { iron: 0.1 } },
   gatherer: { id: 'gatherer', name: '酒保', building: 'array', produces: { stone: 0.06 } },
+  fisher: { id: 'fisher', name: '渔户', building: 'naval', produces: { grain: 0.2 } },
 }
-export const JOB_ORDER: JobId[] = ['farmer', 'woodcutter', 'miner', 'gatherer']
+export const JOB_ORDER: JobId[] = ['farmer', 'fisher', 'woodcutter', 'miner', 'gatherer']
 
 export const CLASSES: Record<ClassId, ClassDef> = {
   sword: {
@@ -110,19 +220,85 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 export const CLASS_ORDER: ClassId[] = ['sword', 'body', 'talisman', 'pill']
 
 /**
- * 好汉名册。招纳某个职业时，按顺序请来该职业里还没上山的第一位；
- * 名册里没人了，就从 HERO_NAMES 里取一个无名好汉。id 同时是立绘的文件名（hr-<id>、cb-<id>）。
- * 这是过渡做法：路线图第 3 步会换成四种上山方式。
+ * 好汉名册。每位好汉有天生属性、江湖声望和专精（第七十一回排座次后分派的职司）。
+ * 山寨名望到了好汉的声望，他才会出现在聚义厅的「闻名而来」里，也可能自己上门投奔。
+ * id 同时是立绘的文件名（hr-<id>、cb-<id>）；还没画立绘的好汉，界面用职业立绘代替。
+ * 宋江、卢俊义（总兵都头领）不在名册里：寨主就是玩家自己。
  */
+const H = (
+  id: string, name: string, nick: string, star: string, cls: ClassId, spec: SpecId,
+  [hp, str, agi, int, fame]: [number, number, number, number, number], bio: string, female?: boolean,
+): HeroDef => ({ id, name, nick, star, cls, spec, attrs: { hp, str, agi, int }, fame, bio, ...(female ? { female } : {}) })
+
 export const HEROES: HeroDef[] = [
-  { id: 'linchong', name: '林冲', nick: '豹子头', star: '天雄星', cls: 'sword', bio: '东京八十万禁军教头，被高太尉陷害，刺配沧州。' },
-  { id: 'luzhishen', name: '鲁智深', nick: '花和尚', star: '天孤星', cls: 'body', bio: '倒拔过垂杨柳的胖大和尚，一条水磨禅杖六十二斤。' },
-  { id: 'andaoquan', name: '安道全', nick: '神医', star: '地灵星', cls: 'pill', bio: '建康府的名医，内外科都精，治好过的人数不清。' },
-  { id: 'wuyong', name: '吴用', nick: '智多星', star: '天机星', cls: 'talisman', bio: '石碣村的教书先生，满腹韬略。' },
-  { id: 'wusong', name: '武松', nick: '行者', star: '天伤星', cls: 'sword', bio: '景阳冈上打死过老虎，如今扮作行者避祸。' },
-  { id: 'gudasao', name: '顾大嫂', nick: '母大虫', star: '地阴星', cls: 'body', bio: '登州城外开酒店，三五十人近她不得。' },
-  { id: 'husanniang', name: '扈三娘', nick: '一丈青', star: '地慧星', cls: 'sword', bio: '扈家庄的千金，马上一对日月双刀。' },
-  { id: 'sunerniang', name: '孙二娘', nick: '母夜叉', star: '地壮星', cls: 'sword', bio: '十字坡开酒店的老板娘，来历最好别问。' },
+  // ---- 马军：五虎将、八骠骑 ----
+  H('linchong', '林冲', '豹子头', '天雄星', 'sword', 'cavalry', [80, 90, 82, 66, 80], '东京八十万禁军教头，被高太尉陷害，刺配沧州。一杆丈八蛇矛，枪法天下少有。'),
+  H('guansheng', '关胜', '大刀', '天勇星', 'sword', 'cavalry', [86, 92, 70, 72, 85], '汉末关云长的后人，蒲东巡检，一口青龙偃月刀，熟读兵书。'),
+  H('qinming', '秦明', '霹雳火', '天猛星', 'body', 'cavalry', [130, 88, 58, 40, 65], '青州兵马统制，性如烈火，使一条狼牙棒。'),
+  H('huyanzhuo', '呼延灼', '双鞭', '天威星', 'body', 'cavalry', [135, 85, 58, 55, 75], '开国名将呼延赞之后，汝宁郡都统制，惯使两条水磨八棱钢鞭，摆得好连环马。'),
+  H('dongping', '董平', '双枪将', '天立星', 'sword', 'cavalry', [75, 82, 88, 50, 60], '东平府兵马都监，两杆枪使得出神入化，人称"风流双枪将"。'),
+  H('huarong', '花荣', '小李广', '天英星', 'sword', 'cavalry', [70, 75, 95, 65, 72], '清风寨武知寨，百步穿杨，箭无虚发。'),
+  H('xuning', '徐宁', '金枪手', '天佑星', 'sword', 'cavalry', [72, 78, 80, 60, 55], '东京金枪班教师，家传一副雁翎锁子甲，钩镰枪法独步天下。'),
+  H('yangzhi', '杨志', '青面兽', '天暗星', 'sword', 'cavalry', [78, 84, 72, 60, 58], '三代将门之后，押送花石纲翻了船，又丢了生辰纲，一身本事无处使。'),
+  H('husanniang', '扈三娘', '一丈青', '地慧星', 'sword', 'scout', [70, 72, 90, 58, 50], '扈家庄的千金，马上一对日月双刀，红锦套索拿人。', true),
+  // ---- 步军 ----
+  H('luzhishen', '鲁智深', '花和尚', '天孤星', 'body', 'infantry', [150, 95, 55, 40, 72], '倒拔过垂杨柳的胖大和尚，一条水磨禅杖六十二斤。'),
+  H('wusong', '武松', '行者', '天伤星', 'sword', 'infantry', [82, 94, 80, 55, 78], '景阳冈上打死过老虎，如今扮作行者避祸。'),
+  H('likui', '李逵', '黑旋风', '天杀星', 'body', 'infantry', [140, 92, 65, 20, 60], '江州牢城的小牢子，一对板斧，杀起人来不问是谁。'),
+  H('liutang', '刘唐', '赤发鬼', '天异星', 'sword', 'infantry', [78, 80, 70, 40, 40], '鬓边一搭朱砂记，最早给晁天王报信，说有一套富贵可取。'),
+  H('yanqing', '燕青', '浪子', '天巧星', 'sword', 'infantry', [66, 68, 96, 82, 62], '卢员外家的小乙哥，相扑天下第一，吹弹唱舞、百般乐艺无有不会。'),
+  H('shixiu', '石秀', '拼命三郎', '天慧星', 'sword', 'infantry', [70, 78, 82, 62, 45], '金陵人氏，路见不平便要拼命，在蓟州卖柴为生。'),
+  H('yangxiong', '杨雄', '病关索', '天牢星', 'body', 'infantry', [118, 76, 60, 45, 40], '蓟州两院押狱兼行刑刽子，面色微黄，一身好武艺。'),
+  H('xiezhen', '解珍', '两头蛇', '天暴星', 'sword', 'infantry', [70, 74, 80, 40, 30], '登州猎户，使一柄浑铁点钢叉，被毛太公赖了一只大虫，下在牢里。'),
+  H('xiebao', '解宝', '双尾蝎', '天哭星', 'sword', 'infantry', [72, 76, 78, 38, 30], '解珍的兄弟，也是登州猎户，一身虎皮，腿上刺着飞天夜叉。'),
+  H('leiheng', '雷横', '插翅虎', '天退星', 'body', 'infantry', [115, 78, 70, 45, 42], '郓城县步兵都头，膂力过人，跳得两三丈阔的涧。'),
+  // ---- 水军 ----
+  H('lijun', '李俊', '混江龙', '天寿星', 'sword', 'navy', [75, 80, 78, 70, 55], '庐州人，扬子江上的艄公头领，贩私盐为生，水性极好。'),
+  H('zhangshun', '张顺', '浪里白条', '天损星', 'sword', 'navy', [68, 70, 92, 55, 50], '江州卖鱼的牙子，在水底伏得七日七夜，一身白肉。'),
+  H('zhangheng', '张横', '船火儿', '天平星', 'body', 'navy', [118, 78, 62, 40, 38], '张顺的哥哥，浔阳江上摆渡，"板刀面"还是"馄饨"，问得客人发抖。'),
+  H('ruanxiaoer', '阮小二', '立地太岁', '天剑星', 'body', 'navy', [112, 74, 66, 40, 35], '石碣村打鱼的阮家老大，跟着晁盖劫了生辰纲。'),
+  H('ruanxiaowu', '阮小五', '短命二郎', '天罪星', 'sword', 'navy', [70, 74, 76, 38, 35], '阮家老二，鬓边插朵石榴花，胸前刺着青郁郁一个豹子。'),
+  H('ruanxiaoqi', '阮小七', '活阎罗', '天败星', 'sword', 'navy', [70, 78, 80, 35, 38], '阮家老三，最爱说"这腔热血，只要卖与识货的"。'),
+  // ---- 军师、钱粮 ----
+  H('wuyong', '吴用', '智多星', '天机星', 'talisman', 'strategy', [55, 25, 45, 96, 70], '石碣村的教书先生，满腹韬略，智取生辰纲就是他的主意。'),
+  H('gongsunsheng', '公孙胜', '入云龙', '天闲星', 'talisman', 'strategy', [58, 35, 60, 94, 75], '蓟州罗真人的弟子，会呼风唤雨、驾雾腾云。'),
+  H('zhuwu', '朱武', '神机军师', '地魁星', 'talisman', 'strategy', [56, 30, 55, 88, 35], '少华山的头领，精通阵法，广有谋略。'),
+  H('chaijin', '柴进', '小旋风', '天贵星', 'talisman', 'treasury', [62, 50, 55, 70, 88], '后周柴世宗的嫡派子孙，仗义疏财，江湖上落难的好汉都投他庄上。'),
+  H('liying', '李应', '扑天雕', '天富星', 'sword', 'treasury', [72, 72, 70, 65, 50], '李家庄庄主，善使一条浑铁点钢枪，背藏飞刀五口。'),
+  // ---- 四店 ----
+  H('zhugui', '朱贵', '旱地忽律', '地囚星', 'sword', 'inn', [66, 60, 62, 65, 25], '王伦时就在山下开酒店，专一探听往来客商，接引好汉上山。'),
+  H('gudasao', '顾大嫂', '母大虫', '地阴星', 'body', 'inn', [115, 70, 55, 45, 35], '登州城外开酒店，三五十人近她不得。', true),
+  H('sunxin', '孙新', '小尉迟', '地数星', 'sword', 'inn', [70, 72, 68, 45, 25], '顾大嫂的丈夫，学得哥哥孙立的鞭枪，和浑家一起开酒店。'),
+  H('sunerniang', '孙二娘', '母夜叉', '地壮星', 'sword', 'inn', [68, 62, 70, 55, 40], '十字坡开酒店的老板娘，来历最好别问。', true),
+  H('zhangqing', '张青', '菜园子', '地刑星', 'body', 'inn', [108, 66, 55, 50, 25], '孙二娘的丈夫，原在光明寺种菜，后来在十字坡开了酒店。'),
+  H('lili', '李立', '催命判官', '地奴星', 'sword', 'inn', [64, 60, 60, 50, 15], '揭阳岭上开酒店，专一做些没本钱的买卖。'),
+  // ---- 神行、哨探 ----
+  H('daizong', '戴宗', '神行太保', '天速星', 'sword', 'runner', [66, 55, 99, 60, 55], '江州两院押牢节级，腿上拴两个甲马，一日能行八百里。'),
+  H('shiqian', '时迁', '鼓上蚤', '地贼星', 'sword', 'scout', [58, 45, 98, 60, 20], '飞檐走壁、偷鸡摸狗的好手，盗得徐宁的雁翎甲。'),
+  H('yuehe', '乐和', '铁叫子', '地乐星', 'talisman', 'scout', [56, 35, 70, 75, 25], '登州小牢子，唱得一口好曲，机灵过人。'),
+  H('duanjingzhu', '段景住', '金毛犬', '地狗星', 'sword', 'scout', [60, 48, 85, 45, 15], '涿州人，在北地盗马为生，偷过金国王子的照夜玉狮子马。'),
+  H('baisheng', '白胜', '白日鼠', '地耗星', 'body', 'scout', [95, 45, 60, 40, 10], '安乐村的闲汉，挑着两桶酒上黄泥冈，蒙汗药就下在酒里。'),
+  // ---- 守护中军 ----
+  H('lvfang', '吕方', '小温侯', '地佐星', 'sword', 'guard', [70, 74, 74, 50, 25], '潭州人，爱学吕布，使一枝方天画戟，在对影山落草。'),
+  H('guosheng', '郭盛', '赛仁贵', '地佑星', 'sword', 'guard', [70, 74, 72, 48, 25], '嘉陵人，也使方天画戟，要来对影山夺吕方的山寨，两人戟上的绒绦缠作一团。'),
+  // ---- 掌管监造诸事 ----
+  H('xiaorang', '萧让', '圣手书生', '地文星', 'talisman', 'writ', [54, 20, 45, 85, 30], '济州的秀才，会写苏、黄、米、蔡四家字体，模仿谁的笔迹都像。'),
+  H('peixuan', '裴宣', '铁面孔目', '地正星', 'talisman', 'law', [58, 45, 45, 82, 35], '京兆府的六案孔目，为人刚直，不肯徇私，被贪官寻事刺配。'),
+  H('caifu', '蔡福', '铁臂膊', '地平星', 'body', 'law', [110, 74, 45, 50, 20], '大名府两院押狱兼行刑刽子，一身好力气。'),
+  H('jiangjing', '蒋敬', '神算子', '地会星', 'talisman', 'account', [54, 25, 45, 90, 25], '潭州落第举子，精通书算，积万累千，纤毫不差。'),
+  H('mengkang', '孟康', '玉幡竿', '地满星', 'body', 'ship', [105, 65, 55, 60, 20], '真定州人，善造大小船只，因不肯给提调官造花石纲的船，杀了官出逃。'),
+  H('jindajian', '金大坚', '玉臂匠', '地巧星', 'talisman', 'seal', [54, 25, 50, 80, 25], '济州的刻字匠人，雕得一手好图书玉石印信。'),
+  H('houjian', '侯健', '通臂猿', '地遂星', 'talisman', 'tailor', [54, 30, 70, 70, 15], '洪都人，做得第一手裁缝，端的是飞针走线。'),
+  H('huangfuduan', '皇甫端', '紫髯伯', '地兽星', 'pill', 'horse', [58, 30, 50, 80, 30], '幽州人，善能相马，知得头口寒暑病症，下药用针，无不痊可。'),
+  H('andaoquan', '安道全', '神医', '地灵星', 'pill', 'medic', [58, 20, 40, 85, 55], '建康府的名医，内外科都精，治好过的人数不清。'),
+  H('tanglong', '汤隆', '金钱豹子', '地孤星', 'body', 'arms', [115, 75, 50, 60, 25], '延安府知寨之子，打铁出身，祖传会打钩镰枪。'),
+  H('lingzhen', '凌振', '轰天雷', '地轴星', 'talisman', 'cannon', [60, 50, 45, 85, 40], '东京甲仗库副使炮手，宋朝天下第一个炮手，能放十四五里远的炮。'),
+  H('liyun', '李云', '青眼虎', '地察星', 'body', 'build', [110, 72, 55, 55, 22], '沂水县都头，碧眼黄须，会起造修缉房舍。'),
+  H('caozheng', '曹正', '操刀鬼', '地羁星', 'sword', 'butcher', [68, 70, 65, 45, 18], '开封府屠户出身，杀得好牲口，林冲的徒弟。'),
+  H('songqing', '宋清', '铁扇子', '地俊星', 'talisman', 'feast', [56, 30, 45, 60, 30], '郓城宋家村人，宋公明的兄弟，在家侍奉老父，最会排设筵席。'),
+  H('zhufu', '朱富', '笑面虎', '地藏星', 'body', 'brew', [105, 62, 50, 60, 20], '朱贵的兄弟，沂水县开酒店，会造好酒，脸上常带笑。'),
+  H('taozongwang', '陶宗旺', '九尾龟', '地理星', 'body', 'wall', [120, 74, 40, 45, 15], '光州庄户出身，使一把铁锹，修筑城垣是一把好手。'),
+  H('yubaosi', '郁保四', '险道神', '地健星', 'body', 'banner', [140, 85, 40, 30, 15], '身长一丈，腰阔数围，凌州人，惯在曾头市一带劫马。'),
 ]
 
 /** 名册之外的无名好汉 */
@@ -135,8 +311,9 @@ export const ITEMS: Record<string, ItemDef> = {
   vineArmor: { id: 'vineArmor', name: '皮甲', slot: 'armor', bonus: { hp: 25, def: 2 }, cost: { wood: 40, iron: 10 } },
   darkArmor: { id: 'darkArmor', name: '札甲', slot: 'armor', bonus: { hp: 55, def: 5 }, cost: { iron: 60, core: 3 } },
   scaleArmor: { id: 'scaleArmor', name: '步人甲', slot: 'armor', bonus: { hp: 100, def: 9 }, cost: { iron: 90, core: 10 }, realm: 1 },
+  hookSpear: { id: 'hookSpear', name: '钩镰枪', slot: 'weapon', bonus: { atk: 24, spd: 1.5 }, cost: { iron: 110, core: 14 }, realm: 2, spec: 'arms' },
 }
-export const ITEM_ORDER = ['ironSword', 'darkSword', 'demonBlade', 'vineArmor', 'darkArmor', 'scaleArmor']
+export const ITEM_ORDER = ['ironSword', 'darkSword', 'demonBlade', 'hookSpear', 'vineArmor', 'darkArmor', 'scaleArmor']
 
 export const MONSTERS: Record<string, MonsterDef> = {
   rat: { id: 'rat', name: '喽啰', stats: { hp: 35, atk: 9, def: 1, spd: 11 }, exp: 8, loot: { grain: 4 } },

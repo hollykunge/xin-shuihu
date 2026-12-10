@@ -1,5 +1,5 @@
 // 山寨全景里可以点的地点：每处在画面里的范围、对应哪座建筑、没有建筑的地标说什么。
-import { buildingVisible } from './core/camp'
+import { buildingVisible, specReady } from './core/camp'
 import { BUILDINGS } from './core/data'
 import type { BuildingId, GameState } from './core/types'
 import spotsJson from './assets/camp/spots.json'
@@ -8,11 +8,21 @@ import spotsJson from './assets/camp/spots.json'
 export type Rect = [number, number, number, number]
 export const SPOTS = spotsJson as unknown as Record<string, Rect>
 
-/** 全景地块 id -> 建筑 id（六处营房都是草房，山田只有一块） */
+/** 一种建筑能盖好几座的，全景里每座各占一块地：hut1…hut6、pass1…pass6、stockade1…4、naval1…4 */
+const MULTI = /^(hut|pass|stockade|naval)(\d)$/
+
+/** 全景地块 id -> 建筑 id（山田只有一块） */
 export function spotBuilding(spot: string): BuildingId | null {
-  if (spot.startsWith('hut')) return 'hut'
+  const m = MULTI.exec(spot)
+  if (m) return m[1] as BuildingId
   if (spot === 'field1') return 'field'
   return spot in BUILDINGS ? (spot as BuildingId) : null
+}
+
+/** 这块地是这种建筑的第几座（只能盖一座的都是 1） */
+export function spotIndex(spot: string): number {
+  const m = MULTI.exec(spot)
+  return m ? Number(m[2]) : 1
 }
 
 interface Landmark {
@@ -39,10 +49,6 @@ export const LANDMARKS: Record<string, Landmark> = {
       ? '上山下山都在这里上船。渡船泊了一排，好汉们随时可以下山。'
       : '梁山南麓水边的一片沙滩，上山下山都得从这里过。眼下连条像样的渡船都没有。'),
   },
-  fort: {
-    name: '水寨', shown: () => true,
-    text: () => '山脚东面的水里打了一圈木栅，留一道水门，里面泊着几只战船。八百里水泊就是梁山的城墙，官军的船进了芦苇荡，十个有九个出不来。',
-  },
   tree: {
     name: '桃树', icon: 'tree', shown: (s) => !!s.landmarks.tree,
     text: () => '老妇留下的桃树苗，从被花石纲挖走的那棵老树根上分出来的。栽在聚义厅下面的坡上，长得不快，但活了。',
@@ -55,7 +61,7 @@ export const LANDMARKS: Record<string, Landmark> = {
 
 export interface SceneSpot {
   spot: string
-  /** built：已建成或地标，点开看详情；plan：可以建但还没建，画一个标记 */
+  /** built：已建成或地标，点开看详情；plan：可以建但还没建（要专精好汉的，得人已经在寨里），画一个标记 */
   state: 'built' | 'plan'
 }
 
@@ -70,21 +76,25 @@ export function sceneSpots(s: GameState): SceneSpot[] {
     }
     const b = spotBuilding(spot)
     if (!b) continue
-    const n = spot.startsWith('hut') ? Number(spot.slice(3)) : 1
+    const n = spotIndex(spot)
     if (s.buildings[b] >= n) out.push({ spot, state: 'built' })
-    else if (n === s.buildings[b] + 1 && s.buildings[b] < BUILDINGS[b].max && buildingVisible(s, b)) out.push({ spot, state: 'plan' })
+    else if (n === s.buildings[b] + 1 && s.buildings[b] < BUILDINGS[b].max && buildingVisible(s, b) && specReady(s, b)) out.push({ spot, state: 'plan' })
   }
   return out
 }
 
 export function spotName(spot: string): string {
   const b = spotBuilding(spot)
-  return b ? BUILDINGS[b].name : LANDMARKS[spot]?.name ?? spot
+  return b ? BUILDINGS[b].names?.[spotIndex(spot) - 1] ?? BUILDINGS[b].name : LANDMARKS[spot]?.name ?? spot
 }
 
-/** 全景里这处要不要写上地名：六处草房只在第一处写，免得满山都是同一个名字 */
+/** 全景里这处要不要写上地名：能盖好几座的只在第一座写，免得满山都是同一个名字 */
+const OLD_SPOTS = Object.fromEntries(['hall', 'kitchen', 'lumber', 'hut1', 'mine', 'forge', 'gate', 'field1', 'array', 'pavilion'].map((k) => [k, true]))
+
 export function spotLabeled(spot: string): boolean {
   // 整张全景缩在屏幕宽度里，挤在一起的小东西不写名字（仍然能点）
   if (['tree', 'flag', 'stele', 'beach'].includes(spot)) return false
-  return !spot.startsWith('hut') || spot === 'hut1'
+  // 关隘、旱寨、水寨、酒店、各处作坊个头小又多，都不写名字，点开才看到
+  if (!(spot in OLD_SPOTS)) return false
+  return spotIndex(spot) === 1
 }
