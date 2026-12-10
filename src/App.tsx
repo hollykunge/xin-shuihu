@@ -14,11 +14,12 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Slot, Stats } from './core/types'
 import {
-  BUILDING_IMAGE, CAMP_ASPECT, CAMP_IMAGE, CAMP_LAYER, CAMP_LAYOUT, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
+  BUILDING_IMAGE, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, SPRITES, storyArt, TILE_ICON,
   tileTexture, type TileKind,
 } from './art'
 import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
-import { LANDMARKS, sceneSpots, SPOTS, spotBuilding, spotName } from './places'
+import { calendar, SEASON_NAME } from './core/calendar'
+import { LANDMARKS, sceneSpots, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
 import { act, resetGame, save, useGame } from './store'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
@@ -539,9 +540,9 @@ function sceneLayers(s: GameState): string[] {
   const on = (id: string, yes: boolean) => (yes ? [id] : [])
   const hut = (n: number) => on(`hut${n}`, b.hut >= n)
   return [
-    ...on('hall', b.hall > 0), ...on('kitchen', b.kitchen > 0), ...hut(1), ...hut(2), ...hut(3), ...on('tree', !!s.landmarks.tree),
-    ...hut(4), ...hut(5), ...on('forge', b.forge > 0), ...hut(6), ...on('gate', b.gate > 0), ...on('lumber', b.lumber > 0),
-    ...on('mine', b.mine > 0), ...on('stele', !!s.landmarks.stele), ...on('field1', b.field > 0), ...on('array', b.array > 0),
+    ...on('hall', b.hall > 0), ...on('kitchen', b.kitchen > 0), ...on('tree', !!s.landmarks.tree), ...hut(1), ...hut(2), ...hut(3),
+    ...on('lumber', b.lumber > 0), ...on('mine', b.mine > 0), ...hut(4), ...hut(5), ...hut(6), ...on('forge', b.forge > 0),
+    ...on('gate', b.gate > 0), ...on('field1', b.field > 0), ...on('stele', !!s.landmarks.stele), ...on('array', b.array > 0),
   ]
 }
 
@@ -584,6 +585,25 @@ function Worker({ id, type, x, y, flip, walk }: { id: string; type: string; x: n
   )
 }
 
+/** 一套全景：底图加已经建成的建筑图层 */
+function Scenery({ art, layers, s, badges }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean }) {
+  return (
+    <>
+      <img className="base" src={art.base} alt="" draggable={false} />
+      {layers.map((id) => {
+        const [x, y, w] = art.layout[id]
+        const job = JOB_OF[id]
+        return (
+          <div key={id} className="bld" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+            <img src={art.layer[id]} alt="" draggable={false} />
+            {badges && job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
 function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void }) {
   const total = Object.values(s.buildings).reduce((a, b) => a + b, 0)
   const layers = sceneLayers(s)
@@ -591,22 +611,21 @@ function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void
   const [px0, px1, py] = PORTER_PATH
   // 走一趟需要的步数 × 每步时长，来回各一趟
   const porterMeta = WORKER_META.porter
-  const stepWidth = (WORKER_HEIGHT / porterMeta.h) * 0.4 * CAMP_ASPECT // 一步的长度，占全景宽度的百分比
+  const stepWidth = ((WORKER_HEIGHT / porterMeta.h) * 0.4) / CAMP_ASPECT // 一步的长度，占全景宽度的百分比
   const walkMs = ((px1 - px0) / stepWidth) * PORTER_STRIDE_MS
+  const cal = calendar(s.time)
+  const art = CAMP_ART[cal.season]
+  const night = CAMP_NIGHT[cal.season]
   return (
     <div className={`campscene ${s.seized ? 'lit' : ''}`}>
-      <img className="base" src={CAMP_IMAGE} alt="" draggable={false} />
-      {layers.map((id) => {
-        const [x, y, w] = CAMP_LAYOUT[id]
-        const job = JOB_OF[id]
-        return (
-          <div key={id} className="bld" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
-            <img src={CAMP_LAYER[id]} alt="" draggable={false} />
-            {job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
-          </div>
-        )
-      })}
+      <div className="campworld">
+      <Scenery art={art} layers={layers} s={s} badges />
+      {/* 夜景是另画的一整套，按天色淡入盖在白天上面；没画夜景的季节退回到把白天压暗 */}
+      {night
+        ? cal.dark > 0 && <div className="nightart" style={{ opacity: cal.dark }}><Scenery art={night} layers={layers} s={s} badges /></div>
+        : <div className="night" style={{ opacity: cal.dark }} />}
       <style>{CREW_STYLE}</style>
+      <div className="crewlayer" style={{ filter: `brightness(${(1 - 0.62 * cal.dark).toFixed(2)}) saturate(${(1 - 0.45 * cal.dark).toFixed(2)})` }}>
       {crew.map(({ key, ...w }) => <Worker key={key} id={key} {...w} />)}
       {s.seized && s.population > 0 && (
         <div className="porter" style={{ ['--dx' as string]: px1 - px0, animationDuration: `${(walkMs * 2) / 1000}s` }}>
@@ -615,23 +634,26 @@ function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void
           </div>
         </div>
       )}
+      </div>
       {sceneSpots(s).map(({ spot, state }) => {
         const [x0, y0, x1, y1] = SPOTS[spot]
         return (
           <button
             key={spot}
-            className={`spot ${state}`}
+            className={`spot ${state} s-${spot}`}
             style={{ left: `${x0}%`, top: `${y0}%`, width: `${x1 - x0}%`, height: `${y1 - y0}%` }}
             onClick={() => onPick(spot)}
             aria-label={spotName(spot)}
           >
-            {state === 'plan' && <span>＋ {spotName(spot)}</span>}
+            {state === 'plan' ? <span>＋ {spotName(spot)}</span> : spotLabeled(spot) && <em>{spotName(spot)}</em>}
           </button>
         )
       })}
+      </div>
+      {s.seized && <div className="almanac">{SEASON_NAME[cal.season]} · {cal.shichen}</div>}
       {s.seized && (
         <div className="caption">
-          {total === 0 ? '火并之后，一片焦土。点画面里的标记开始营造。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　好汉 ${s.heroes.length} 人` : ''}　点地点查看`}
+          {total === 0 ? '火并之后，一片焦土。点标记开始营造。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　好汉 ${s.heroes.length} 人` : ''}　点地点查看`}
         </div>
       )}
     </div>

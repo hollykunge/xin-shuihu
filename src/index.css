@@ -222,17 +222,25 @@ input[type='range'] { width: 100%; height: 36px; accent-color: var(--accent); }
 button.wide { width: 100%; margin-top: 10px; }
 
 /* 山门全景 */
-.campscene { position: relative; isolation: isolate; aspect-ratio: 2 / 3; margin: -12px -14px 12px; overflow: hidden; filter: brightness(0.28) saturate(0.15); transition: filter 2.5s ease; }
+.campscene { position: relative; isolation: isolate; margin: -12px -14px 12px; overflow: hidden; filter: brightness(0.28) saturate(0.15); transition: filter 2.5s ease; }
 .campscene.lit { filter: none; }
+/* 全景是横版 3:2，整张等比例铺满屏幕宽度，放在页面最上面 */
+.campworld { position: relative; width: 100%; aspect-ratio: 3 / 2; }
 .campscene .base { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bld { position: absolute; animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .bld img { display: block; width: 100%; }
-.bld i { position: absolute; right: -2px; top: -4px; min-width: 16px; padding: 0 3px; font-style: normal; font-size: 10px; line-height: 16px; text-align: center; color: var(--gold); background: #12110fd0; border: 1px solid #5a4c30; border-radius: 8px; }
+.bld i { position: absolute; right: -3px; top: -5px; min-width: 11px; padding: 0 2px; font-style: normal; font-size: 8px; line-height: 11px; text-align: center; color: var(--gold); background: #12110fd0; border: 1px solid #5a4c30; border-radius: 8px; }
+/* 天色：夜景是另画的一整套图，淡入盖在白天上面；没有夜景图时用一层深蓝正片叠底把画面压暗 */
+.nightart { position: absolute; inset: 0; z-index: 90; pointer-events: none; transition: opacity 1.2s linear; }
+.nightart .bld { animation: none; }
+.night { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: linear-gradient(#3b4f8c, #42558a 55%, #34467c); mix-blend-mode: multiply; transition: opacity 1.2s linear; }
+.crewlayer { position: absolute; inset: 0; z-index: 95; pointer-events: none; transition: filter 1.2s linear; }
+.almanac { position: absolute; left: 10px; top: 8px; z-index: 200; padding: 1px 8px; font-size: 11px; line-height: 18px; letter-spacing: 0.2em; color: #f6e6bf; background: #1b1915b8; border: 1px solid #c9a45c66; border-radius: 3px; pointer-events: none; }
 /* 干活的小人：外层脚底定位；里面依次是左右挪动、转身、砸中一沉、换帧。全部用 transform/translate/scale 动画，不占主线程 */
 .crew { position: absolute; display: block; pointer-events: none; animation: crew-in 1.6s ease-in both; }
 .crew i { position: absolute; inset: 0; display: block; }
 .crew-b { overflow: hidden; }
-.crew-strip { display: block; height: 100%; max-width: none; will-change: transform; }
+.crew-strip { display: block; height: 100%; max-width: none; will-change: transform; filter: brightness(1.22) contrast(1.05) drop-shadow(0 1px 1px #0009); }
 .crew-m.roam { animation: crew-roam 9s ease-in-out infinite alternate; }
 .crew-t.turn { animation: crew-turn 18s step-end infinite; }
 @keyframes crew-in { from, 55% { opacity: 0; } }
@@ -245,7 +253,7 @@ button.wide { width: 100%; margin-top: 10px; }
 @keyframes porter-turn { 0%, 100% { scale: 1 1; } 50% { scale: -1 1; } }
 @media (prefers-reduced-motion: reduce) { .crew, .crew *, .porter, .porter-turn { animation: none !important; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
-.caption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 200; padding: 14px 14px 4px; font-size: 11px; color: var(--dim); text-align: center; background: linear-gradient(transparent, #12110f); letter-spacing: 0.1em; }
+.caption { padding: 5px 14px 0; font-size: 11px; color: var(--dim); text-align: center; letter-spacing: 0.1em; }
 
 .bthumb { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }
 .bthumb.plan { filter: grayscale(1) brightness(0.55); }
@@ -283,8 +291,10 @@ button.wide { width: 100%; margin-top: 10px; }
 
 /* 全景里可点的地点 */
 .spot { position: absolute; z-index: 150; min-height: 0; padding: 0; border: none; border-radius: 6px; background: transparent; display: flex; align-items: center; justify-content: center; }
+.spot.built { flex-direction: column; justify-content: flex-end; align-items: center; overflow: visible; }
+.spot.built em { margin-bottom: -6px; padding: 0 3px; font-style: normal; font-size: 9px; line-height: 12px; letter-spacing: 0.04em; white-space: nowrap; color: #f6e6bf; background: #1b1915cc; border: 1px solid #c9a45c99; border-radius: 3px; text-shadow: 0 1px 1px #000; pointer-events: none; animation: fade 0.8s both; }
 .spot.built:active { background: #f3d58a2e; box-shadow: 0 0 0 1px #f3d58a80; }
-.spot.plan span { padding: 2px 7px; font-size: 11px; line-height: 18px; white-space: nowrap; color: #f6e6bf; background: #1b1915c8; border: 1px dashed #c9a45c; border-radius: 10px; animation: beckon 2.4s ease-in-out infinite; }
+.spot.plan span { padding: 0 5px; font-size: 9px; line-height: 14px; white-space: nowrap; color: #f6e6bf; background: #1b1915c8; border: 1px dashed #c9a45c; border-radius: 10px; animation: beckon 2.4s ease-in-out infinite; }
 @keyframes beckon { 50% { transform: translateY(-2px); border-color: #f3d58a; } }
 .sheet-bg { position: absolute; inset: 0; z-index: 400; display: flex; align-items: flex-end; background: #0008; animation: fade 0.2s both; }
 .sheet { width: 100%; max-height: 75%; overflow-y: auto; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid #5a4c30; border-radius: 10px 10px 0 0; animation: sheet-up 0.25s ease-out both; }

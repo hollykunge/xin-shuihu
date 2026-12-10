@@ -1,4 +1,4 @@
-"""Slice 2x2 sprite sheets into feet-aligned 4-frame strips for the game.
+"""Slice sprite sheets (2x2, 4x2 or, from out16/, 4x4) into feet-aligned strips for the game.
 Usage: python pack.py <dest dir> [extra sheet dir ...]   (later dirs override earlier ones per type)   -> <type>.webp strips + workers.json {type: {aspect, ax}}
 aspect = one frame's width/height; ax = feet x position as a fraction of the frame width;
 h = frame height / typical figure height (so raised tools don't shrink the figure)."""
@@ -11,19 +11,21 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEST = sys.argv[1]
-CELL_H = 192  # px per frame in the output strip
+CELL_H = 96  # px per frame in the output strip (figures are ~15pt tall on a phone)
 meta = {}
 sources = {}
 for d in ['out'] + sys.argv[2:]:
     if not os.path.isdir(os.path.join(HERE, d)):
         continue
     for name in os.listdir(os.path.join(HERE, d)):
-        sources[name[:-4]] = os.path.join(HERE, d, name)
+        if name.endswith('.png'):
+            sources[name[:-4]] = os.path.join(HERE, d, name)
 for t in sorted(sources):
     sheet = Image.open(sources[t]).convert('RGBA')
-    cols = 4 if sheet.size[0] > sheet.size[1] else 2  # 1536x1024 = 4x2 (8 frames), 1024x1024 = 2x2 (4 frames)
-    n = cols * 2
-    w, h = sheet.size[0] // cols, sheet.size[1] // 2
+    # out16/ = 4x4 (16 frames); otherwise 1536x1024 = 4x2 (8 frames), 1024x1024 = 2x2 (4 frames)
+    cols, rows = (4, 4) if os.path.basename(os.path.dirname(sources[t])) == 'out16' else (4, 2) if sheet.size[0] > sheet.size[1] else (2, 2)
+    n = cols * rows
+    w, h = sheet.size[0] // cols, sheet.size[1] // rows
     frames = []
     for i in range(n):
         cell = sheet.crop(((i % cols) * w, (i // cols) * h, (i % cols + 1) * w, (i // cols + 1) * h))

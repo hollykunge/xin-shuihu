@@ -12,6 +12,7 @@ import icMe from './assets/ic-me.webp'
 import icGate from './assets/ic-gate.webp'
 import icSpring from './assets/ic-spring.webp'
 import icStele from './assets/ic-stele.webp'
+import type { Season } from './core/calendar'
 import type { ResId } from './core/types'
 
 export const CAMP_IMAGE = camp
@@ -20,8 +21,31 @@ export const CAMP_LAYER: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./assets/camp/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
 )
 export const CAMP_LAYOUT = campLayout as unknown as Record<string, [number, number, number]>
+
+/** 一个季节的整套全景：底图、各建筑图层、图层位置 */
+export interface CampArt { base: string; layer: Record<string, string>; layout: Record<string, [number, number, number]> }
+const SUMMER: CampArt = { base: camp, layer: CAMP_LAYER, layout: CAMP_LAYOUT }
+/**
+ * 夏天白天用 assets/camp；其余每一套在 assets/camp-<名字> 下：spring、autumn、winter 是白天，
+ * summer-night、spring-night … 是那一季的夜景。白天没画的季节先用夏天的，夜景没画就没有（画面改用压暗的白天）。
+ */
+const campSets = (() => {
+  const images = import.meta.glob<string>('./assets/camp-*/*.webp', { eager: true, import: 'default' })
+  const layouts = import.meta.glob<Record<string, [number, number, number]>>('./assets/camp-*/layers.json', { eager: true, import: 'default' })
+  return (name: string): CampArt | undefined => {
+    const dir = `./assets/camp-${name}/`
+    const layout = layouts[`${dir}layers.json`]
+    const base = images[`${dir}base.webp`]
+    if (!layout || !base) return undefined
+    const layer = Object.fromEntries(Object.entries(images).filter(([k]) => k.startsWith(dir)).map(([k, v]) => [k.slice(dir.length, -5), v]))
+    return { base, layer, layout }
+  }
+})()
+const SEASON_LIST: Season[] = ['spring', 'summer', 'autumn', 'winter']
+export const CAMP_ART = Object.fromEntries(SEASON_LIST.map((k) => [k, campSets(k) ?? SUMMER])) as Record<Season, CampArt>
+export const CAMP_NIGHT = Object.fromEntries(SEASON_LIST.map((k) => [k, campSets(`${k}-night`)])) as Record<Season, CampArt | undefined>
 /** 全景的宽高比（宽 / 高） */
-export const CAMP_ASPECT = 2 / 3
+export const CAMP_ASPECT = 3 / 2
 export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar }
 
 // 墙和地面各有几种变体，按坐标挑一张，避免整片重复

@@ -27,7 +27,7 @@ interface Landmark {
 export const LANDMARKS: Record<string, Landmark> = {
   pavilion: {
     name: '断金亭', shown: () => true,
-    text: () => '半山腰一座红柱小亭，取"二人同心，其利断金"的意思。坐在亭里往下看，八百里水泊尽收眼底。',
+    text: () => '山脚路旁一座灰瓦小亭，取"二人同心，其利断金"的意思。坐在亭里往下看，八百里水泊尽收眼底。',
   },
   flag: {
     name: '旗杆', shown: (s) => s.buildings.hall > 0,
@@ -37,15 +37,15 @@ export const LANDMARKS: Record<string, Landmark> = {
     name: '金沙滩', shown: () => true,
     text: (s) => (s.buildings.gate > 0
       ? '上山下山都在这里上船。渡船泊了一排，好汉们随时可以下山。'
-      : '梁山岛南岸的一片沙滩，上山下山都得从这里过。眼下连条像样的渡船都没有。'),
+      : '梁山南麓水边的一片沙滩，上山下山都得从这里过。眼下连条像样的渡船都没有。'),
   },
   fort: {
     name: '水寨', shown: () => true,
-    text: () => '岸边水里打了一圈木栅，留一道水门，里面泊着几只战船。八百里水泊就是梁山的城墙，官军的船进了芦苇荡，十个有九个出不来。',
+    text: () => '山脚东面的水里打了一圈木栅，留一道水门，里面泊着几只战船。八百里水泊就是梁山的城墙，官军的船进了芦苇荡，十个有九个出不来。',
   },
   tree: {
     name: '桃树', icon: 'tree', shown: (s) => !!s.landmarks.tree,
-    text: () => '老妇留下的桃树苗，从被花石纲挖走的那棵老树根上分出来的。用木头围了一圈篱笆，长得不快，但活了。',
+    text: () => '老妇留下的桃树苗，从被花石纲挖走的那棵老树根上分出来的。栽在聚义厅下面的坡上，长得不快，但活了。',
   },
   stele: {
     name: '石碑', icon: 'stele', shown: (s) => !!s.landmarks.stele,
@@ -80,4 +80,11 @@ export function sceneSpots(s: GameState): SceneSpot[] {
 export function spotName(spot: string): string {
   const b = spotBuilding(spot)
   return b ? BUILDINGS[b].name : LANDMARKS[spot]?.name ?? spot
+}
+
+/** 全景里这处要不要写上地名：六处草房只在第一处写，免得满山都是同一个名字 */
+export function spotLabeled(spot: string): boolean {
+  // 整张全景缩在屏幕宽度里，挤在一起的小东西不写名字（仍然能点）
+  if (['tree', 'flag', 'stele', 'beach'].includes(spot)) return false
+  return !spot.startsWith('hut') || spot === 'hut1'
 }

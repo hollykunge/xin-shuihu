@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from spec import CARD_STYLE, HERO_STYLE, ITEMS, KIND_RULES, STYLE
+from spec import CAMP_SEASON_STYLE, CAMP_STYLE, CARD_STYLE, HERO_STYLE, ITEMS, KIND_RULES, STYLE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(os.path.dirname(HERE), 'src', 'assets')
@@ -35,13 +35,21 @@ def style_ref(name):
     return p
 
 
-def refs_for(kind):
-    if kind in ('hero', 'card_bg'):
-        return [], ''
+def refs_for(kind, key=''):
+    if kind in ('camp_season', 'camp_season_empty'):
+        # camp_<季节>__full 改 full.png；camp_<季节>_night__full 改那一季白天的建成图；
+        # __empty 改的是同名的建成图（camp/full-<季节>[-night].png）
+        name, part = key[len('camp_'):].split('__')
+        season, night = name.replace('_night', ''), name.endswith('_night')
+        day = 'full.png' if season == 'summer' else f'full-{season}.png'
+        if part == 'empty':
+            src = f'full-{season}-night.png' if night else day
+        else:
+            src = day if night else 'full.png'
+        return [os.path.join(CAMP, src)], '附图就是要修改的那张全景图。'
     if kind == 'camp_full':
-        return [os.path.join(CAMP, 'plan.png')], '附图是布局示意图，只用来确定每样东西的位置和大小。'
-    if kind == 'camp_empty':
-        return [os.path.join(CAMP, 'full.png')], '附图就是要修改的那张全景图。'
+        return ([os.path.join(CAMP, 'empty.png'), os.path.join(CAMP, 'ref-buildings.png')],
+                '第一张附图就是要修改的那张图（空山），第二张附图是建筑样式参考。')
     if kind in ('sprite_r', 'sprite_l'):
         return ([style_ref('hr-linchong'), style_ref('hr-wuyong')],
                 '两张附图是游戏里已有的好汉立绘，只参考它们的画风、笔触、配色和人物画法，不要照抄人物和服饰。')
@@ -51,8 +59,8 @@ def refs_for(kind):
 def run_batch(i, keys):
     key = keys[0]
     kind, desc = ITEMS[key]
-    refs, about = refs_for(kind)
-    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE}.get(kind, STYLE)
+    refs, about = refs_for(kind, key)
+    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
     prompt = ('请用你的图像生成工具画一张游戏美术图。' + about +
               f'生成后立刻复制到当前目录下 out/{key}.png（保持 PNG 和透明通道）。'
               '不要修改当前目录里的其他文件，不要做别的事，最后只回复图片的保存路径。\n\n'

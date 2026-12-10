@@ -21,11 +21,20 @@ describe('山寨小人', () => {
     expect(count('lumber')).toBe(0)
     expect(count('mine')).toBe(spots('mine'))
     expect(count('forge')).toBe(1)
-    expect(count('hut1')).toBe(1)
+    expect(count('hut1')).toBe(2)
   })
 
   it('每处小人都跟着一个真实存在的全景图层', () => {
     for (const c of CAMP_CREW) expect(CAMP_LAYOUT[c.layer], c.layer).toBeDefined()
+  })
+
+  it('同一类建筑用同一套小人，不同类的建筑不共用', () => {
+    const set = (layer: string) => CAMP_CREW.filter((c) => c.layer === layer).map((c) => c.type).sort().join()
+    for (const n of [2, 3, 4, 5, 6]) expect(set(`hut${n}`)).toBe(set('hut1'))
+    const kinds = ['hut1', 'field1', 'lumber', 'mine', 'array', 'forge', 'kitchen', 'hall', 'gate', 'tree', 'stele']
+    const used = kinds.flatMap((k) => [...new Set(CAMP_CREW.filter((c) => c.layer === k).map((c) => c.type))])
+    expect(new Set(used).size).toBe(used.length)
+    for (const k of kinds) expect(set(k), k).not.toBe('')
   })
 
   it('没建的建筑不出现小人', () => {
@@ -42,8 +51,8 @@ describe('山寨小人', () => {
   })
 
   it('同一个人的随机数固定且在 0~1 之间', () => {
-    expect(jitter('hut1-0')).toBe(jitter('hut1-0'))
-    for (const k of ['a', 'hut1-0', 'field2-2', 'porter']) {
+    expect(jitter('hut1-sweeper-0')).toBe(jitter('hut1-sweeper-0'))
+    for (const k of ['a', 'hut1-sweeper-0', 'field2-farmer-2', 'porter']) {
       expect(jitter(k)).toBeGreaterThanOrEqual(0)
       expect(jitter(k)).toBeLessThan(1)
     }

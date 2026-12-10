@@ -19,26 +19,47 @@ export interface CrewDef {
   /** 有对应职业时，按分配到该职业的人数逐个出现；同职业的多个图层按顺序填满 */
   job?: JobId
 }
-export const CAMP_CREW: CrewDef[] = [
-  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[16, 57.5], [27, 60, true], [18, 62.7], [26, 64.6, true]] },
-  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[11, 52.2], [29, 51.6, true], [20, 52.8]] },
-  { layer: 'mine', type: 'miner', job: 'miner', spots: [[70, 51.5], [90, 51.2, true], [80, 52]] },
-  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[9, 96.5], [33, 95.5, true], [20, 97]] },
-  { layer: 'forge', type: 'smith', spots: [[33.5, 39.6]] },
-  { layer: 'kitchen', type: 'cook', spots: [[69.5, 19.8]] },
-  { layer: 'hall', type: 'guard', spots: [[43.5, 20.4], [58, 20.4, true]] },
-  { layer: 'gate', type: 'guard', spots: [[45, 53], [56, 53, true]] },
-  { layer: 'hut1', type: 'sweeper', spots: [[24, 25]] },
-  { layer: 'hut3', type: 'sweeper', spots: [[23, 32]] },
-  { layer: 'hut5', type: 'sweeper', spots: [[23, 39.3]] },
-  { layer: 'hut2', type: 'sweeper', spots: [[66.5, 25.9]] },
-  { layer: 'hut4', type: 'sweeper', spots: [[67, 32.8]] },
-  { layer: 'hut6', type: 'sweeper', spots: [[67.5, 39.8]] },
+/**
+ * 草房这一类建筑的一套小人：门前扫地的妇人、屋旁晾衣的妇人。六间草房用的是同一套，位置跟着各自的门口走。
+ * x、y 是这间草房门口的位置。
+ */
+const hutCrew = (layer: string, x: number, y: number): CrewDef[] => [
+  { layer, type: 'sweeper', spots: [[x - 2.3, y]] },
+  { layer, type: 'laundry', spots: [[x + 2.4, y + 0.2, true]] },
 ]
-/** 挑夫在营房和广场之间来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
-export const PORTER_PATH = [33, 46, 32.8] as const
+/** 每一类建筑有自己的一套小人；同一类建筑（六间草房）用同一套 */
+export const CAMP_CREW: CrewDef[] = [
+  // 山田：农夫；伐木场：樵夫；铁矿：矿工；山下酒店：酒保 —— 按分配到这个活计的人数出现
+  { layer: 'field1', type: 'farmer', job: 'farmer', spots: [[40, 60.3], [44, 63, true], [46, 66.8], [52, 70.5, true]] },
+  { layer: 'lumber', type: 'woodcutter', job: 'woodcutter', spots: [[14.5, 42.6], [23.5, 42.4, true], [19, 43]] },
+  { layer: 'mine', type: 'miner', job: 'miner', spots: [[73, 47], [80.5, 47.2, true], [76.5, 47.6]] },
+  { layer: 'array', type: 'vendor', job: 'gatherer', spots: [[8, 90.5], [20.5, 90, true], [14, 91.3]] },
+  { layer: 'array', type: 'drinker', spots: [[17.5, 89.4, true]] }, // 酒店门前喝酒的客人
+  // 铁匠铺：铁匠
+  { layer: 'forge', type: 'smith', spots: [[57, 53.6]] },
+  // 伙房：掌勺的伙夫、舂米的汉子
+  { layer: 'kitchen', type: 'cook', spots: [[69.5, 27]] },
+  { layer: 'kitchen', type: 'pounder', spots: [[75.5, 27.2, true]] },
+  // 聚义厅：厅前练棍的喽啰
+  { layer: 'hall', type: 'trainee', spots: [[53, 29.6], [63.5, 29.6, true]] },
+  // 山门：把门的守卫、码头渡船上撑篙的船夫
+  { layer: 'gate', type: 'guard', spots: [[58.8, 64.2], [64.2, 64.2, true]] },
+  { layer: 'gate', type: 'boatman', spots: [[70, 82.6]] },
+  // 草房
+  ...hutCrew('hut1', 28, 40.2),
+  ...hutCrew('hut2', 37.5, 41.4),
+  ...hutCrew('hut3', 47, 42.2),
+  ...hutCrew('hut4', 32, 48.4),
+  ...hutCrew('hut5', 41, 49.4),
+  ...hutCrew('hut6', 49.5, 50.4),
+  // 桃树：浇水的老妇；石碑：刻字的石匠
+  { layer: 'tree', type: 'waterer', spots: [[36.8, 33.4]] },
+  { layer: 'stele', type: 'mason', spots: [[57.9, 73.6]] },
+]
+/** 挑夫在下排营房和铁匠铺之间来回走：[起点横向 %, 终点横向 %, 脚底纵向 %] */
+export const PORTER_PATH = [45, 55, 52.4] as const
 /** 小人身高，占全景高度的百分比 */
-export const WORKER_HEIGHT = 3.6
+export const WORKER_HEIGHT = 4.2
 
 /**
  * 每种小人的动作节奏。beats 是一个动作循环：[第几帧, 停留毫秒]，举起慢、落下快、砸中时停一下；
@@ -79,9 +100,41 @@ const MOTION_8: Record<string, Motion> = {
   sweeper: { beats: [[0, 140], [1, 120], [2, 110], [3, 120], [4, 140], [5, 120], [6, 110], [7, 130]], reps: 3, rest: [0, 1500], roam: 1.2 },
   porter: { beats: [0, 1, 2, 3, 4, 5, 6, 7].map((f) => [f, 100] as [number, number]) },
 }
+/**
+ * 16 帧动画图用的节奏：第 1-6 帧举起，第 7-8 帧在最高处，第 9-11 帧落下，第 12 帧砸中，第 13-16 帧收回。
+ * 每帧停留很短，动作连起来是顺的；只在最高处和砸中时略停。
+ */
+const swing16 = (up: number, top: number, down: number, hit: number, back: number): [number, number][] => [
+  ...[0, 1, 2, 3, 4, 5].map((f) => [f, up] as [number, number]), [6, top], [7, top],
+  ...[8, 9, 10].map((f) => [f, down] as [number, number]), [11, hit],
+  ...[12, 13, 14, 15].map((f) => [f, back] as [number, number]),
+]
+const even16 = (ms: number): [number, number][] => Array.from({ length: 16 }, (_, f) => [f, ms] as [number, number])
+const MOTION_16: Record<string, Motion> = {
+  farmer: { beats: swing16(75, 110, 45, 240, 85), reps: 3, rest: [0, 1200], impact: 11 },
+  woodcutter: { beats: swing16(80, 130, 40, 260, 95), reps: 2, rest: [0, 1400], impact: 11 },
+  miner: { beats: swing16(75, 110, 45, 240, 90), reps: 3, rest: [0, 1100], impact: 11 },
+  smith: { beats: swing16(50, 80, 35, 160, 60), reps: 4, rest: [0, 900], impact: 11 },
+  cook: { beats: even16(90), reps: 3, rest: [0, 600] },
+  vendor: { beats: even16(170), rest: [0, 1600], turn: true },
+  guard: { beats: even16(380), turn: true },
+  sweeper: { beats: even16(85), reps: 3, rest: [0, 1200], roam: 1.2 },
+  porter: { beats: even16(60) },
+  mason: { beats: swing16(45, 70, 30, 150, 55), reps: 4, rest: [0, 800], impact: 11 },
+  pounder: { beats: swing16(70, 100, 45, 220, 80), reps: 3, rest: [0, 900], impact: 11 },
+  waterer: { beats: even16(150), rest: [0, 1500] },
+  boatman: { beats: even16(130), rest: [0, 900] },
+  drinker: { beats: even16(170), rest: [0, 2200] },
+  laundry: { beats: even16(150), rest: [0, 1200] },
+  trainee: { beats: even16(95), rest: [0, 900] },
+}
 /** 按每种小人动画图的帧数选节奏 */
 export const WORKER_MOTION: Record<string, Motion> = Object.fromEntries(
-  Object.keys(MOTION_4).map((t) => [t, (WORKER_META[t]?.frames === 8 ? MOTION_8 : MOTION_4)[t]]),
+  Object.keys(WORKER_META).flatMap((t) => {
+    const frames = WORKER_META[t].frames
+    const m = (frames === 16 ? MOTION_16 : frames === 8 ? MOTION_8 : MOTION_4)[t]
+    return m ? [[t, m]] : []
+  }),
 )
 
 /** 一个动作循环的总时长（毫秒） */
@@ -133,7 +186,7 @@ export function campCrew(s: Pick<GameState, 'jobs'>, layers: string[]): CrewMemb
       n = Math.min(n, left[c.job] ?? 0)
       left[c.job] = (left[c.job] ?? 0) - n
     }
-    c.spots.slice(0, n).forEach(([x, y, flip], i) => crew.push({ key: `${c.layer}-${i}`, type: c.type, x, y, flip: !!flip }))
+    c.spots.slice(0, n).forEach(([x, y, flip], i) => crew.push({ key: `${c.layer}-${c.type}-${i}`, type: c.type, x, y, flip: !!flip }))
   }
   return crew
 }

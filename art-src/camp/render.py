@@ -31,7 +31,7 @@ def render(ids, out):
 f = render(LAYER_ORDER, 'r_full.png')
 d = np.abs(np.asarray(f.convert('RGB')).astype(int) - np.asarray(Image.open('full.png').convert('RGB').resize(f.size)).astype(int)).sum(2)
 print('max diff vs painting', d.max(), 'mean', round(d.mean(), 2))
-a = render(['hut1', 'hut2', 'field1'], 'r_early.png')
+a = render(['hut1', 'hut2', 'field1'], 'r_early.png'); render([], 'r_base.png')
 b = render(['hut1', 'hut2', 'hut3', 'hut4', 'field1', 'lumber', 'kitchen', 'mine', 'array'], 'r_mid.png')
 W, H = a.size
 s = Image.new('RGB', (W * 2 + 10, H), (0, 0, 0))
