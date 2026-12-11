@@ -22,7 +22,10 @@ img { -webkit-user-drag: none; user-select: none; }
 button, select, input { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 :focus-visible { outline: 1px solid #c9a45c88; outline-offset: 1px; }
 button:focus:not(:focus-visible) { outline: none; }
-.scroll, .storytext, .sheet, .blog { overscroll-behavior: contain; }
+.scroll, .storytext, .sheet, .blog { overscroll-behavior: contain; touch-action: pan-y; }
+/* 手游里看不到滚动条 */
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 .app {
   position: relative;
@@ -76,9 +79,10 @@ button {
   min-height: 44px; padding: 6px 14px;
   background: transparent; border: 1px solid #4a4338; border-radius: 3px;
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-  transition: background 0.12s, transform 0.08s;
+  transition: background 0.15s, transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-button:active:not(:disabled) { background: #2a2620; transform: scale(0.97); }
+/* 按下态由脚本加 .pressed：滑动列表时不会误亮；按下略缩、松手回弹 */
+button.pressed:not(:disabled) { background: #2a2620; transform: scale(0.95); transition-duration: 0.05s; }
 button:disabled { opacity: 0.35; }
 button small { font-size: 11px; color: var(--dim); margin-top: 1px; }
 button.accent { border-color: var(--accent); color: #f0c9b8; }

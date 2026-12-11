@@ -22,7 +22,7 @@ import {
 } from './art'
 import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
 import { calendar, SEASON_NAME } from './core/calendar'
-import { clampView, defaultView, labelZoom, zoomAt, zoomMax, type View } from './panzoom'
+import { clampView, defaultView, elasticView, FLING_DECAY, labelZoom, scaleAbout, settleView, SPRING_MS, zoomAt, zoomMax, type View } from './panzoom'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
 import { act, onResChange, resetGame, save, useGame } from './store'
 import { ask, ConfirmHost } from './feel/confirm'
@@ -820,75 +820,164 @@ let savedView: View | null = null
 /** 全景底图的像素宽度，用来算最大能放大到几倍 */
 const CAMP_IMAGE_WIDTH = 1536
 
-/** 全景的缩放与拖动：单指拖、双指捏、滚轮缩放、双击回到默认。直接改画面的 transform，不触发重画 */
+/**
+ * 全景的缩放与拖动，按手游的手感来：单指拖、双指捏、滚轮缩放、双击平滑回到默认。
+ * 拖出边界会越拉越沉，松手弹回；甩一下会带惯性滑一段；惯性滑动中点一下只是停住，不会误开地点。
+ * 直接改画面的 transform，不触发重画
+ */
 function usePanZoom() {
   const frame = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const f = frame.current, w = world.current
     if (!f || !w) return
-    let view: View = savedView ?? { k: 0, x: 0, y: 0 }
     const size = () => [f.clientWidth, (f.clientWidth * 2) / 3] as const
     const max = () => zoomMax(f.clientWidth, CAMP_IMAGE_WIDTH)
-    const apply = (v: View) => {
-      view = savedView = v
+    /** 手指拖出来的原始画面，可以越界；屏幕上显示的是它经过橡皮筋压缩后的样子 */
+    let raw: View = savedView ?? { k: 0, x: 0, y: 0 }
+    /** 双指捏合的中心，越界的倍数绕着它压缩和回弹 */
+    let anchor = { x: 0, y: 0 }
+    const show = () => {
+      const [fw, fh] = size()
+      const v = elasticView(raw, fw, fh, max(), anchor.x, anchor.y)
+      savedView = settleView(raw, fw, fh, max(), anchor.x, anchor.y)
       w.style.transform = `translate(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px) scale(${v.k.toFixed(4)})`
       w.style.setProperty('--lbl', labelZoom(v.k).toFixed(4))
     }
     const fit = () => {
       const [fw, fh] = size()
       if (!fw) return
-      apply(view.k ? clampView(view, fw, fh, max()) : defaultView(fw, fh, max()))
+      anchor = { x: fw / 2, y: fh / 2 }
+      raw = raw.k ? clampView(raw, fw, fh, max()) : defaultView(fw, fh, max())
+      show()
     }
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(f)
 
+    // ---- 松手后的动画：先按惯性滑，越界就弹回；或者平滑飞到指定的画面 ----
+    let anim = 0
+    let vel = { x: 0, y: 0 } // 像素 / 毫秒
+    let target: View | null = null
+    const stop = () => { cancelAnimationFrame(anim); anim = 0 }
+    const step = (last: number) => (now: number) => {
+      const dt = Math.min(32, now - last)
+      const [fw, fh] = size()
+      const m = max()
+      const ease = 1 - Math.exp(-dt / SPRING_MS)
+      if (target) {
+        raw = { k: raw.k + (target.k - raw.k) * ease, x: raw.x + (target.x - raw.x) * ease, y: raw.y + (target.y - raw.y) * ease }
+        if (Math.abs(raw.x - target.x) + Math.abs(raw.y - target.y) < 0.4 && Math.abs(raw.k - target.k) < 0.001) {
+          raw = target
+          target = null
+          show()
+          anim = 0
+          return
+        }
+      } else {
+        raw = { k: raw.k, x: raw.x + vel.x * dt, y: raw.y + vel.y * dt }
+        const home = settleView(raw, fw, fh, m, anchor.x, anchor.y)
+        const outX = raw.x !== home.x, outY = raw.y !== home.y
+        // 边界内慢慢减速；越界后速度很快被吃掉，再被弹簧拉回来
+        const keep = Math.pow(FLING_DECAY, dt)
+        vel = { x: vel.x * (outX ? Math.pow(0.86, dt) : keep), y: vel.y * (outY ? Math.pow(0.86, dt) : keep) }
+        raw = {
+          k: raw.k + (home.k - raw.k) * ease,
+          x: Math.abs(vel.x) < 0.05 ? raw.x + (home.x - raw.x) * ease : raw.x,
+          y: Math.abs(vel.y) < 0.05 ? raw.y + (home.y - raw.y) * ease : raw.y,
+        }
+        if (Math.hypot(vel.x, vel.y) < 0.01 && Math.abs(raw.x - home.x) + Math.abs(raw.y - home.y) < 0.4 && Math.abs(raw.k - home.k) < 0.001) {
+          raw = home
+          show()
+          anim = 0
+          return
+        }
+      }
+      show()
+      anim = requestAnimationFrame(step(now))
+    }
+    const animate = () => { stop(); anim = requestAnimationFrame((t) => { anim = requestAnimationFrame(step(t)) }) }
+    const flyTo = (v: View) => { target = v; vel = { x: 0, y: 0 }; animate() }
+
     const pts = new Map<number, { x: number; y: number }>()
     let dragging = false
     let moved = 0
+    /** 最近几帧手指的位置，用来算松手时的甩动速度 */
+    let trail: { t: number; x: number; y: number }[] = []
     const local = (e: { clientX: number; clientY: number }) => {
       const r = f.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
     const down = (e: PointerEvent) => {
-      if (pts.size === 0) { dragging = false; moved = 0 }
+      if (pts.size === 0) {
+        // 惯性还在滑时按下去：只是把画面停住，这一下不算点击
+        const flinging = anim !== 0 && Math.hypot(vel.x, vel.y) > 0.15
+        stop()
+        target = null
+        vel = { x: 0, y: 0 }
+        dragging = flinging
+        moved = 0
+        trail = []
+      }
       pts.set(e.pointerId, local(e))
     }
     const move = (e: PointerEvent) => {
       const prev = pts.get(e.pointerId)
       if (!prev) return
       const p = local(e)
-      const [fw, fh] = size()
       if (pts.size === 1) {
         moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y)
         // 挪动超过几个点才算拖，否则当成点地点
         if (!dragging && moved > 8) { dragging = true; f.setPointerCapture(e.pointerId) }
-        if (dragging) apply(clampView({ k: view.k, x: view.x + p.x - prev.x, y: view.y + p.y - prev.y }, fw, fh, max()))
+        if (dragging) {
+          raw = { k: raw.k, x: raw.x + p.x - prev.x, y: raw.y + p.y - prev.y }
+          trail.push({ t: e.timeStamp, x: p.x, y: p.y })
+          if (trail.length > 6) trail.shift()
+          show()
+        }
       } else if (pts.size === 2) {
         dragging = true
+        trail = []
         const other = [...pts.entries()].find(([id]) => id !== e.pointerId)![1]
         const d0 = Math.hypot(prev.x - other.x, prev.y - other.y)
         const d1 = Math.hypot(p.x - other.x, p.y - other.y)
         const c0 = { x: (prev.x + other.x) / 2, y: (prev.y + other.y) / 2 }
         const c1 = { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 }
-        const z = zoomAt(view, d0 > 0 ? view.k * (d1 / d0) : view.k, c0.x, c0.y, fw, fh, max())
-        apply(clampView({ k: z.k, x: z.x + c1.x - c0.x, y: z.y + c1.y - c0.y }, fw, fh, max()))
+        const z = scaleAbout(raw, d0 > 0 ? raw.k * (d1 / d0) : raw.k, c0.x, c0.y)
+        raw = { k: z.k, x: z.x + c1.x - c0.x, y: z.y + c1.y - c0.y }
+        anchor = c1
+        show()
       }
       pts.set(e.pointerId, p)
     }
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId) }
+    const up = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return
+      if (pts.size === 1) { trail = []; return } // 双指松开一只，剩下那只接着拖
+      if (pts.size > 0) return
+      // 按松手前约 80 毫秒内的移动算甩动速度
+      const recent = trail.filter((s) => e.timeStamp - s.t < 80)
+      if (dragging && recent.length >= 2) {
+        const a = recent[0], b = recent[recent.length - 1]
+        const dt = Math.max(8, b.t - a.t)
+        vel = { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt }
+        const sp = Math.hypot(vel.x, vel.y)
+        if (sp > 3) vel = { x: (vel.x / sp) * 3, y: (vel.y / sp) * 3 }
+      }
+      animate()
+    }
     // 拖完松手时浏览器还会补一个点击，吃掉它，免得误开地点面板
     const click = (e: MouseEvent) => {
       if (dragging) { e.stopPropagation(); e.preventDefault(); dragging = false }
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
+      stop()
       const p = local(e)
       const [fw, fh] = size()
-      apply(zoomAt(view, view.k * Math.exp(-e.deltaY * 0.002), p.x, p.y, fw, fh, max()))
+      raw = zoomAt(settleView(raw, fw, fh, max()), raw.k * Math.exp(-e.deltaY * 0.002), p.x, p.y, fw, fh, max())
+      show()
     }
-    const dbl = () => { const [fw, fh] = size(); apply(defaultView(fw, fh, max())) }
+    const dbl = () => { const [fw, fh] = size(); anchor = { x: fw / 2, y: fh / 2 }; flyTo(defaultView(fw, fh, max())) }
     f.addEventListener('pointerdown', down)
     f.addEventListener('pointermove', move)
     f.addEventListener('pointerup', up)
@@ -897,6 +986,7 @@ function usePanZoom() {
     f.addEventListener('wheel', wheel, { passive: false })
     f.addEventListener('dblclick', dbl)
     return () => {
+      stop()
       ro.disconnect()
       f.removeEventListener('pointerdown', down)
       f.removeEventListener('pointermove', move)

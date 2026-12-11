@@ -38,3 +38,33 @@ describe('全景缩放', () => {
     expect(labelZoom(ZOOM_DEFAULT) * ZOOM_DEFAULT).toBeCloseTo(labelZoom(1.9) * 1.9)
   })
 })
+
+import { elasticView, rubberBand, rubberZoom, settleView } from './panzoom'
+
+describe('全景手感', () => {
+  it('越界拖得越远越沉，但永远拉不过半个画框', () => {
+    expect(rubberBand(0, W)).toBe(0)
+    expect(rubberBand(50, W)).toBeLessThan(50)
+    expect(rubberBand(500, W)).toBeGreaterThan(rubberBand(100, W))
+    expect(rubberBand(1e6, W)).toBeLessThan(W)
+    expect(rubberBand(-80, W)).toBeCloseTo(-rubberBand(80, W))
+  })
+
+  it('边界内原样显示，越界只露出一小截', () => {
+    const v = defaultView(W, H, MAX)
+    expect(elasticView(v, W, H, MAX)).toEqual(v)
+    const pulled = elasticView({ ...v, x: 120 }, W, H, MAX)
+    expect(pulled.x).toBeGreaterThan(0)
+    expect(pulled.x).toBeLessThan(120)
+  })
+
+  it('捏过头只会多放大一点，松手收回上限', () => {
+    expect(rubberZoom(MAX * 2, MAX)).toBeGreaterThan(MAX)
+    expect(rubberZoom(MAX * 2, MAX)).toBeLessThan(MAX * 1.3)
+    expect(rubberZoom(0.5, MAX)).toBeLessThan(1)
+    expect(rubberZoom(0.5, MAX)).toBeGreaterThan(0.8)
+    const s = settleView({ k: MAX * 2, x: -500, y: -200 }, W, H, MAX, 200, 130)
+    expect(s.k).toBe(MAX)
+    expect(s).toEqual(clampView(s, W, H, MAX))
+  })
+})

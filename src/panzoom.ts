@@ -33,3 +33,49 @@ export function defaultView(w: number, h: number, max: number): View {
 export function labelZoom(k: number): number {
   return Math.min(1, ZOOM_DEFAULT / k)
 }
+
+// ---------- 手游式的手感：越界有阻尼、松手回弹、甩动有惯性 ----------
+
+/** 越界 over 像素时实际只挪多少：越拉越沉，永远拉不过 dim 的一半（仿 iOS 的橡皮筋） */
+export function rubberBand(over: number, dim: number): number {
+  if (!over || dim <= 0) return 0
+  const s = Math.sign(over)
+  const a = Math.abs(over)
+  return s * (1 - 1 / ((a * 0.55) / dim + 1)) * dim
+}
+
+/** 倍数越界时的阻尼：在对数尺度上算，捏过头只会多放大/缩小一点点 */
+export function rubberZoom(k: number, max: number): number {
+  if (k > max) return max * Math.exp(rubberBand(Math.log(k / max), 1) * 0.5)
+  if (k < ZOOM_MIN) return ZOOM_MIN * Math.exp(rubberBand(Math.log(k / ZOOM_MIN), 1) * 0.5)
+  return k
+}
+
+/** 以 (cx, cy) 为中心把倍数换成 k，不做任何限制 */
+export function scaleAbout(v: View, k: number, cx: number, cy: number): View {
+  const r = k / v.k
+  return { k, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r }
+}
+
+/**
+ * 手指拖出来的“原始”画面（可以越界）→ 屏幕上实际显示的画面：
+ * 倍数和位置在边界内原样显示，越界的部分按橡皮筋压缩
+ */
+export function elasticView(raw: View, w: number, h: number, max: number, cx = w / 2, cy = h / 2): View {
+  const k = rubberZoom(raw.k, max)
+  const v = k === raw.k ? raw : scaleAbout(raw, k, cx, cy)
+  const minX = w - w * k, minY = h - h * k
+  const bx = Math.min(0, Math.max(minX, v.x)), by = Math.min(0, Math.max(minY, v.y))
+  return { k, x: bx + rubberBand(v.x - bx, w), y: by + rubberBand(v.y - by, h) }
+}
+
+/** 松手后该回到哪里：倍数先以 (cx, cy) 为中心收回上下限，再把画面推回画框内 */
+export function settleView(v: View, w: number, h: number, max: number, cx = w / 2, cy = h / 2): View {
+  const k = Math.min(max, Math.max(ZOOM_MIN, v.k))
+  return clampView(k === v.k ? v : scaleAbout(v, k, cx, cy), w, h, max)
+}
+
+/** 甩动的惯性每毫秒保留多少速度（与 iOS 默认滚动的减速接近） */
+export const FLING_DECAY = 0.996
+/** 越界后回弹的快慢：每毫秒向目标靠近的比例的时间常数 */
+export const SPRING_MS = 85
