@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from spec import UKIYOE_STYLE, CAMP_SEASON_STYLE, CAMP_STYLE, CARD_STYLE, HERO_STYLE, ITEMS, KIND_RULES, STYLE
+from spec import V3_STYLE, UKIYOE_STYLE, CAMP_SEASON_STYLE, CAMP_STYLE, CARD_STYLE, HERO_STYLE, ITEMS, KIND_RULES, STYLE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(os.path.dirname(HERE), 'src', 'assets')
@@ -135,14 +135,31 @@ def ukiyoe_refs(key):
     return refs, '；'.join(parts) + '。'
 
 
+# 第三版：只认坤哥的效果图，不再附任何旧图
+U3 = os.path.join(HERE, 'ukiyoe3')
+V3_REFS = {
+    'v3_full': (['ref-camp.png'], '附图是坤哥定稿的界面效果图第一屏里的山寨全景，构图、画风、配色、线条都照它，但上面的文字一个都不要画。'),
+    'v3_empty': ([os.path.join(OUT, 'v3-camp-full.png')], '附图就是要修改的那张全景图。'),
+    'v3_icon': (['ref-nav.png', 'ref-res.png'], '两张附图是坤哥定稿的界面效果图里的底部导航按钮和资源栏，图标的画法、墨线粗细、配色照它们，但不要照抄内容，也不要画上面的任何文字和圆形底盘。'),
+}
+
+
+def v3_refs(kind):
+    refs, about = V3_REFS.get(kind, (['ref-screen1.png'], '附图是坤哥定稿的界面效果图第一屏，界面件的画法、配色、金边和纸纹照它，但不要照抄内容，也不要画上面的任何文字。'))
+    return [r if os.path.isabs(r) else os.path.join(U3, r) for r in refs], about
+
+
 def run_batch(i, keys):
     key = keys[0]
     kind, desc = ITEMS[key]
-    uk = key.startswith(tuple(UK_PREFIX)) and not os.environ.get('OLDSTYLE')
-    refs, about = ukiyoe_refs(key) if uk else refs_for(kind, key)
+    v3 = kind.startswith('v3_')
+    uk = not v3 and key.startswith(tuple(UK_PREFIX)) and not os.environ.get('OLDSTYLE')
+    refs, about = v3_refs(kind) if v3 else ukiyoe_refs(key) if uk else refs_for(kind, key)
     style = {'uk_sprite': UKIYOE_STYLE, 'uk_full': UKIYOE_STYLE, 'uk_empty': UKIYOE_STYLE, 'ukiyoe_camp': UKIYOE_STYLE, 'try_obj': UKIYOE_STYLE, 'try_hero': UKIYOE_STYLE, 'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
     if uk:
         style = UKIYOE_STYLE
+    if v3:
+        style = V3_STYLE
     if style is UKIYOE_STYLE:  # 浮世绘出图一律附上坤哥定稿的画风参考图，放在最后一张
         refs = refs + [UKIYOE_REF]
         about += f'最后一张附图是画风参考图，只参考它的画风、配色、线条和纸质，不要照抄它的构图、内容和上面的任何文字。'
