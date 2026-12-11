@@ -1,5 +1,12 @@
-// 山寨全景的缩放与拖动：只算数，不碰界面。倍数 1 是整张图正好铺满画框的宽度。
+// 山寨全景的缩放与拖动：只算数，不碰界面。倍数 1 是整张图正好铺满画框（盖满，多出来的部分可以拖着看）。
 export interface View { k: number; x: number; y: number }
+/** 倍数 1 时整张图在屏幕上的宽和高；不给就当和画框一样大 */
+export type World = readonly [number, number]
+
+/** 按图的宽高比盖满画框时，整张图有多大 */
+export function coverWorld(w: number, h: number, aspect: number): World {
+  return w / h > aspect ? [w, w / aspect] : [h * aspect, h]
+}
 
 /** 最小倍数：整张图正好铺满画框，再小四周就露空了 */
 export const ZOOM_MIN = 1
@@ -12,21 +19,26 @@ export function zoomMax(viewWidth: number, imageWidth: number): number {
 }
 
 /** 把倍数压回上下限，并让画面不被拖出画框 */
-export function clampView(v: View, w: number, h: number, max: number): View {
+export function clampView(v: View, w: number, h: number, max: number, world: World = [w, h]): View {
   const k = Math.min(max, Math.max(ZOOM_MIN, v.k))
-  return { k, x: Math.min(0, Math.max(w - w * k, v.x)), y: Math.min(0, Math.max(h - h * k, v.y)) }
+  return { k, x: Math.min(0, Math.max(w - world[0] * k, v.x)), y: Math.min(0, Math.max(h - world[1] * k, v.y)) }
 }
 
 /** 以画框里的 (cx, cy) 为中心缩放到倍数 k：手指或鼠标底下的那一点不动 */
-export function zoomAt(v: View, k: number, cx: number, cy: number, w: number, h: number, max: number): View {
+export function zoomAt(v: View, k: number, cx: number, cy: number, w: number, h: number, max: number, world: World = [w, h]): View {
   const next = Math.min(max, Math.max(ZOOM_MIN, k))
   const r = next / v.k
-  return clampView({ k: next, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r }, w, h, max)
+  return clampView({ k: next, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r }, w, h, max, world)
 }
 
-/** 进游戏时的画面：默认倍数，对准图的正中 */
-export function defaultView(w: number, h: number, max: number): View {
-  return zoomAt({ k: 1, x: 0, y: 0 }, Math.min(ZOOM_DEFAULT, max), w / 2, h / 2, w, h, max)
+/**
+ * 进游戏时的画面，对准图的正中。图和画框一样大时放大到默认倍数；
+ * 图比画框大（竖屏全屏铺满时左右本来就露不全）就不再放大
+ */
+export function defaultView(w: number, h: number, max: number, world: World = [w, h]): View {
+  const k = world[0] > w + 1 || world[1] > h + 1 ? 1 : Math.min(ZOOM_DEFAULT, max)
+  const start = { k: 1, x: (w - world[0]) / 2, y: (h - world[1]) / 2 }
+  return zoomAt(start, k, w / 2, h / 2, w, h, max, world)
 }
 
 /** 字跟着画面放大到默认倍数为止，再放大就保持不变，免得地名大得盖住房子 */
@@ -61,18 +73,18 @@ export function scaleAbout(v: View, k: number, cx: number, cy: number): View {
  * 手指拖出来的“原始”画面（可以越界）→ 屏幕上实际显示的画面：
  * 倍数和位置在边界内原样显示，越界的部分按橡皮筋压缩
  */
-export function elasticView(raw: View, w: number, h: number, max: number, cx = w / 2, cy = h / 2): View {
+export function elasticView(raw: View, w: number, h: number, max: number, cx = w / 2, cy = h / 2, world: World = [w, h]): View {
   const k = rubberZoom(raw.k, max)
   const v = k === raw.k ? raw : scaleAbout(raw, k, cx, cy)
-  const minX = w - w * k, minY = h - h * k
+  const minX = w - world[0] * k, minY = h - world[1] * k
   const bx = Math.min(0, Math.max(minX, v.x)), by = Math.min(0, Math.max(minY, v.y))
   return { k, x: bx + rubberBand(v.x - bx, w), y: by + rubberBand(v.y - by, h) }
 }
 
 /** 松手后该回到哪里：倍数先以 (cx, cy) 为中心收回上下限，再把画面推回画框内 */
-export function settleView(v: View, w: number, h: number, max: number, cx = w / 2, cy = h / 2): View {
+export function settleView(v: View, w: number, h: number, max: number, cx = w / 2, cy = h / 2, world: World = [w, h]): View {
   const k = Math.min(max, Math.max(ZOOM_MIN, v.k))
-  return clampView(k === v.k ? v : scaleAbout(v, k, cx, cy), w, h, max)
+  return clampView(k === v.k ? v : scaleAbout(v, k, cx, cy), w, h, max, world)
 }
 
 /** 甩动的惯性每毫秒保留多少速度（与 iOS 默认滚动的减速接近） */
