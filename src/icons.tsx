@@ -108,6 +108,31 @@ const ICONS = {
     </>
   ),
 
+  /** 建设：一把木槌压着一把锯 */
+  build: (
+    <>
+      <path d="M3 20.5l9.5-9.5" strokeWidth="2.2" />
+      <path d="M10.4 6.2l4.6-2.7 5.5 5.5-2.7 4.6z" {...S} />
+      <path d="M13 21l8-8M14.6 21l.9-.9M16.6 19l.9-.9M18.6 17l.9-.9" strokeWidth="1.6" />
+    </>
+  ),
+  /** 山寨志：一卷书 */
+  chronicle: (
+    <>
+      <path d="M5 4.5h11.5c1.4 0 2.5 1.1 2.5 2.5v12.5H7.5C6.1 19.5 5 18.4 5 17z" {...S} />
+      <path d="M5 17c0-1.4 1.1-2.5 2.5-2.5H19" stroke="var(--icon-cut, #0008)" strokeWidth="1.4" />
+      <path d="M9 8h6M9 11h6" stroke="var(--icon-cut, #0008)" strokeWidth="1.4" />
+    </>
+  ),
+  /** 来客：一封拜帖 */
+  visitor: (
+    <>
+      <path d="M3 6.5h18v12H3z" {...S} />
+      <path d="M3.5 7l8.5 6.5L20.5 7" stroke="var(--icon-cut, #0008)" strokeWidth="1.6" />
+      <circle cx="12" cy="13.4" r="1.9" fill="var(--accent, #b8321f)" stroke="none" />
+    </>
+  ),
+
   // ---- 按钮与界面 ----
   plus: <path d="M12 4.5v15M4.5 12h15" strokeWidth="2.6" />,
   minus: <path d="M4.5 12h15" strokeWidth="2.6" />,
