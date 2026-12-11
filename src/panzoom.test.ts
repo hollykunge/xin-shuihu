@@ -39,7 +39,7 @@ describe('全景缩放', () => {
   })
 })
 
-import { elasticView, rubberBand, rubberZoom, settleView } from './panzoom'
+import { coverWorld, elasticView, rubberBand, rubberZoom, settleView } from './panzoom'
 
 describe('全景手感', () => {
   it('越界拖得越远越沉，但永远拉不过半个画框', () => {
@@ -66,5 +66,25 @@ describe('全景手感', () => {
     const s = settleView({ k: MAX * 2, x: -500, y: -200 }, W, H, MAX, 200, 130)
     expect(s.k).toBe(MAX)
     expect(s).toEqual(clampView(s, W, H, MAX))
+  })
+})
+
+describe('竖屏全屏铺满', () => {
+  const fw = 390, fh = 760
+  const world = coverWorld(fw, fh, 3 / 2)
+  it('按图的宽高比盖满画框：高度铺满，左右多出来', () => {
+    expect(world[1]).toBe(fh)
+    expect(world[0]).toBeCloseTo(1140)
+  })
+  it('默认不再放大，对准正中', () => {
+    const v = defaultView(fw, fh, 1.6, world)
+    expect(v.k).toBe(1)
+    expect(v.x).toBeCloseTo((fw - world[0]) / 2)
+    expect(v.y).toBeCloseTo(0)
+  })
+  it('左右能拖到图的两边，再远就拖不动', () => {
+    expect(clampView({ k: 1, x: 100, y: 0 }, fw, fh, 1.6, world).x).toBe(0)
+    expect(clampView({ k: 1, x: -5000, y: 0 }, fw, fh, 1.6, world).x).toBeCloseTo(fw - world[0])
+    expect(settleView({ k: 1, x: -5000, y: 40 }, fw, fh, 1.6, fw / 2, fh / 2, world)).toEqual({ k: 1, x: fw - world[0], y: 0 })
   })
 })

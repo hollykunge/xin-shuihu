@@ -133,7 +133,36 @@ const ICONS = {
     </>
   ),
 
+  /** 生命：一颗寿桃 */
+  peach: (
+    <>
+      <path d="M12 7.5C8 4 3.5 7 3.8 11.8 4.1 16.5 8 20.5 12 20.5s7.9-4 8.2-8.7C20.5 7 16 4 12 7.5z" {...S} />
+      <path d="M12 7.5c0-2 1.2-3.6 3.2-4.4" strokeWidth="1.8" />
+      <path d="M12.2 8.5c-1.2 3-1 7 .3 11" stroke="var(--icon-cut, #0008)" strokeWidth="1.3" />
+    </>
+  ),
+  /** 敏捷：一根翎毛 */
+  feather: (
+    <>
+      <path d="M19.5 3.5C12 4 6.5 9.5 6 17.5l1 1c7.5-.5 13-6 12.5-15z" {...S} />
+      <path d="M4 20.5L15 9" stroke="var(--icon-cut, #0008)" strokeWidth="1.5" />
+      <path d="M3.5 21l3-3" strokeWidth="2" />
+    </>
+  ),
+  /** 锁：没打通的章节 */
+  lock: (
+    <>
+      <path d="M7.5 10.5V8a4.5 4.5 0 019 0v2.5" strokeWidth="2.2" />
+      <path d="M5 10.5h14v10H5z" {...S} />
+      <path d="M12 14v3" stroke="var(--icon-cut, #0008)" strokeWidth="2" />
+    </>
+  ),
+
   // ---- 按钮与界面 ----
+  /** 返回：一支朝左的箭 */
+  back: <path d="M20 12H6.5M11.5 5.5L4.5 12l7 6.5" strokeWidth="2.8" />,
+  /** 升级、建造：粗粗一支朝上的箭 */
+  raise: <path d="M12 3.2l7.6 8.3h-4.6v9.3H9v-9.3H4.4z" {...S} />,
   plus: <path d="M12 4.5v15M4.5 12h15" strokeWidth="2.6" />,
   minus: <path d="M4.5 12h15" strokeWidth="2.6" />,
   chev: <path d="M9 4.5l7.5 7.5L9 19.5" strokeWidth="2.4" />,
