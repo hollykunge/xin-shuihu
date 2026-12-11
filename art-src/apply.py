@@ -19,7 +19,7 @@ REPO = os.path.dirname(HERE)
 
 
 # 新图没有旧版可对齐时的默认比例
-NEW_SIZE = {'card_bg': (1024, 1536)}
+NEW_SIZE = {'card_bg': (1024, 1536), 'route': (1024, 1536), 'icon': (128, 128)}
 
 
 def original_size(rel, kind):
@@ -91,6 +91,8 @@ def cap_for(key, kind, ow, oh):
         return UI_CAP[key]
     if kind == 'icon':
         return 128
+    if kind == 'route':
+        return 1536
     if kind in ('bg', 'camp_bg'):
         return 2048
     if kind == 'card_bg':
@@ -113,7 +115,11 @@ for key in keys:
     for target in [key] + COPIES.get(key, []):
         rel = target.replace('__', '/') + '.webp'
         ow, oh = original_size(rel, kind)
-        if kind == 'ui_tex':
+        if kind == 'tile':  # 迷宫地砖：做成可无缝平铺，缩到原来的 96 像素
+            im = seamless(crop_aspect(src.convert('RGB'), 1).resize((512, 512), Image.LANCZOS)).resize((ow, oh), Image.LANCZOS)
+        elif kind == 'route':
+            im = crop_aspect(src.convert('RGB'), 2 / 3)
+        elif kind == 'ui_tex':
             im = seamless(crop_aspect(src.convert('RGB'), 1).resize((512, 512), Image.LANCZOS))
         elif kind == 'splash':
             im = crop_aspect(src.convert('RGB'), 2 / 3)

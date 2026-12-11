@@ -114,11 +114,35 @@ def refs_for(kind, key=''):
     return [os.path.join(CAMP, 'full.png')], '附图是游戏的山寨全景，只参考它的画风、配色和视角，不要照抄内容。'
 
 
+# 浮世绘第三版：这些前缀的图一律换成 UKIYOE_STYLE，照游戏里现有那张图的内容重画（新 key 没有旧图）。
+# 另附坤哥给的效果图作补充参考：建筑类附拆件表 target-parts.png，人物和场景附界面效果图 target-ui.png。设 OLDSTYLE=1 退回旧画风。
+UK = os.path.join(HERE, 'ukiyoe')
+UK_PREFIX = {'bd-': 'target-parts', 'lm-': 'target-parts', 'hr-': 'target-ui', 'cb-': 'target-ui', 'sg-': 'target-ui',
+             'bg-': 'target-ui', 'tile-': None, 'nav-': 'target-ui'}
+
+
+def ukiyoe_refs(key):
+    pre = next(p for p in UK_PREFIX if key.startswith(p))
+    refs, parts = [], []
+    if os.path.exists(os.path.join(ASSETS, key + '.webp')):
+        refs.append(style_ref(key))
+        parts.append(f'第{len(refs)}张附图是游戏里现在的这张图（旧画风），照它的内容、构成、朝向和比例重画，画风完全换掉')
+    extra = UK_PREFIX[pre]
+    if extra:
+        refs.append(os.path.join(UK, extra + '.png'))
+        what = '梁山建筑拆件表，建筑的画法、视角、墨线和配色照它' if extra == 'target-parts' else '界面效果图，人物、图标和场景的画法照它（粗墨线、平涂、表情刚猛）'
+        parts.append(f'第{len(refs)}张附图是{what}，但不要照抄它的内容，也绝对不要画上面的任何文字')
+    return refs, '；'.join(parts) + '。'
+
+
 def run_batch(i, keys):
     key = keys[0]
     kind, desc = ITEMS[key]
-    refs, about = refs_for(kind, key)
+    uk = key.startswith(tuple(UK_PREFIX)) and not os.environ.get('OLDSTYLE')
+    refs, about = ukiyoe_refs(key) if uk else refs_for(kind, key)
     style = {'uk_sprite': UKIYOE_STYLE, 'uk_full': UKIYOE_STYLE, 'uk_empty': UKIYOE_STYLE, 'ukiyoe_camp': UKIYOE_STYLE, 'try_obj': UKIYOE_STYLE, 'try_hero': UKIYOE_STYLE, 'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
+    if uk:
+        style = UKIYOE_STYLE
     if style is UKIYOE_STYLE:  # 浮世绘出图一律附上坤哥定稿的画风参考图，放在最后一张
         refs = refs + [UKIYOE_REF]
         about += f'最后一张附图是画风参考图，只参考它的画风、配色、线条和纸质，不要照抄它的构图、内容和上面的任何文字。'
