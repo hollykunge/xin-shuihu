@@ -1,0 +1,128 @@
+/*
+ * 主城（山寨）一屏：照坤哥的效果图 art-src/ukiyoe/target-ui.png 第一屏重写。
+ * 用到的图全是这一轮按效果图新出的：camp3 竖版全景、ui3-* 界面件、nav-* / res-* 图标（art-src/ukiyoe3）。
+ * 字一律是代码写的，图里不带字。
+ */
+:root {
+  --u3-navy: #0d1424;
+  --u3-gold: #e2b866;
+  --u3-paper: #f1dcae;
+  --u3-red: #b3271b;
+  --u3-orb: url("./assets/ui3-orb.webp");
+  --u3-ring: url("./assets/ui3-avatar-ring.webp");
+  --u3-flag: url("./assets/ui3-flag.webp");
+  --u3-plaque: url("./assets/ui3-plaque.webp");
+  --u3-cloud: url("./assets/ui3-cloud.webp");
+  --u3-navbar: url("./assets/ui3-navbar.webp");
+}
+
+/* ---------- 全景铺满整屏 ---------- */
+.scroll.camp { padding-top: 0; }
+.campscene { margin-top: 0; background: var(--u3-navy); }
+.campscene.full { height: 100%; }
+.campscene.full .campframe { aspect-ratio: auto; height: 100%; }
+.campframe { aspect-ratio: 9 / 16; }
+.campworld { width: auto; height: auto; }
+
+/* ---------- 顶上：头像金圈、寨名声望、替天行道大旗、一行资源 ---------- */
+.camphead {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 220; pointer-events: none;
+  padding: calc(env(safe-area-inset-top) + 6px) 0 0;
+  background: linear-gradient(#0a0f1ce6, #0a0f1cb0 70%, transparent);
+}
+.camphead > * { pointer-events: auto; }
+.camphead .who { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 76px; pointer-events: none; }
+.camphead .avatar {
+  position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 72px; height: 72px;
+  font-size: 30px; font-weight: 900; color: #fbe6c4; text-shadow: 0 2px 2px #3a0904;
+}
+/* 金圈框盖在朱红圆底上 */
+.camphead .avatar::before { content: ''; position: absolute; inset: 9px; z-index: -1; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #c8402a, #7a160d 75%); }
+.camphead .avatar::after { content: ''; position: absolute; inset: 0; background: var(--u3-ring) center / contain no-repeat; filter: drop-shadow(0 2px 3px #000c); }
+.camphead .who b { display: block; font-size: 23px; font-weight: 900; letter-spacing: 0.18em; color: #fbf0d8; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
+.camphead .who small { display: block; margin-top: 2px; font-size: 13px; letter-spacing: 0.1em; color: #e8d6ad; text-shadow: 0 1px 2px #000; }
+.camphead .who small i { margin-left: 4px; font-style: normal; font-weight: 800; color: #fbf0d8; }
+/* 燕尾杏黄旗：旗面是图，四个字是代码写的 */
+.camphead .banner-flag {
+  position: absolute; right: 6px; top: calc(env(safe-area-inset-top) + 8px); width: 150px; height: 67px; pointer-events: none;
+  display: flex; align-items: center; padding: 0 0 4px 26px;
+  font-size: 21px; font-weight: 900; letter-spacing: 0.12em; color: #8a160d; text-shadow: 0 1px 0 #f9d77a;
+  background: var(--u3-flag) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px #000a);
+  animation: u3-wave 3.2s ease-in-out infinite; transform-origin: 6% 50%;
+}
+@keyframes u3-wave { 50% { transform: skewY(-1.5deg) scaleX(0.98); } }
+/* 资源一行：墨带，底边一道卷云金边 */
+.camphead .resbar.over {
+  display: flex; flex-wrap: nowrap; gap: 0; justify-content: space-between; overflow-x: auto;
+  min-height: 0; margin: 0; padding: 5px 8px 13px;
+  background: var(--u3-cloud) 0 100% / auto 14px repeat-x, linear-gradient(#060a14ee, #0a1020dd);
+  border: none; box-shadow: none;
+}
+.camphead .resbar.over .res { flex-shrink: 0; gap: 3px; padding: 0 3px; align-items: center; background: none; border: none; box-shadow: none; color: #fbf0d8; }
+.camphead .resbar.over .res b { font-size: 14px; font-weight: 800; color: #fbf0d8; text-shadow: 0 1px 1px #000; }
+.camphead .resbar.over .ricon { width: 24px; height: 24px; }
+.camphead .resbar.over.open { flex-wrap: wrap; gap: 4px 10px; justify-content: flex-start; }
+.camphead .resbar.over .res .dim { color: #b9b29e; font-size: 11px; }
+
+/* ---------- 右侧圆钮：来客、山寨志 ---------- */
+.campscene .floats { position: absolute; right: 6px; top: calc(env(safe-area-inset-top) + 132px); z-index: 210; display: flex; flex-direction: column; gap: 10px; }
+.float { min-height: 0; padding: 0; gap: 0; border: none; background: none; box-shadow: none; clip-path: none; color: #fbf0d8; font-size: 13px; font-weight: 800; letter-spacing: 0.1em; text-shadow: 0 1px 2px #000; }
+.float > span:last-child { margin-top: -6px; padding: 0 6px; background: #0a0f1ccc; border: 1px solid #a9854a; border-radius: 3px; }
+.float .orb, .tabs .orb, .pagehead .back .orb {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 58px; height: 58px; border: none; border-radius: 50%;
+  background: var(--u3-orb) center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 2px 3px #000c);
+}
+.float .orb .icon, .tabs .orb .icon, .pagehead .back .orb .icon { width: 64%; height: 64%; }
+.float .dot, .tabs .dot { right: 2px; top: 2px; }
+.float.pressed .orb { transform: scale(0.92); }
+
+/* ---------- 全景里的地名：竖写木匾（木匾是图，字是代码写的） ---------- */
+.spot.built { align-items: flex-end; justify-content: center; }
+.spot.built em {
+  box-sizing: content-box; width: 1em; white-space: normal; word-break: break-all; text-align: center;
+  margin: 0 -10px 0 0; padding: 0; font-style: normal; font-size: 12px; line-height: 14px; letter-spacing: 0; font-weight: 900;
+  color: #1e130a; background: none; border-style: solid; border-width: 10px 6px; border-radius: 0; border-image: var(--u3-plaque) 92 46 fill / 10px 6px;
+  box-shadow: none; filter: drop-shadow(0 2px 2px #000c); pointer-events: none; animation: fade 0.8s both;
+}
+/* 还没盖的空地：一块淡一些的空匾，上面一枚朱红加号 */
+.spot.plan span {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; box-sizing: content-box; width: 1em; white-space: normal; word-break: break-all; text-align: center;
+  padding: 0; font-size: 11px; font-weight: 800; line-height: 13px; color: #3a2616; background: none;
+  border-style: solid; border-width: 10px 6px; border-radius: 0; border-image: var(--u3-plaque) 92 46 fill / 10px 6px;
+  box-shadow: none; opacity: 0.82; filter: drop-shadow(0 0 4px #f3c95a) drop-shadow(0 2px 2px #000a); animation: beckon 2.4s ease-in-out infinite;
+}
+.spot.plan span .icon { width: 12px; height: 12px; color: var(--u3-red); }
+.spot.sel.bare span { border-color: transparent; box-shadow: none; filter: drop-shadow(0 0 5px #ffd66a) drop-shadow(0 2px 2px #000a); }
+
+/* ---------- 全景底边：时辰和“往下滑”提示 ---------- */
+.caption {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 210; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 30px 10px 8px; font-size: 11px; letter-spacing: 0.15em; color: #e8d6ad; text-shadow: 0 1px 2px #000;
+  background: linear-gradient(transparent, #0a0f1ccc 60%); pointer-events: none;
+}
+.caption .more { display: flex; align-items: center; gap: 2px; color: #f3d58a; animation: u3-hint 2.2s ease-in-out infinite; }
+.caption .more .icon { width: 12px; height: 12px; rotate: 90deg; }
+@keyframes u3-hint { 50% { transform: translateY(3px); } }
+.campscene:not(.full) .caption { position: static; padding-top: 6px; background: none; }
+
+/* ---------- 底部导航：藍墨底板（上沿卷云金边），一排圆钮 ---------- */
+.tabs {
+  padding: 16px 4px calc(env(safe-area-inset-bottom) + 4px);
+  background: var(--u3-navbar) 50% 0 / 100% auto no-repeat, linear-gradient(#0f1628, #080c16);
+  border-top: none; box-shadow: 0 -6px 14px #000a;
+}
+.tabs button { gap: 0; font-size: 14px; font-weight: 900; letter-spacing: 0.15em; text-indent: 0.15em; color: #f1e2bf; text-shadow: 0 1px 2px #000; }
+.tabs button > span:last-child { margin-top: -4px; }
+.tabs .orb { width: 56px; height: 56px; }
+.tabs button.on { color: #ffd77a; }
+.tabs button.on .orb { transform: translateY(-3px); background: var(--u3-orb) center / contain no-repeat; filter: drop-shadow(0 0 6px #ffb347) drop-shadow(0 0 2px #ff6a3a); }
+.tabs button.pressed .orb { transform: scale(0.92); }
+
+/* 子页左上角的返回钮也换成同一枚圆钮 */
+.pagehead .back .orb { width: 44px; height: 44px; }
+
+/* 顶栏不压在画上：全景从资源条下面开始，忠义堂和山顶不会被挡住 */
+.campscene.full { --u3-headh: calc(env(safe-area-inset-top) + 122px); padding-top: var(--u3-headh); }
+.campscene.full .camphead { background: linear-gradient(#0a0f1c, #0d1424); }
+.campscene.full .campframe { height: 100%; }
+.campscene.full .floats { top: calc(var(--u3-headh) + 10px); }

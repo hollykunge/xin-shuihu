@@ -15,12 +15,11 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
   tileTexture,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
 } from './art'
-import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
 import { calendar, SEASON_NAME } from './core/calendar'
 import { clampView, coverWorld, defaultView, elasticView, FLING_DECAY, labelZoom, scaleAbout, settleView, SPRING_MS, zoomAt, zoomMax, type View, type World } from './panzoom'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
@@ -959,14 +958,8 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 // 每座建筑在全景里的位置：[横向中心 %, 离地 %, 宽度 %]
 // 全景里从远到近的叠放顺序；每层何时出现由 show 决定
 const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
-/** 全景里从远到近（从上到下）的叠放顺序；每层何时出现由建造情况决定 */
-/** 全景里从远到近（从上到下）的叠放顺序，与 art-src/camp2/plan.py 的 LAYER_ORDER 一致 */
-const LAYER_ORDER = [
-  'scouts', 'pass6', 'innN', 'guardpost', 'innE', 'council', 'butcher', 'innW', 'stockade3', 'banner', 'clinic', 'hall', 'kitchen', 'feast', 'seal',
-  'tree', 'court', 'hut4', 'hut1', 'pass3', 'stockade4', 'works', 'scribe', 'naval2', 'ledger', 'hut2', 'hut5', 'array', 'hut3', 'lumber', 'hut6',
-  'firearm', 'forge', 'pass4', 'naval4', 'masonry', 'pass2', 'field1', 'brewery', 'pass5', 'pass1', 'stockade2', 'stable', 'mine', 'stockade1',
-  'tailor', 'granary', 'stele', 'relay', 'shipyard', 'gate', 'naval3', 'naval1',
-]
+/** 全景里从远到近的叠放顺序（art-src/ukiyoe3 切图时给出的 order.json）；每层何时出现由建造情况决定 */
+const LAYER_ORDER = Object.keys(CAMP_ORDER).sort((a, b) => CAMP_ORDER[a] - CAMP_ORDER[b])
 /** 已经出现在全景里的图层：建筑按建了几座，桃树和石碑按剧情 */
 function sceneLayers(s: GameState): string[] {
   return LAYER_ORDER.filter((id) => {
@@ -976,46 +969,6 @@ function sceneLayers(s: GameState): string[] {
   })
 }
 
-const CREW_STYLE = crewCss()
-/** 走一步大约前进自身身高的 0.4 倍，按这个算挑夫走一趟要多久，免得脚底打滑 */
-const PORTER_STRIDE_MS = cycleMs('porter') / 2
-
-/** 一个干活的小人。外层定位到脚底，里面依次是：左右挪动、转身、砸中时一沉、换帧 */
-function Worker({ id, type, x, y, flip, walk }: { id: string; type: string; x: number; y: number; flip: boolean; walk?: boolean }) {
-  const meta = WORKER_META[type]
-  const motion = WORKER_MOTION[type]
-  if (!meta || !motion) return null
-  const r = jitter(id)
-  const speed = walk ? 1 : 0.88 + r * 0.26 // 每人快慢略有不同
-  const dur = `${((cycleMs(type) * speed) / 1000).toFixed(2)}s`
-  const delay = `${(-r * cycleMs(type) * speed / 1000).toFixed(2)}s`
-  const origin = `${meta.ax * 100}% 100%`
-  return (
-    <i
-      className="crew"
-      style={{ left: `${x}%`, top: `${y}%`, height: `${WORKER_HEIGHT * meta.h}%`, aspectRatio: meta.aspect, transform: `translate(${-meta.ax * 100}%, -100%)` }}
-    >
-      <i className={`crew-m${motion.roam ? ' roam' : ''}`} style={motion.roam ? { ['--roam' as string]: motion.roam * (flip ? -1 : 1), animationDuration: `${7 + r * 4}s`, animationDelay: `${-r * 9}s` } : undefined}>
-        <i
-          className={`crew-t${motion.turn ? ' turn' : ''}`}
-          style={{ transformOrigin: origin, transform: flip ? 'scaleX(-1)' : undefined, ...(motion.turn ? { animationDuration: `${14 + r * 10}s`, animationDelay: `${-r * 20}s` } : {}) }}
-        >
-          <i className="crew-b" style={{ transformOrigin: origin, animation: motion.impact !== undefined ? `crew-s-${type} ${dur} ${delay} infinite` : undefined }}>
-            <img
-              className="crew-strip"
-              src={WORKER_SHEET[type]}
-              alt=""
-              draggable={false}
-              style={{ width: `${meta.frames * 100}%`, animation: `crew-f-${type} ${dur} ${delay} infinite step-end` }}
-            />
-          </i>
-        </i>
-      </i>
-    </i>
-  )
-}
-
-/** 一套全景：底图加已经建成的建筑图层 */
 function Scenery({ art, layers, s, badges, picked }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean; picked?: string | null }) {
   return (
     <>
@@ -1048,7 +1001,7 @@ function Scenery({ art, layers, s, badges, picked }: { art: CampArt; layers: str
 /** 上一次看全景时的倍数和位置：切到别的页再回来，画面还在原处 */
 let savedView: View | null = null
 /** 全景底图的像素宽度，用来算最大能放大到几倍 */
-const CAMP_IMAGE_WIDTH = 1536
+const CAMP_IMAGE_WIDTH = 1152
 
 /**
  * 全景的缩放与拖动，按手游的手感来：单指拖、双指捏、滚轮缩放、双击平滑回到默认。
@@ -1238,14 +1191,7 @@ function usePanZoom() {
 }
 
 function CampScene({ s, onPick, picked, full, children }: { s: GameState; onPick: (spot: string) => void; picked?: string | null; full?: boolean; children?: React.ReactNode }) {
-  const total = Object.values(s.buildings).reduce((a, b) => a + b, 0)
   const layers = sceneLayers(s)
-  const crew = s.seized ? campCrew(s, layers) : []
-  const [px0, px1, py] = PORTER_PATH
-  // 走一趟需要的步数 × 每步时长，来回各一趟
-  const porterMeta = WORKER_META.porter
-  const stepWidth = ((WORKER_HEIGHT / porterMeta.h) * 0.4) / CAMP_ASPECT // 一步的长度，占全景宽度的百分比
-  const walkMs = ((px1 - px0) / stepWidth) * PORTER_STRIDE_MS
   const cal = calendar(s.time)
   const art = CAMP_ART[cal.season]
   const night = CAMP_NIGHT[cal.season]
@@ -1259,17 +1205,6 @@ function CampScene({ s, onPick, picked, full, children }: { s: GameState; onPick
       {night
         ? cal.dark > 0 && <div className="nightart" style={{ opacity: cal.dark }}><Scenery art={night} layers={layers} s={s} badges /></div>
         : <div className="night" style={{ opacity: cal.dark }} />}
-      <style>{CREW_STYLE}</style>
-      <div className="crewlayer" style={{ filter: `brightness(${(1 - 0.62 * cal.dark).toFixed(2)}) saturate(${(1 - 0.45 * cal.dark).toFixed(2)})` }}>
-      {crew.map(({ key, ...w }) => <Worker key={key} id={key} {...w} />)}
-      {s.seized && s.population > 0 && (
-        <div className="porter" style={{ ['--dx' as string]: px1 - px0, animationDuration: `${(walkMs * 2) / 1000}s` }}>
-          <div className="porter-turn" style={{ left: `${px0}%`, top: `${py}%`, animationDuration: `${(walkMs * 2) / 1000}s` }}>
-            <Worker id="porter" type="porter" x={0} y={0} flip={false} walk />
-          </div>
-        </div>
-      )}
-      </div>
       {sceneSpots(s).map(({ spot, state }) => {
         const [x0, y0, x1, y1] = SPOTS[spot]
         return (
@@ -1290,7 +1225,6 @@ function CampScene({ s, onPick, picked, full, children }: { s: GameState; onPick
       {s.seized && (
         <div className="caption">
           <span className="almanac">{cal.year} · {SEASON_NAME[cal.season]} · {cal.shichen}</span>
-          <span>{total === 0 ? '火并之后，一片焦土。点标记开始营造。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　好汉 ${s.heroes.length} 人` : ''}`}</span>
           {full && <span className="more"><Icon name="chev" />下滑看寨中事务</span>}
         </div>
       )}

@@ -3,9 +3,10 @@ import type { CSSProperties } from 'react'
 import bgAltar from './assets/bg-altar.webp'
 import bgBackhill from './assets/bg-backhill.webp'
 import bgValley from './assets/bg-valley.webp'
-import camp from './assets/camp/base.webp'
-import campLayout from './assets/camp/layers.json'
-import outlineLayout from './assets/camp/sel/layers.json'
+import camp from './assets/camp3/base.webp'
+import campLayout from './assets/camp3/layers.json'
+import campOrder from './assets/camp3/order.json'
+import outlineLayout from './assets/camp3/sel/layers.json'
 import icGate from './assets/ic-gate.webp'
 import icStele from './assets/ic-stele.webp'
 import type { Season } from './core/calendar'
@@ -13,47 +14,30 @@ import { BUILDINGS, HEROES } from './core/data'
 import type { BuildingGroup } from './core/types'
 
 export const CAMP_IMAGE = camp
-/** 山寨全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
+/**
+ * 山寨全景（照坤哥的效果图重画的竖版，art-src/ukiyoe3）：空山底图 + 各建筑图层，
+ * 图层位置是 [左, 上, 宽] 的百分比；order.json 是从远到近的叠放顺序
+ */
 export const CAMP_LAYER: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('./assets/camp/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
+  Object.entries(import.meta.glob<string>('./assets/camp3/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
 )
 export const CAMP_LAYOUT = campLayout as unknown as Record<string, [number, number, number]>
-/** 点选建筑时的描边：沿房子本身轮廓的一圈金线（assets/camp/sel，pack.py 生成），位置同样是百分比 */
+/** 图层从远到近的次序：先画的被后画的挡住 */
+export const CAMP_ORDER: Record<string, number> = Object.fromEntries((campOrder as string[]).map((id, i) => [id, i]))
+/** 点选建筑时的描边：沿房子本身轮廓的一圈金线（assets/camp3/sel），位置同样是百分比 */
 export const CAMP_OUTLINE: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('./assets/camp/sel/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
+  Object.entries(import.meta.glob<string>('./assets/camp3/sel/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
 )
 export const CAMP_OUTLINE_LAYOUT = outlineLayout as unknown as Record<string, [number, number, number]>
 
-/** 一个季节的整套全景：底图、各建筑图层、图层位置 */
+/** 全景：底图、各建筑图层、图层位置。四季和夜景暂时都用这一套，夜里把画面压暗 */
 export interface CampArt { base: string; layer: Record<string, string>; layout: Record<string, [number, number, number]> }
-const SUMMER: CampArt = { base: camp, layer: CAMP_LAYER, layout: CAMP_LAYOUT }
-/**
- * 夏天白天用 assets/camp；其余每一套在 assets/camp-<名字> 下：spring、autumn、winter 是白天，
- * summer-night、spring-night … 是那一季的夜景。白天没画的季节先用夏天的，夜景没画就没有（画面改用压暗的白天）。
- */
-/**
- * 夏天白天那一套已经换成分层的新全景（水泊、梁山、山路、逐座建模的建筑）；其余七套还是旧画法，房子的样子对不上，
- * 先不用：四季都显示夏天那套，夜里把白天压暗。哪一套按新办法重做好了，把名字加进来。
- */
-const CAMP_SETS_READY: string[] = []
-const campSets = (() => {
-  const images = import.meta.glob<string>('./assets/camp-*/*.webp', { eager: true, import: 'default' })
-  const layouts = import.meta.glob<Record<string, [number, number, number]>>('./assets/camp-*/layers.json', { eager: true, import: 'default' })
-  return (name: string): CampArt | undefined => {
-    if (!CAMP_SETS_READY.includes(name)) return undefined
-    const dir = `./assets/camp-${name}/`
-    const layout = layouts[`${dir}layers.json`]
-    const base = images[`${dir}base.webp`]
-    if (!layout || !base) return undefined
-    const layer = Object.fromEntries(Object.entries(images).filter(([k]) => k.startsWith(dir)).map(([k, v]) => [k.slice(dir.length, -5), v]))
-    return { base, layer, layout }
-  }
-})()
+const CAMP: CampArt = { base: camp, layer: CAMP_LAYER, layout: CAMP_LAYOUT }
 const SEASON_LIST: Season[] = ['spring', 'summer', 'autumn', 'winter']
-export const CAMP_ART = Object.fromEntries(SEASON_LIST.map((k) => [k, campSets(k) ?? SUMMER])) as Record<Season, CampArt>
-export const CAMP_NIGHT = Object.fromEntries(SEASON_LIST.map((k) => [k, campSets(`${k}-night`)])) as Record<Season, CampArt | undefined>
-/** 全景的宽高比（宽 / 高） */
-export const CAMP_ASPECT = 3 / 2
+export const CAMP_ART = Object.fromEntries(SEASON_LIST.map((k) => [k, CAMP])) as Record<Season, CampArt>
+export const CAMP_NIGHT = Object.fromEntries(SEASON_LIST.map((k) => [k, undefined])) as Record<Season, CampArt | undefined>
+/** 全景的宽高比（宽 / 高）：竖版 1152×2048 */
+export const CAMP_ASPECT = 1152 / 2048
 export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar }
 
 // 墙和地面各有几种变体，按坐标挑一张，避免整片重复

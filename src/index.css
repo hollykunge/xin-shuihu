@@ -234,20 +234,6 @@ input[type='range']:disabled { opacity: 0.4; }
 .chips button { --cut: 4px; flex-shrink: 0; min-height: 34px; padding: 2px 14px; font-size: 14px; letter-spacing: 0.15em; }
 .chips button.on { color: #fbecd2; text-shadow: 0 1px 1px #4a0d05; background: linear-gradient(#c13a26, #8e2016); border-color: #e0bb6c; box-shadow: inset 0 0 0 1px #4a0d05; }
 
-/* 全景右侧的圆形悬浮按钮（来客、山寨志） */
-.floats { position: absolute; right: 8px; top: 34px; z-index: 210; display: flex; flex-direction: column; gap: 8px; }
-.float { min-height: 0; padding: 0; gap: 1px; border: none; background: none; box-shadow: none; font-size: 11px; font-weight: 700; color: #fbecd2; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
-.float .orb { width: 40px; height: 40px; }
-.float .orb .icon { width: 22px; height: 22px; }
-/* 全景左上角那面「替天行道」杏黄旗：字是代码写的 */
-.banner-flag {
-  position: absolute; right: 56px; top: 8px; z-index: 205; padding: 3px 16px 3px 10px; pointer-events: none;
-  font-size: 13px; font-weight: 800; letter-spacing: 0.3em; color: #7e1b12;
-  background: linear-gradient(#f6d36a, #e0a92e); border: 1.5px solid #7e1b12;
-  clip-path: polygon(0 0, 100% 0, 88% 50%, 100% 100%, 0 100%); box-shadow: 0 2px 3px #0008;
-  animation: flagwave 3s ease-in-out infinite; transform-origin: left center;
-}
-@keyframes flagwave { 50% { transform: skewY(-2deg) scaleX(0.97); } }
 /* 切页：新页从切换方向滑入淡入 */
 .scroll.enter-r { animation: page-r 0.26s ease-out backwards; }
 .scroll.enter-l { animation: page-l 0.26s ease-out backwards; }
@@ -418,26 +404,7 @@ button.wide { width: 100%; margin-top: 10px; }
 .nightart { position: absolute; inset: 0; z-index: 90; pointer-events: none; transition: opacity 1.2s linear; }
 .nightart .bld { animation: none; }
 .night { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: linear-gradient(#3b4f8c, #42558a 55%, #34467c); mix-blend-mode: multiply; transition: opacity 1.2s linear; }
-.crewlayer { position: absolute; inset: 0; z-index: 95; pointer-events: none; transition: filter 1.2s linear; }
-.almanac { position: absolute; left: 10px; top: 8px; z-index: 200; padding: 1px 8px 1px 10px; font-size: 11px; font-weight: 600; line-height: 18px; letter-spacing: 0.2em; color: var(--ink); background: var(--paper-tex) 0 0 / 256px, #ecdfc3e6; border-left: 3px solid var(--accent); border-radius: 1px; box-shadow: 0 2px 4px #0009; pointer-events: none; }
-/* 干活的小人：外层脚底定位；里面依次是左右挪动、转身、砸中一沉、换帧。全部用 transform/translate/scale 动画，不占主线程 */
-.crew { position: absolute; display: block; pointer-events: none; animation: crew-in 1.6s ease-in both; }
-.crew i { position: absolute; inset: 0; display: block; }
-.crew-b { overflow: hidden; }
-.crew-strip { display: block; height: 100%; max-width: none; will-change: transform; filter: brightness(1.22) contrast(1.05) drop-shadow(0 1px 1px #0009); }
-.crew-m.roam { animation: crew-roam 9s ease-in-out infinite alternate; }
-.crew-t.turn { animation: crew-turn 18s step-end infinite; }
-@keyframes crew-in { from, 55% { opacity: 0; } }
-@keyframes crew-roam { from { translate: calc(var(--roam) * -50%) 0; } to { translate: calc(var(--roam) * 50%) 0; } }
-@keyframes crew-turn { 0%, 100% { scale: 1 1; } 62% { scale: -1 1; } 80% { scale: 1 1; } }
-/* 挑夫：整层横移（来回一趟），中途掉头 */
-.porter { position: absolute; inset: 0; pointer-events: none; animation: porter-walk 10s linear infinite; }
-.porter-turn { position: absolute; width: 0; height: 100%; animation: porter-turn 10s step-end infinite; }
-@keyframes porter-walk { 50% { translate: calc(var(--dx) * 1%) 0; } }
-@keyframes porter-turn { 0%, 100% { scale: 1 1; } 50% { scale: -1 1; } }
-@media (prefers-reduced-motion: reduce) { .crew, .crew *, .porter, .porter-turn { animation: none !important; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
-.caption { padding: 5px 14px 0; font-size: 11px; color: var(--dim); text-align: center; letter-spacing: 0.1em; }
 
 .bthumb { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }
 .bthumb.plan { filter: grayscale(1) brightness(0.55); }
@@ -623,36 +590,7 @@ button.wide { width: 100%; margin-top: 10px; }
 .resbar:not(.scene-head):not(.open) .res { padding-right: 8px; font-size: 12px; }
 .resbar.open { flex-wrap: wrap; }
 .res .down-arrow { width: 0; height: 0; border: 4px solid transparent; border-top: 6px solid var(--bad); border-bottom: 0; align-self: center; }
-/* 浮在全景上的资源条：一道半透明墨带，上下各一条细金线 */
-.resbar.over { min-height: 0; padding: 4px 10px; margin: 0 -10px; background: linear-gradient(90deg, #0a0e18ee, #0a0e18c8 70%, #0a0e18ee); border-top: 1px solid #d6b06a99; border-bottom: 1px solid #d6b06a99; box-shadow: none; }
-.resbar.over .res { background: none; border: none; box-shadow: none; padding: 0 4px 0 0; }
 
-/* 山寨主城：全景铺满整屏（底下导航以上），寨中事务往下滑才看到 */
-.scroll.camp { padding-top: 0; }
-.campscene { margin-top: 0; }
-.campscene.full { height: 100%; }
-.campscene.full .campframe { aspect-ratio: auto; height: 100%; }
-.campworld { width: auto; height: auto; }
-.camphead { position: absolute; left: 0; right: 0; top: 0; z-index: 220; padding: calc(env(safe-area-inset-top) + 8px) 10px 0; pointer-events: none; background: linear-gradient(#0a0e18d0, #0a0e1890 60%, transparent); }
-.camphead > * { pointer-events: auto; }
-.campscene:not(.full) .camphead { padding-top: env(safe-area-inset-top); background: none; }
-.camphead .who { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 6px; pointer-events: none; }
-.camphead .avatar {
-  display: flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 50%;
-  font-size: 28px; font-weight: 900; color: #fbecd2; text-shadow: 0 2px 2px #4a0d05;
-  background: radial-gradient(circle at 40% 30%, #c13a26, #6e1810 80%); border: 2.5px solid #e0bb6c; box-shadow: inset 0 0 0 2px #2a0a05, 0 0 0 2px #0a0e18, 0 3px 6px #000c;
-}
-.camphead .who b { display: block; font-size: 20px; font-weight: 800; letter-spacing: 0.2em; color: #fbecd2; text-shadow: 0 2px 2px #000, 0 0 6px #000; }
-.camphead .who small { display: inline-block; margin-top: 2px; padding: 0 8px; font-size: 12px; color: #d9cba8; background: #0a0e18b0; border: 1px solid #8a6f3e; border-radius: 10px; }
-.camphead .who small i { font-style: normal; font-weight: 700; color: #f3d58a; }
-.camphead .banner-flag { right: 12px; top: calc(env(safe-area-inset-top) + 12px); padding: 6px 22px 6px 12px; font-size: 18px; letter-spacing: 0.25em; }
-.campscene.full .floats { top: calc(env(safe-area-inset-top) + 128px); }
-.caption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 210; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 26px 10px 8px; color: #e6dbc2; text-shadow: 0 1px 2px #000; background: linear-gradient(transparent, #0a0e18cc 55%); pointer-events: none; }
-.caption .almanac { position: static; }
-.caption .more { display: flex; align-items: center; gap: 2px; font-size: 11px; color: #f3d58a; animation: hint 2.2s ease-in-out infinite; }
-.caption .more .icon { width: 12px; height: 12px; rotate: 90deg; }
-@keyframes hint { 50% { transform: translateY(3px); } }
-.campscene:not(.full) .caption { position: static; padding-top: 6px; background: none; }
 
 /* 页头左边的圆形返回钮 */
 .pagehead { position: relative; }
@@ -661,20 +599,6 @@ button.wide { width: 100%; margin-top: 10px; }
 .pagehead .back .orb .icon { width: 22px; height: 22px; }
 .pagehead .back.pressed .orb { transform: scale(0.92); }
 .pagehead .cloud.l { margin-left: 40px; }
-
-/* 全景地名：竖写的木匾——深木框、宣纸心、墨字，挂在房子旁边（效果图那样） */
-.spot.built em {
-  /* 不用 writing-mode：它和 zoom 一起用时 Chrome/Safari 会算错框的大小（框是空的、字掉在外面）。
-     改成一字宽的窄框、逐字折行，效果一样是竖写 */
-  box-sizing: content-box; width: 1em; white-space: normal; word-break: break-all; text-align: center;
-  margin: 0 0 -4px; padding: 5px 3px; font-size: 10px; line-height: 12px; letter-spacing: 0; font-weight: 900;
-  color: #2a1d12; background: var(--paper-tex) 0 0 / 128px, linear-gradient(90deg, #e3d0a6, #f3e6c6 50%, #e3d0a6);
-  border: 2.5px solid #4a2e18; border-radius: 2px;
-  box-shadow: inset 0 0 0 1px #b08a4a, 0 2px 3px #000c;
-}
-/* 木匾挂在房子右侧，不挡门脸 */
-.spot.built { align-items: flex-end; justify-content: center; }
-.spot.built em { margin: 0 -8px 0 0; }
 
 /* ---------- 建设卡：大幅建筑画、Lv 签、花费、朱红方钮 ---------- */
 .bcard { align-items: stretch; gap: 10px; }

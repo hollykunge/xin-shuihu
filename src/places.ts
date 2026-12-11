@@ -2,9 +2,9 @@
 import { buildingVisible, specReady } from './core/camp'
 import { BUILDINGS } from './core/data'
 import type { BuildingId, GameState } from './core/types'
-import spotsJson from './assets/camp/spots.json'
+import spotsJson from './assets/camp3/spots.json'
 
-/** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/camp/plan.py 生成 */
+/** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/ukiyoe3/plan3.py 生成 */
 export type Rect = [number, number, number, number]
 export const SPOTS = spotsJson as unknown as Record<string, Rect>
 
@@ -89,7 +89,7 @@ export function spotName(spot: string): string {
 }
 
 /** 全景里这处要不要写上地名：能盖好几座的只在第一座写，免得满山都是同一个名字 */
-const OLD_SPOTS = Object.fromEntries(['hall', 'kitchen', 'lumber', 'mine', 'forge', 'gate', 'field1', 'array', 'pavilion', 'pass1'].map((k) => [k, true]))
+const OLD_SPOTS = Object.fromEntries(['hall', 'council', 'granary', 'forge', 'shipyard', 'gate', 'kitchen', 'mine', 'lumber', 'stable', 'field1', 'pavilion'].map((k) => [k, true]))
 
 export function spotLabeled(spot: string): boolean {
   // 整张全景缩在屏幕宽度里，挤在一起的小东西不写名字（仍然能点）
