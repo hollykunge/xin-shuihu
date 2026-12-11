@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from spec import CAMP_SEASON_STYLE, CAMP_STYLE, CARD_STYLE, HERO_STYLE, ITEMS, KIND_RULES, STYLE
+from spec import UKIYOE_STYLE, CAMP_SEASON_STYLE, CAMP_STYLE, CARD_STYLE, HERO_STYLE, ITEMS, KIND_RULES, STYLE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(os.path.dirname(HERE), 'src', 'assets')
@@ -23,6 +23,7 @@ for d in (OUT, REFS, LOGS):
 
 # 每种图附哪些参考图、怎么说明它们。好汉立绘与卡片背景不附参考图。
 CAMP = os.path.join(HERE, 'camp')
+UKIYOE_REF = os.path.join(HERE, 'ukiyoe', 'ref-style.png')  # 浮世绘定稿画风参考
 
 
 def style_ref(name):
@@ -98,6 +99,16 @@ def refs_for(kind, key=''):
     if kind in ('ui_tex', 'ui_bar', 'ui_wide', 'ui_tall', 'icon'):  # 界面美术：参考游戏里已有的装备图和建筑图
         return ([style_ref('it-ironSword'), style_ref('bd-forge')],
                 '两张附图是游戏里已有的装备图和建筑图，只参考它们的画风、质感、配色和描边，不要照抄内容。')
+    if kind == 'uk_sprite':
+        return [], ''
+    if kind == 'uk_full':
+        return [os.path.join(HERE, 'ukiyoe', 'layout.png')], ''
+    if kind == 'uk_empty':
+        return [os.path.join(HERE, 'ukiyoe', 'full.png')], ''
+    if kind == 'ukiyoe_camp':
+        return [os.path.join(HERE, 'camp2', 'full.png')], '附图是游戏现在用的山寨全景，只用它的构图、布局和建筑位置，画风完全换掉。'
+    if kind in ('try_obj', 'try_hero'):  # 浮世绘试画：照游戏里现有的那张图重画
+        return [style_ref('bd-hall' if kind == 'try_obj' else 'hr-linchong')], '附图是游戏里现在的这张图，只照它的内容，画风完全换掉。'
     if kind == 'splash':
         return [style_ref('bg-altar')], '附图是游戏里已有的一张场景图，只参考它的画风和配色，不要照抄内容。'
     return [os.path.join(CAMP, 'full.png')], '附图是游戏的山寨全景，只参考它的画风、配色和视角，不要照抄内容。'
@@ -107,7 +118,10 @@ def run_batch(i, keys):
     key = keys[0]
     kind, desc = ITEMS[key]
     refs, about = refs_for(kind, key)
-    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
+    style = {'uk_sprite': UKIYOE_STYLE, 'uk_full': UKIYOE_STYLE, 'uk_empty': UKIYOE_STYLE, 'ukiyoe_camp': UKIYOE_STYLE, 'try_obj': UKIYOE_STYLE, 'try_hero': UKIYOE_STYLE, 'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
+    if style is UKIYOE_STYLE:  # 浮世绘出图一律附上坤哥定稿的画风参考图，放在最后一张
+        refs = refs + [UKIYOE_REF]
+        about += f'最后一张附图是画风参考图，只参考它的画风、配色、线条和纸质，不要照抄它的构图、内容和上面的任何文字。'
     prompt = ('请用你的图像生成工具画一张游戏美术图。' + about +
               f'生成后立刻复制到当前目录下 out/{key}.png（保持 PNG 和透明通道）。'
               '不要修改当前目录里的其他文件，不要做别的事，最后只回复图片的保存路径。\n\n'

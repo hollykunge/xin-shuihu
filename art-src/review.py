@@ -1,5 +1,6 @@
 """拼图对比，方便检查。
 python review.py <sheet.png> key ...          左：参考图 refs/<key>.png，右：新图 out/<key>.png
+python review.py <sheet.png> --files 路径 ...  任意几张图按原比例两列排开，每张下面标文件名（比较全景候选用）
 python review.py <sheet.png> --solo key ...   只看新图：深底、浅底各一格，外加 40 像素小样，检查透明底、文字和小尺寸可读性
 """
 import sys
@@ -13,6 +14,22 @@ def cell(im, bg):
     c = Image.new('RGBA', (C, C), bg); c.alpha_composite(im, ((C - im.width) // 2, (C - im.height) // 2))
     return c
 
+
+if sys.argv[2] == '--files':
+    import os
+    paths = sys.argv[3:]
+    W = 960
+    ims = [Image.open(p).convert('RGB') for p in paths]
+    ims = [im.resize((W, round(im.height * W / im.width)), Image.LANCZOS) for im in ims]
+    H = max(im.height for im in ims)
+    cols = 2; rows = (len(ims) + 1) // 2
+    sheet = Image.new('RGB', (cols * W + 10, rows * (H + 30)), (0, 0, 0))
+    d = ImageDraw.Draw(sheet)
+    for i, (p, im) in enumerate(zip(paths, ims)):
+        x = (i % cols) * (W + 10); y = (i // cols) * (H + 30)
+        sheet.paste(im, (x, y)); d.text((x + 6, y + H + 6), os.path.basename(p), fill=(255, 255, 0))
+    sheet.save(sys.argv[1], quality=85)
+    sys.exit()
 
 if sys.argv[2] == '--solo':
     keys = sys.argv[3:]

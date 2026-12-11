@@ -29,7 +29,20 @@ Python 依赖：Pillow、numpy、scipy。
 - `splash`：启动图，导出到 `public/splash.webp`（脚本加载前就要显示，`index.html` 用绝对路径引用）。
 - 检查：`python review.py <拼图.png> --solo key ...`，深底、浅底各看一遍，外加 40/26/17 像素的小样。
 
-## 山寨全景（`camp2/`，现用）
+## 山寨全景：浮世绘版（`ukiyoe/`，现用）
+
+游戏里夏天白天那一套全景（`src/assets/camp/`，其余季节和夜景都回落到它）现在是木版套色的浮世绘画风，画风参考是坤哥定稿的 `ukiyoe/ref-style.png`。
+`spec.py` 的 `UKIYOE_STYLE` 就是这套画风；`run.py` 给所有用它的图自动附上 `ref-style.png`，并要求图上不出任何文字。
+
+- `layout.png`：布局底稿，就是换图前游戏里全部建成的样子（`python camp2/render.py summer ukiyoe/layout.png`），建筑框仍是 `camp2/plan.py`。
+- `full.png`：浮世绘建成图（`run.py ukiyoe__full_b`，照 `layout.png` 的布局重画）。
+- `empty.png`：从 `full.png` 拆掉所有人造物的空岛（`run.py ukiyoe__empty_b`），保留山路、断金亭、旗杆、沙滩。
+- `peach.png`：剧情里栽的桃树（`run.py ukiyoe-peach`），切图时贴进桃树的框。
+- `python ukiyoe/cut.py --check`：写核对图 `check-*.png`（不提交）；`python ukiyoe/cut.py`：切出 `src/assets/camp/` 的底图、53 个图层、`layers.json` 和点选描边 `sel/`。
+- 建筑框和小人站位（`src/crew.ts`）沿用原来的，新图是按原布局画的，核对过都对得上，所以 `spots.json` 不用改。
+- `v2/`、`camp-*.png` 是挑画风时的候选，不进游戏。
+
+## 山寨全景（`camp2/`）
 
 游戏里的山寨全景是 `camp2/`：照片级写实、水泊环绕的孤岛（画风样张 `concept.png` 是 `run.py camp_concept_i` 出的候选 I）。
 
