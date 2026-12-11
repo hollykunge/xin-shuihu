@@ -36,7 +36,9 @@ interface BattleView { result: BattleResult; mapId: string; after?: string }
 
 export default function App() {
   const s = useGame()
-  const [tab, setTab] = useState<Tab>('camp')
+  const [tab, setTabRaw] = useState<Tab>('camp')
+  /** 切页方向：往右边的页走就从右边滑进来 */
+  const [enter, setEnter] = useState<'enter-r' | 'enter-l' | ''>('')
   const [battle, setBattle] = useState<BattleView | null>(null)
   const [visiting, setVisiting] = useState(false)
   const [chronicle, setChronicle] = useState(false)
@@ -63,6 +65,14 @@ export default function App() {
     ['forge', '军械', s.buildings.forge > 0],
     ['gate', '出征', s.buildings.gate > 0],
   ]
+  const open = tabs.filter((t) => t[2])
+  const at = Math.max(0, open.findIndex((t) => t[0] === tab))
+  const setTab = (t: Tab) => {
+    if (t === tab) return
+    const order = tabs.map((x) => x[0])
+    setEnter(order.indexOf(t) > order.indexOf(tab) ? 'enter-r' : 'enter-l')
+    setTabRaw(t)
+  }
 
   return (
     <div className="app">
@@ -71,15 +81,16 @@ export default function App() {
       ) : (
         <>
           <ResBar s={s} />
-          <main className="scroll">
+          <main key={tab} className={`scroll ${enter}`}>
             {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onGo={setTab} />}
             {tab === 'heroes' && <HeroesTab s={s} />}
             {tab === 'forge' && <ForgeTab s={s} />}
             {tab === 'gate' && <GateTab s={s} />}
           </main>
-          {tabs.filter((t) => t[2]).length > 1 && (
+          {open.length > 1 && (
             <nav className="tabs">
-              {tabs.filter((t) => t[2]).map(([id, name]) => (
+              <i className="tab-ink" style={{ left: `${(at * 100) / open.length}%`, width: `${100 / open.length}%` }} />
+              {open.map(([id, name]) => (
                 <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{name}</button>
               ))}
             </nav>
@@ -430,19 +441,40 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
   const d = heroDef(h)
   const atCap = h.level >= levelCap(h)
   const cost = breakthroughCost(h)
+  const [picking, setPicking] = useState<Slot | null>(null)
+  const none = (slot: Slot) => (slot === 'weapon' ? '无兵刃' : '无护甲')
   const gear = (slot: Slot) => {
-    const options = ITEM_ORDER.filter((id) => ITEMS[id].slot === slot && ((s.items[id] ?? 0) > 0 || h[slot] === id))
+    const cur = h[slot]
     return (
-      <select value={h[slot] ?? ''} onChange={(e) => act((g) => equip(g, h.id, slot, e.target.value || null))}>
-        <option value="">{slot === 'weapon' ? '无兵刃' : '无护甲'}</option>
-        {options.map((id) => (
-          <option key={id} value={id} disabled={!canEquip(h, id)}>
-            {ITEMS[id].name}（{canEquip(h, id) ? statLine(ITEMS[id].bonus) : `需${REALMS[ITEMS[id].realm!]}`}）
-          </option>
-        ))}
-      </select>
+      <button className="gearslot" onClick={() => setPicking(slot)}>
+        {cur && ITEM_IMAGE[cur] ? <img src={ITEM_IMAGE[cur]} alt="" draggable={false} /> : <i className="empty">{slot === 'weapon' ? '兵' : '甲'}</i>}
+        <span>{cur ? ITEMS[cur].name : none(slot)}<small>{cur ? statLine(ITEMS[cur].bonus) : '点此更换'}</small></span>
+      </button>
     )
   }
+  const picker = picking && (() => {
+    const slot = picking
+    const options = ITEM_ORDER.filter((id) => ITEMS[id].slot === slot && ((s.items[id] ?? 0) > 0 || h[slot] === id))
+    const choose = (id: string | null) => { act((g) => equip(g, h.id, slot, id)); setPicking(null) }
+    return (
+      <div className="sheet-bg" onClick={() => setPicking(null)}>
+        <div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <h4>{h.name} · {slot === 'weapon' ? '兵刃' : '护甲'}</h4>
+          <button className={`pick ${!h[slot] ? 'on' : ''}`} onClick={() => choose(null)}>
+            <i className="empty" /><span>{none(slot)}</span>
+          </button>
+          {options.length === 0 && <p className="dim note">库里没有可换的{slot === 'weapon' ? '兵刃' : '护甲'}，先去军械打造。</p>}
+          {options.map((id) => (
+            <button key={id} className={`pick ${h[slot] === id ? 'on' : ''}`} disabled={!canEquip(h, id)} onClick={() => choose(id)}>
+              {ITEM_IMAGE[id] ? <img src={ITEM_IMAGE[id]} alt="" draggable={false} /> : <i className="empty" />}
+              <span>{ITEMS[id].name}<small>{canEquip(h, id) ? statLine(ITEMS[id].bonus) : `需${REALMS[ITEMS[id].realm!]}`}{(s.items[id] ?? 0) > 0 ? `　库存 ${s.items[id]}` : ''}</small></span>
+            </button>
+          ))}
+          <button className="ghost" style={{ marginTop: 8 }} onClick={() => setPicking(null)}>合上</button>
+        </div>
+      </div>
+    )
+  })()
   return (
     <div className={`card ${h.inParty ? 'in' : ''}`} style={d && HERO_CARD_BG[d.id] ? { backgroundImage: `linear-gradient(90deg, #1b1915f2 35%, #1b1915c0), url(${HERO_CARD_BG[d.id]})` } : undefined}>
       <div className="item plain">
@@ -459,11 +491,7 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
       </div>
       <div className="bar exp"><i style={{ width: `${(h.exp / expNeed(h.level)) * 100}%` }} /></div>
       <div className="row">{gear('weapon')}{gear('armor')}</div>
-      {(h.weapon || h.armor) && (
-        <div className="gearicons">
-          {[h.weapon, h.armor].map((id) => id && ITEM_IMAGE[id] && <img key={id} src={ITEM_IMAGE[id]} alt={ITEMS[id].name} />)}
-        </div>
-      )}
+      {picker}
       {atCap && cost && (
         <button className="accent wide" disabled={!canBreakthrough(s, h)} onClick={() => act((g) => breakthrough(g, h.id))}>
           升座{REALMS[h.realm + 1]}<small>{formatRes(cost)}</small>
@@ -508,7 +536,11 @@ function GateTab({ s }: { s: GameState }) {
   return (
     <>
       <Section title="干粮" right={`携带 ${r} / 库存 ${Math.floor(s.res.ration)}`}>
-        <input type="range" min={0} max={Math.max(maxRation, 1)} value={r} disabled={maxRation === 0} onChange={(e) => setRation(+e.target.value)} />
+        <input
+          type="range" min={0} max={Math.max(maxRation, 1)} value={r} disabled={maxRation === 0}
+          style={{ ['--fill' as string]: `${(r / Math.max(maxRation, 1)) * 100}%` }}
+          onChange={(e) => { setRation(+e.target.value); haptic.tap() }}
+        />
         <p className="dim note">每走一步吃一份。吃完之后每一步都会掉血。最多带 {BALANCE.maxRation} 份。</p>
       </Section>
       <Section title="去处" right={`出战 ${party(s).length} 人`}>

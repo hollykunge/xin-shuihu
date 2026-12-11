@@ -8,9 +8,15 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no, date=no, email=no, address=no" />
     <title>乱世枭雄</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #080807; }
+      .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #c9a45c; font: 600 26px 'Songti SC', 'Noto Serif SC', STSong, serif; letter-spacing: 0.5em; background: #12110f; animation: boot 1.6s ease-in-out infinite alternate; }
+      @keyframes boot { from { opacity: 0.35; } to { opacity: 1; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- 脚本加载前先铺一层和游戏一样的底色和题字，避免白屏和闪烁；React 挂载后会替换掉 -->
+    <div id="root"><div class="boot">乱世枭雄</div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
