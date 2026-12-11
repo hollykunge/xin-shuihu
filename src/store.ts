@@ -38,6 +38,13 @@ function load(): GameState {
 let state = load()
 let version = 0
 const listeners = new Set<() => void>()
+/** 玩家操作引起的资源变化（不含每秒自然增长），给界面飘字用 */
+type ResDelta = Partial<Record<keyof GameState['res'], number>>
+const resListeners = new Set<(d: ResDelta) => void>()
+export function onResChange(fn: (d: ResDelta) => void) {
+  resListeners.add(fn)
+  return () => { resListeners.delete(fn) }
+}
 
 export function save() {
   state.lastSaved = Date.now()
@@ -48,9 +55,19 @@ export function save() {
   }
 }
 
-/** 所有对存档的修改都经过这里 */
-export function act<T>(fn: (s: GameState) => T): T {
+/** 所有对存档的修改都经过这里。tick 为 true 表示是每秒的自然结算 */
+export function act<T>(fn: (s: GameState) => T, tick = false): T {
+  const before = tick || resListeners.size === 0 ? null : { ...state.res }
   const r = fn(state)
+  if (before) {
+    const d: ResDelta = {}
+    let any = false
+    for (const k of Object.keys(state.res) as (keyof GameState['res'])[]) {
+      const v = (state.res[k] ?? 0) - (before[k] ?? 0)
+      if (Math.abs(v) >= 0.05) { d[k] = v; any = true }
+    }
+    if (any) resListeners.forEach((l) => l(d))
+  }
   version++
   listeners.forEach((l) => l())
   return r

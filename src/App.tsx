@@ -24,7 +24,12 @@ import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_
 import { calendar, SEASON_NAME } from './core/calendar'
 import { clampView, defaultView, labelZoom, zoomAt, zoomMax, type View } from './panzoom'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
-import { act, resetGame, save, useGame } from './store'
+import { act, onResChange, resetGame, save, useGame } from './store'
+import { ask, ConfirmHost } from './feel/confirm'
+import { haptic } from './feel/haptics'
+import { setPref, usePrefs } from './feel/prefs'
+import { sfx, unlockAudio } from './feel/sound'
+import { installTouchFeel } from './feel/touch'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
 interface BattleView { result: BattleResult; mapId: string; after?: string }
@@ -38,7 +43,8 @@ export default function App() {
   const beat = BEATS.find((b) => b.id === s.storyQueue[0])
 
   useEffect(() => {
-    const t = setInterval(() => act((g) => { tick(g, 1); storyTick(g, 1) }), 1000)
+    installTouchFeel()
+    const t = setInterval(() => act((g) => { tick(g, 1); storyTick(g, 1) }, true), 1000)
     const sv = setInterval(save, 5000)
     const onHide = () => save()
     document.addEventListener('visibilitychange', onHide)
@@ -48,6 +54,8 @@ export default function App() {
       document.removeEventListener('visibilitychange', onHide)
     }
   }, [])
+
+  useMilestoneFeel(s)
 
   const tabs: [Tab, string, boolean][] = [
     ['camp', '山寨', true],
@@ -86,28 +94,87 @@ export default function App() {
           <button className="accent big" onClick={() => act(dismissStory)}>继续</button>
         </StoryCard>
       )}
+      <ConfirmHost />
     </div>
   )
+}
+
+/** 建成、打造、招到好汉、新剧情时配一声和一下震动。只看数目变多，不碰玩法 */
+function useMilestoneFeel(s: GameState) {
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + (b ?? 0), 0)
+  const now = { built: sum(s.buildings), heroes: s.heroes.length, items: sum(s.items as Record<string, number>), story: s.storyQueue.length, seized: s.seized ? 1 : 0 }
+  const prev = useRef(now)
+  useEffect(() => {
+    const p = prev.current
+    prev.current = now
+    if (now.seized > p.seized || now.story > p.story) { sfx.gong(); haptic.success() }
+    else if (now.heroes > p.heroes) { sfx.recruit(); haptic.thud() }
+    else if (now.built > p.built) { sfx.build(); haptic.thud() }
+    else if (now.items > p.items) { sfx.forge(); haptic.thud() }
+  })
 }
 
 // ---------- 通用 ----------
 
 const fmt = (n: number) => (n >= 100 ? Math.floor(n).toString() : (Math.floor(n * 10) / 10).toString())
 
+interface Floater { id: number; k: string; v: number }
+let floaterId = 0
+
+/** 玩家操作让资源变动时，在对应数字上飘一个 +N / −N，数字本身也跳一下 */
+function useFloaters() {
+  const [list, setList] = useState<Floater[]>([])
+  useEffect(() => onResChange((d) => {
+    const add = Object.entries(d).map(([k, v]) => ({ id: ++floaterId, k, v: v! }))
+    setList((l) => [...l, ...add].slice(-12))
+    const ids = new Set(add.map((f) => f.id))
+    setTimeout(() => setList((l) => l.filter((f) => !ids.has(f.id))), 1100)
+  }), [])
+  return list
+}
+
+const fmtDelta = (v: number) => {
+  const a = Math.abs(v)
+  return `${v > 0 ? '+' : '−'}${a >= 10 ? Math.round(a) : Math.round(a * 10) / 10}`
+}
+
 function ResBar({ s }: { s: GameState }) {
   const r = rates(s)
+  const floaters = useFloaters()
   const shown = RES_ORDER.filter((k) => s.res[k] > 0 || r[k] !== 0 || k === 'wood')
   return (
     <header className="resbar">
-      {shown.map((k) => (
-        <div key={k} className="res">
-          <ResIcon id={k} />
-          <span className="dim">{RES_NAME[k]}</span>
-          <b>{fmt(s.res[k])}</b>
-          {r[k] !== 0 && <i className={r[k] < 0 ? 'bad' : 'good'}>{r[k] > 0 ? '+' : ''}{r[k].toFixed(2)}</i>}
-        </div>
-      ))}
+      {shown.map((k) => {
+        const mine = floaters.filter((f) => f.k === k)
+        const last = mine[mine.length - 1]
+        return (
+          <div key={k} className="res">
+            <ResIcon id={k} />
+            <span className="dim">{RES_NAME[k]}</span>
+            <span className="num">
+              <b key={last?.id ?? 0} className={last ? (last.v > 0 ? 'bump up' : 'bump down') : undefined}>{fmt(s.res[k])}</b>
+              {mine.map((f) => <span key={f.id} className={`floater ${f.v > 0 ? 'good' : 'bad'}`}>{fmtDelta(f.v)}</span>)}
+            </span>
+            {r[k] !== 0 && <i className={r[k] < 0 ? 'bad' : 'good'}>{r[k] > 0 ? '+' : ''}{r[k].toFixed(2)}</i>}
+          </div>
+        )
+      })}
     </header>
+  )
+}
+
+/** 音效、震动开关 */
+function FeelToggles() {
+  const p = usePrefs()
+  return (
+    <div className="feel">
+      <button className={p.sound ? 'on' : ''} onClick={() => { setPref('sound', !p.sound); if (!p.sound) unlockAudio() }}>
+        音效<small>{p.sound ? '开' : '关'}</small>
+      </button>
+      <button className={p.haptics ? 'on' : ''} onClick={() => { setPref('haptics', !p.haptics); if (!p.haptics) haptic.tap() }}>
+        震动<small>{p.haptics ? '开' : '关'}</small>
+      </button>
+    </div>
   )
 }
 
@@ -240,7 +307,15 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
       {s.chronicle.length > 0 && (
         <button className="wide" onClick={onChronicle}>山寨志<small>已记 {s.chronicle.length} / {BEATS.length} 篇</small></button>
       )}
-      <button className="ghost" onClick={() => confirm('确定抹掉全部进度，重新开始吗？') && resetGame()}>重新开始</button>
+      <FeelToggles />
+      <button
+        className="ghost"
+        onClick={async () => {
+          if (await ask({ title: '重新开始', text: '梁山泊的一砖一瓦、众位好汉都会散去，进度无法找回。', ok: '抹掉重来', cancel: '留下', danger: true })) resetGame()
+        }}
+      >
+        重新开始
+      </button>
     </>
   )
 }
@@ -470,7 +545,9 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
   const go = (dx: number, dy: number) => {
     if (locked) return
     const r = act((g) => move(g, dx, dy))
-    setFound(r.kind === 'chest' || r.kind === 'spring' || r.kind === 'event' ? { kind: r.kind, text: r.text ?? '' } : null)
+    const hit = r.kind === 'chest' || r.kind === 'spring' || r.kind === 'event'
+    setFound(hit ? { kind: r.kind as 'chest' | 'spring' | 'event', text: r.text ?? '' } : null)
+    if (r.kind === 'chest') { sfx.forge(); haptic.thud() }
     if (r.battle) onBattle({ result: r.battle, mapId: map.id, after: r.wiped ? '全军覆没。战利品尽失。' : r.text })
   }
 
@@ -537,7 +614,12 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
         <Log s={s} lines={3} />
       </main>
       <footer className="pad">
-        <button className={atStart(s) ? 'accent' : ''} onClick={() => (atStart(s) || confirm('不在入口，强行撤退会丢掉一半战利品。确定吗？')) && act(returnHome)}>
+        <button
+          className={atStart(s) ? 'accent' : ''}
+          onClick={async () => {
+            if (atStart(s) || (await ask({ title: '鸣金撤退', text: '此处不是入口，强行撤退会丢掉一半战利品。', ok: '撤退', cancel: '接着打', danger: true }))) act(returnHome)
+          }}
+        >
           {atStart(s) ? '回寨' : '鸣金撤退'}
         </button>
         <div className="dpad">
@@ -567,6 +649,15 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
     const t = setTimeout(() => setStep((n) => n + 1), 700 / speed)
     return () => clearTimeout(t)
   }, [step, speed, done])
+
+  // 每一击一声；打完按胜负收尾
+  useEffect(() => {
+    if (step > 0 && !done && result.events[step - 1]?.hits.some((h) => h.amount > 0)) sfx.hit()
+  }, [step, done, result])
+  useEffect(() => {
+    if (!done) return
+    if (result.win) { sfx.win(); haptic.success() } else { sfx.lose(); haptic.warn() }
+  }, [done, result])
 
   const hp = result.units.map((u) => u.hp)
   for (const ev of result.events.slice(0, step)) for (const h of ev.hits) hp[h.target] = h.hp
