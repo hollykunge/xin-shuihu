@@ -5,6 +5,7 @@ import bgBackhill from './assets/bg-backhill.webp'
 import bgValley from './assets/bg-valley.webp'
 import camp from './assets/camp/base.webp'
 import campLayout from './assets/camp/layers.json'
+import outlineLayout from './assets/camp/sel/layers.json'
 import icChest from './assets/ic-chest.webp'
 import icBoss from './assets/ic-boss.webp'
 import icFoe from './assets/ic-foe.webp'
@@ -22,6 +23,11 @@ export const CAMP_LAYER: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('./assets/camp/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
 )
 export const CAMP_LAYOUT = campLayout as unknown as Record<string, [number, number, number]>
+/** 点选建筑时的描边：沿房子本身轮廓的一圈金线（assets/camp/sel，pack.py 生成），位置同样是百分比 */
+export const CAMP_OUTLINE: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./assets/camp/sel/*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]),
+)
+export const CAMP_OUTLINE_LAYOUT = outlineLayout as unknown as Record<string, [number, number, number]>
 
 /** 一个季节的整套全景：底图、各建筑图层、图层位置 */
 export interface CampArt { base: string; layer: Record<string, string>; layout: Record<string, [number, number, number]> }
@@ -30,10 +36,16 @@ const SUMMER: CampArt = { base: camp, layer: CAMP_LAYER, layout: CAMP_LAYOUT }
  * 夏天白天用 assets/camp；其余每一套在 assets/camp-<名字> 下：spring、autumn、winter 是白天，
  * summer-night、spring-night … 是那一季的夜景。白天没画的季节先用夏天的，夜景没画就没有（画面改用压暗的白天）。
  */
+/**
+ * 夏天白天那一套已经换成分层的新全景（水泊、梁山、山路、逐座建模的建筑）；其余七套还是旧画法，房子的样子对不上，
+ * 先不用：四季都显示夏天那套，夜里把白天压暗。哪一套按新办法重做好了，把名字加进来。
+ */
+const CAMP_SETS_READY: string[] = []
 const campSets = (() => {
   const images = import.meta.glob<string>('./assets/camp-*/*.webp', { eager: true, import: 'default' })
   const layouts = import.meta.glob<Record<string, [number, number, number]>>('./assets/camp-*/layers.json', { eager: true, import: 'default' })
   return (name: string): CampArt | undefined => {
+    if (!CAMP_SETS_READY.includes(name)) return undefined
     const dir = `./assets/camp-${name}/`
     const layout = layouts[`${dir}layers.json`]
     const base = images[`${dir}base.webp`]

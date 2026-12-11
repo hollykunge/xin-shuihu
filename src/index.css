@@ -234,11 +234,20 @@ button.wide { width: 100%; margin-top: 10px; }
 /* 山门全景 */
 .campscene { position: relative; isolation: isolate; margin: -12px -14px 12px; overflow: hidden; filter: brightness(0.28) saturate(0.15); transition: filter 2.5s ease; }
 .campscene.lit { filter: none; }
-/* 全景是横版 3:2，整张等比例铺满屏幕宽度，放在页面最上面 */
-.campworld { position: relative; width: 100%; aspect-ratio: 3 / 2; }
+/* 全景是横版 3:2 的画框，放在页面最上面；里面的画可以拖动、缩放，倍数 1 时整张正好铺满 */
+.campframe { position: relative; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; touch-action: none; cursor: grab; }
+.campworld { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; --lbl: 1; }
+/* 地名和人数的字只跟着放大到默认倍数，再放大就不变了 */
+.campworld .bld i, .campworld .spot em, .campworld .spot span { zoom: var(--lbl); }
 .campscene .base { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bld { position: absolute; animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .bld img { display: block; width: 100%; }
+/* 点中的建筑：沿着房子的轮廓描一圈金边（drop-shadow 跟着图片的透明边走） */
+.bld.sel { z-index: 80; }
+.selring { position: absolute; z-index: 81; display: block; pointer-events: none; animation: selpulse 1.4s ease-in-out infinite; }
+@keyframes selpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+/* 没有自己图层的地点（亭子、沙滩、还没盖的地块）点中时描个框 */
+.spot.sel.bare span { border-style: solid; border-color: #f3d58a; box-shadow: 0 0 6px #f3c95a99; }
 .bld i { position: absolute; right: -3px; top: -5px; min-width: 11px; padding: 0 2px; font-style: normal; font-size: 8px; line-height: 11px; text-align: center; color: var(--gold); background: #12110fd0; border: 1px solid #5a4c30; border-radius: 8px; }
 /* 天色：夜景是另画的一整套图，淡入盖在白天上面；没有夜景图时用一层深蓝正片叠底把画面压暗 */
 .nightart { position: absolute; inset: 0; z-index: 90; pointer-events: none; transition: opacity 1.2s linear; }
@@ -300,13 +309,12 @@ button.wide { width: 100%; margin-top: 10px; }
 .chthumb img { position: absolute; left: 50%; bottom: 2px; height: 80%; transform: translateX(-50%); }
 
 /* 全景里可点的地点 */
-.spot { position: absolute; z-index: 150; min-height: 0; padding: 0; border: none; border-radius: 6px; background: transparent; display: flex; align-items: center; justify-content: center; }
+.spot { position: absolute; z-index: 150; min-height: 0; padding: 0; border: none; border-radius: 6px; background: transparent; outline: none; -webkit-tap-highlight-color: transparent; display: flex; align-items: center; justify-content: center; }
 .spot.built { flex-direction: column; justify-content: flex-end; align-items: center; overflow: visible; }
-.spot.built em { margin-bottom: -6px; padding: 0 3px; font-style: normal; font-size: 9px; line-height: 12px; letter-spacing: 0.04em; white-space: nowrap; color: #f6e6bf; background: #1b1915cc; border: 1px solid #c9a45c99; border-radius: 3px; text-shadow: 0 1px 1px #000; pointer-events: none; animation: fade 0.8s both; }
-.spot.built:active { background: #f3d58a2e; box-shadow: 0 0 0 1px #f3d58a80; }
+.spot.built em { margin-bottom: -13px; padding: 0 3px; font-style: normal; font-size: 9px; line-height: 12px; letter-spacing: 0.04em; white-space: nowrap; color: #f6e6bf; background: #1b1915cc; border: 1px solid #c9a45c99; border-radius: 3px; text-shadow: 0 1px 1px #000; pointer-events: none; animation: fade 0.8s both; }
 .spot.plan span { padding: 0 5px; font-size: 9px; line-height: 14px; white-space: nowrap; color: #f6e6bf; background: #1b1915c8; border: 1px dashed #c9a45c; border-radius: 10px; animation: beckon 2.4s ease-in-out infinite; }
 @keyframes beckon { 50% { transform: translateY(-2px); border-color: #f3d58a; } }
-.sheet-bg { position: absolute; inset: 0; z-index: 400; display: flex; align-items: flex-end; background: #0008; animation: fade 0.2s both; }
+.sheet-bg { position: absolute; inset: 0; z-index: 400; display: flex; align-items: flex-end; background: linear-gradient(#0002 30%, #000a 70%); animation: fade 0.2s both; }
 .sheet { width: 100%; max-height: 75%; overflow-y: auto; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid #5a4c30; border-radius: 10px 10px 0 0; animation: sheet-up 0.25s ease-out both; }
 .sheet .wide { margin-top: 8px; }
 @keyframes sheet-up { from { transform: translateY(30%); opacity: 0; } }

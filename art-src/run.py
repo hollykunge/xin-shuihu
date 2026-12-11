@@ -59,6 +59,19 @@ def refs_for(kind, key=''):
         return [os.path.join(CAMP, 'add.png')], '附图是游戏现在的山寨全景，只用来了解山寨里有哪些东西和大致布局，画风不要照它，要比它逼真得多。'
     if kind == 'camp_concept_b':
         return [os.path.join(OUT, 'camp_concept_b.png')], '附图是已经选定的画风样张。'
+    if kind == 'camp3_sites':  # 地基分三遍：a 改 bare.png，b 改 a 的成品，c 改 b 的成品；小样那一遍没有后缀
+        w = key.rsplit('_', 1)[1] if key[-2] == '_' else ''
+        C3 = os.path.join(HERE, 'camp3')
+        src = {'': 'bare.png', 'a': 'bare.png', 'b': 'sites-a.png', 'c': 'sites-b.png', 'd': 'sites-c.png'}[w]
+        return ([os.path.join(C3, src), os.path.join(C3, f'guide-sites-{w}.png' if w else 'guide-sites.png')],
+                '第一张附图就是要修改的那张全景图，第二张附图是标了位置和编号的示意图。')
+    if kind == 'camp3_real':  # camp3__real_<n> 改 camp3/sheets/sheet-<n>.png；小样那张（camp3__sheet_real）改 camp3/sheet.png
+        n = key.rsplit('_', 1)[1]
+        src = os.path.join(HERE, 'camp3', 'sheets', f'sheet-{n}.png') if n.isdigit() else os.path.join(HERE, 'camp3', 'sheet.png')
+        return ([src, os.path.join(HERE, 'camp2', 'full.png')],
+                '第一张附图就是要重新渲染的那张图，第二张附图只用来参考建筑的质感和光色。')
+    if kind == 'camp3_edit':
+        return [os.path.join(HERE, 'camp2', 'empty.png')], '附图就是要修改的那张全景图。'
     if kind == 'camp2_empty':
         return [os.path.join(HERE, 'camp2', 'concept.png')], '附图就是要修改的那张全景图。'
     if kind == 'camp2_add':  # 新全景分三遍加建筑：a 改空岛，b 改 a 的成品，c 改 b 的成品
@@ -89,7 +102,7 @@ def run_batch(i, keys):
     key = keys[0]
     kind, desc = ITEMS[key]
     refs, about = refs_for(kind, key)
-    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
+    style = {'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
     prompt = ('请用你的图像生成工具画一张游戏美术图。' + about +
               f'生成后立刻复制到当前目录下 out/{key}.png（保持 PNG 和透明通道）。'
               '不要修改当前目录里的其他文件，不要做别的事，最后只回复图片的保存路径。\n\n'

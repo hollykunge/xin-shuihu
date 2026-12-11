@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BattleResult } from './core/battle'
 import {
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild,
@@ -17,9 +17,12 @@ import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, St
 import {
   buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, spriteOf, storyArt, TILE_ICON,
   tileTexture, type TileKind,
+  CAMP_OUTLINE,
+  CAMP_OUTLINE_LAYOUT,
 } from './art'
 import { campCrew, crewCss, cycleMs, jitter, PORTER_PATH, WORKER_HEIGHT, WORKER_META, WORKER_MOTION, WORKER_SHEET } from './crew'
 import { calendar, SEASON_NAME } from './core/calendar'
+import { clampView, defaultView, labelZoom, zoomAt, zoomMax, type View } from './panzoom'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
 import { act, resetGame, save, useGame } from './store'
 
@@ -169,7 +172,7 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
   const visitor = currentVisitor(s)
   return (
     <>
-      <CampScene s={s} onPick={setPlace} />
+      <CampScene s={s} onPick={setPlace} picked={place} />
       {place && <PlaceSheet s={s} place={place} onClose={() => setPlace(null)} onGo={(t) => { setPlace(null); onGo(t) }} />}
       {visitor && (
         <button className="visitor" onClick={onVisit}>
@@ -637,9 +640,12 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
 /** 全景里从远到近（从上到下）的叠放顺序；每层何时出现由建造情况决定 */
 /** 全景里从远到近（从上到下）的叠放顺序，与 art-src/camp2/plan.py 的 LAYER_ORDER 一致 */
-const LAYER_ORDER = ['scouts', 'pass6', 'innN', 'guardpost', 'innE', 'innW', 'stockade3', 'banner', 'clinic', 'hall', 'kitchen', 'tree', 'hut4',
-  'hut1', 'pass3', 'stockade4', 'works', 'naval2', 'hut2', 'hut5', 'array', 'hut3', 'lumber', 'hut6', 'firearm', 'forge', 'pass4', 'naval4', 'masonry', 'pass2', 'field1',
-  'brewery', 'pass5', 'pass1', 'stockade2', 'stable', 'mine', 'stockade1', 'tailor', 'granary', 'stele', 'relay', 'shipyard', 'gate', 'naval3', 'naval1']
+const LAYER_ORDER = [
+  'scouts', 'pass6', 'innN', 'guardpost', 'innE', 'council', 'butcher', 'innW', 'stockade3', 'banner', 'clinic', 'hall', 'kitchen', 'feast', 'seal',
+  'tree', 'court', 'hut4', 'hut1', 'pass3', 'stockade4', 'works', 'scribe', 'naval2', 'ledger', 'hut2', 'hut5', 'array', 'hut3', 'lumber', 'hut6',
+  'firearm', 'forge', 'pass4', 'naval4', 'masonry', 'pass2', 'field1', 'brewery', 'pass5', 'pass1', 'stockade2', 'stable', 'mine', 'stockade1',
+  'tailor', 'granary', 'stele', 'relay', 'shipyard', 'gate', 'naval3', 'naval1',
+]
 /** 已经出现在全景里的图层：建筑按建了几座，桃树和石碑按剧情 */
 function sceneLayers(s: GameState): string[] {
   return LAYER_ORDER.filter((id) => {
@@ -689,7 +695,7 @@ function Worker({ id, type, x, y, flip, walk }: { id: string; type: string; x: n
 }
 
 /** 一套全景：底图加已经建成的建筑图层 */
-function Scenery({ art, layers, s, badges }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean }) {
+function Scenery({ art, layers, s, badges, picked }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean; picked?: string | null }) {
   return (
     <>
       <img className="base" src={art.base} alt="" draggable={false} />
@@ -698,17 +704,122 @@ function Scenery({ art, layers, s, badges }: { art: CampArt; layers: string[]; s
         const [x, y, w] = art.layout[id]
         const job = JOB_OF[id]
         return (
-          <div key={id} className="bld" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+          <div key={id} className={id === picked ? 'bld sel' : 'bld'} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
             <img src={art.layer[id]} alt="" draggable={false} />
             {badges && job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
           </div>
         )
       })}
+      {picked && layers.includes(picked) && CAMP_OUTLINE[picked] && CAMP_OUTLINE_LAYOUT[picked] && (
+        <img
+          key={`sel-${picked}`}
+          className="selring"
+          src={CAMP_OUTLINE[picked]}
+          alt=""
+          draggable={false}
+          style={{ left: `${CAMP_OUTLINE_LAYOUT[picked][0]}%`, top: `${CAMP_OUTLINE_LAYOUT[picked][1]}%`, width: `${CAMP_OUTLINE_LAYOUT[picked][2]}%` }}
+        />
+      )}
     </>
   )
 }
 
-function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void }) {
+/** 上一次看全景时的倍数和位置：切到别的页再回来，画面还在原处 */
+let savedView: View | null = null
+/** 全景底图的像素宽度，用来算最大能放大到几倍 */
+const CAMP_IMAGE_WIDTH = 1536
+
+/** 全景的缩放与拖动：单指拖、双指捏、滚轮缩放、双击回到默认。直接改画面的 transform，不触发重画 */
+function usePanZoom() {
+  const frame = useRef<HTMLDivElement>(null)
+  const world = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const f = frame.current, w = world.current
+    if (!f || !w) return
+    let view: View = savedView ?? { k: 0, x: 0, y: 0 }
+    const size = () => [f.clientWidth, (f.clientWidth * 2) / 3] as const
+    const max = () => zoomMax(f.clientWidth, CAMP_IMAGE_WIDTH)
+    const apply = (v: View) => {
+      view = savedView = v
+      w.style.transform = `translate(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px) scale(${v.k.toFixed(4)})`
+      w.style.setProperty('--lbl', labelZoom(v.k).toFixed(4))
+    }
+    const fit = () => {
+      const [fw, fh] = size()
+      if (!fw) return
+      apply(view.k ? clampView(view, fw, fh, max()) : defaultView(fw, fh, max()))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(f)
+
+    const pts = new Map<number, { x: number; y: number }>()
+    let dragging = false
+    let moved = 0
+    const local = (e: { clientX: number; clientY: number }) => {
+      const r = f.getBoundingClientRect()
+      return { x: e.clientX - r.left, y: e.clientY - r.top }
+    }
+    const down = (e: PointerEvent) => {
+      if (pts.size === 0) { dragging = false; moved = 0 }
+      pts.set(e.pointerId, local(e))
+    }
+    const move = (e: PointerEvent) => {
+      const prev = pts.get(e.pointerId)
+      if (!prev) return
+      const p = local(e)
+      const [fw, fh] = size()
+      if (pts.size === 1) {
+        moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y)
+        // 挪动超过几个点才算拖，否则当成点地点
+        if (!dragging && moved > 8) { dragging = true; f.setPointerCapture(e.pointerId) }
+        if (dragging) apply(clampView({ k: view.k, x: view.x + p.x - prev.x, y: view.y + p.y - prev.y }, fw, fh, max()))
+      } else if (pts.size === 2) {
+        dragging = true
+        const other = [...pts.entries()].find(([id]) => id !== e.pointerId)![1]
+        const d0 = Math.hypot(prev.x - other.x, prev.y - other.y)
+        const d1 = Math.hypot(p.x - other.x, p.y - other.y)
+        const c0 = { x: (prev.x + other.x) / 2, y: (prev.y + other.y) / 2 }
+        const c1 = { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 }
+        const z = zoomAt(view, d0 > 0 ? view.k * (d1 / d0) : view.k, c0.x, c0.y, fw, fh, max())
+        apply(clampView({ k: z.k, x: z.x + c1.x - c0.x, y: z.y + c1.y - c0.y }, fw, fh, max()))
+      }
+      pts.set(e.pointerId, p)
+    }
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId) }
+    // 拖完松手时浏览器还会补一个点击，吃掉它，免得误开地点面板
+    const click = (e: MouseEvent) => {
+      if (dragging) { e.stopPropagation(); e.preventDefault(); dragging = false }
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const p = local(e)
+      const [fw, fh] = size()
+      apply(zoomAt(view, view.k * Math.exp(-e.deltaY * 0.002), p.x, p.y, fw, fh, max()))
+    }
+    const dbl = () => { const [fw, fh] = size(); apply(defaultView(fw, fh, max())) }
+    f.addEventListener('pointerdown', down)
+    f.addEventListener('pointermove', move)
+    f.addEventListener('pointerup', up)
+    f.addEventListener('pointercancel', up)
+    f.addEventListener('click', click, true)
+    f.addEventListener('wheel', wheel, { passive: false })
+    f.addEventListener('dblclick', dbl)
+    return () => {
+      ro.disconnect()
+      f.removeEventListener('pointerdown', down)
+      f.removeEventListener('pointermove', move)
+      f.removeEventListener('pointerup', up)
+      f.removeEventListener('pointercancel', up)
+      f.removeEventListener('click', click, true)
+      f.removeEventListener('wheel', wheel)
+      f.removeEventListener('dblclick', dbl)
+    }
+  }, [])
+  return { frame, world }
+}
+
+function CampScene({ s, onPick, picked }: { s: GameState; onPick: (spot: string) => void; picked?: string | null }) {
   const total = Object.values(s.buildings).reduce((a, b) => a + b, 0)
   const layers = sceneLayers(s)
   const crew = s.seized ? campCrew(s, layers) : []
@@ -720,10 +831,12 @@ function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void
   const cal = calendar(s.time)
   const art = CAMP_ART[cal.season]
   const night = CAMP_NIGHT[cal.season]
+  const { frame, world } = usePanZoom()
   return (
     <div className={`campscene ${s.seized ? 'lit' : ''}`}>
-      <div className="campworld">
-      <Scenery art={art} layers={layers} s={s} badges />
+      <div className="campframe" ref={frame}>
+      <div className="campworld" ref={world}>
+      <Scenery art={art} layers={layers} s={s} badges picked={picked} />
       {/* 夜景是另画的一整套，按天色淡入盖在白天上面；没画夜景的季节退回到把白天压暗 */}
       {night
         ? cal.dark > 0 && <div className="nightart" style={{ opacity: cal.dark }}><Scenery art={night} layers={layers} s={s} badges /></div>
@@ -744,7 +857,7 @@ function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void
         return (
           <button
             key={spot}
-            className={`spot ${state} s-${spot}`}
+            className={`spot ${state} s-${spot}${spot === picked ? ' sel' : ''}${layers.includes(spot) ? '' : ' bare'}`}
             style={{ left: `${x0}%`, top: `${y0}%`, width: `${x1 - x0}%`, height: `${y1 - y0}%` }}
             onClick={() => onPick(spot)}
             aria-label={spotName(spot)}
@@ -754,7 +867,8 @@ function CampScene({ s, onPick }: { s: GameState; onPick: (spot: string) => void
         )
       })}
       </div>
-      {s.seized && <div className="almanac">{SEASON_NAME[cal.season]} · {cal.shichen}</div>}
+      </div>
+      {s.seized && <div className="almanac">{cal.year} · {SEASON_NAME[cal.season]} · {cal.shichen}</div>}
       {s.seized && (
         <div className="caption">
           {total === 0 ? '火并之后，一片焦土。点标记开始营造。' : `屋舍 ${total} 座　流民 ${s.population} 人${s.heroes.length ? `　好汉 ${s.heroes.length} 人` : ''}　点地点查看`}

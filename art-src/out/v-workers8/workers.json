@@ -1,0 +1,56 @@
+{
+ "cook": {
+  "aspect": 0.729,
+  "ax": 0.498,
+  "h": 1.03,
+  "frames": 8
+ },
+ "farmer": {
+  "aspect": 0.842,
+  "ax": 0.457,
+  "h": 1.167,
+  "frames": 8
+ },
+ "guard": {
+  "aspect": 0.416,
+  "ax": 0.494,
+  "h": 1.01,
+  "frames": 8
+ },
+ "miner": {
+  "aspect": 0.761,
+  "ax": 0.512,
+  "h": 1.219,
+  "frames": 8
+ },
+ "porter": {
+  "aspect": 0.865,
+  "ax": 0.475,
+  "h": 1.013,
+  "frames": 8
+ },
+ "smith": {
+  "aspect": 0.753,
+  "ax": 0.484,
+  "h": 1.177,
+  "frames": 8
+ },
+ "sweeper": {
+  "aspect": 0.72,
+  "ax": 0.491,
+  "h": 1.047,
+  "frames": 8
+ },
+ "vendor": {
+  "aspect": 0.585,
+  "ax": 0.429,
+  "h": 1.109,
+  "frames": 8
+ },
+ "woodcutter": {
+  "aspect": 0.71,
+  "ax": 0.545,
+  "h": 1.175,
+  "frames": 8
+ }
+}

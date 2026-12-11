@@ -89,12 +89,12 @@ export function spotName(spot: string): string {
 }
 
 /** 全景里这处要不要写上地名：能盖好几座的只在第一座写，免得满山都是同一个名字 */
-const OLD_SPOTS = Object.fromEntries(['hall', 'kitchen', 'lumber', 'hut1', 'mine', 'forge', 'gate', 'field1', 'array', 'pavilion'].map((k) => [k, true]))
+const OLD_SPOTS = Object.fromEntries(['hall', 'kitchen', 'lumber', 'mine', 'forge', 'gate', 'field1', 'array', 'pavilion', 'pass1'].map((k) => [k, true]))
 
 export function spotLabeled(spot: string): boolean {
   // 整张全景缩在屏幕宽度里，挤在一起的小东西不写名字（仍然能点）
   if (['tree', 'flag', 'stele', 'beach'].includes(spot)) return false
-  // 关隘、旱寨、水寨、酒店、各处作坊个头小又多，都不写名字，点开才看到
+  // 关隘、旱寨、水寨、酒店、草房、各处作坊个头小又多，都不写名字，点开才看到
   if (!(spot in OLD_SPOTS)) return false
   return spotIndex(spot) === 1
 }
