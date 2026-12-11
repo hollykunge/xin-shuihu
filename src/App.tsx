@@ -855,15 +855,24 @@ function CampScene({ s, onPick, picked }: { s: GameState; onPick: (spot: string)
       {sceneSpots(s).map(({ spot, state }) => {
         const [x0, y0, x1, y1] = SPOTS[spot]
         return (
-          <button
+          // 用 div 而不是 button：全局按钮样式（细边框、按下变暗缩小）会让建筑点中时变成一个黑框，选中效果只靠轮廓描边
+          <div
             key={spot}
+            role="button"
+            tabIndex={0}
             className={`spot ${state} s-${spot}${spot === picked ? ' sel' : ''}${layers.includes(spot) ? '' : ' bare'}`}
             style={{ left: `${x0}%`, top: `${y0}%`, width: `${x1 - x0}%`, height: `${y1 - y0}%` }}
             onClick={() => onPick(spot)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onPick(spot)
+              }
+            }}
             aria-label={spotName(spot)}
           >
             {state === 'plan' ? <span>＋ {spotName(spot)}</span> : spotLabeled(spot) && <em>{spotName(spot)}</em>}
-          </button>
+          </div>
         )
       })}
       </div>
