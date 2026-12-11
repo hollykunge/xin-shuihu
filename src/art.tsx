@@ -6,16 +6,12 @@ import bgValley from './assets/bg-valley.webp'
 import camp from './assets/camp/base.webp'
 import campLayout from './assets/camp/layers.json'
 import outlineLayout from './assets/camp/sel/layers.json'
-import icChest from './assets/ic-chest.webp'
-import icBoss from './assets/ic-boss.webp'
-import icFoe from './assets/ic-foe.webp'
-import icMe from './assets/ic-me.webp'
 import icGate from './assets/ic-gate.webp'
-import icSpring from './assets/ic-spring.webp'
 import icStele from './assets/ic-stele.webp'
 import type { Season } from './core/calendar'
 import { BUILDINGS, HEROES } from './core/data'
 import type { BuildingGroup, ResId } from './core/types'
+import { Icon } from './icons'
 
 export const CAMP_IMAGE = camp
 /** 山寨全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
@@ -108,9 +104,6 @@ export function storyArt(key: string): { bg: string; icon?: string } {
   return { bg: camp, icon: BUILDING_IMAGE[key] ?? LANDMARK_IMAGE[key] }
 }
 
-/** 探索地图上的格子图标 */
-export const TILE_ICON = { me: icMe, foe: icFoe, boss: icBoss, chest: icChest, spring: icSpring, event: icStele, gate: icGate }
-export type TileKind = keyof typeof TILE_ICON
 
 interface SpriteDef {
   src: string
@@ -165,20 +158,7 @@ export function Sprite({ id, className, style }: { id: string; className?: strin
   )
 }
 
-// 资源小图标：手绘的简单线稿，随文字颜色变化
-const ICON: Record<ResId, React.ReactNode> = {
-  wood: <><rect x="2" y="6" width="12" height="5" rx="2.5" /><circle cx="11.5" cy="8.5" r="1" /><path d="M5 6l1-2.5" /></>,
-  grain: <><path d="M8 14V5" /><path d="M8 5c-2 0-3-1.5-3-3 2 0 3 1.5 3 3zM8 5c2 0 3-1.5 3-3-2 0-3 1.5-3 3zM8 9c-2 0-3-1.5-3-3 2 0 3 1.5 3 3zM8 9c2 0 3-1.5 3-3-2 0-3 1.5-3 3z" /></>,
-  iron: <><path d="M4.5 6h7l2.5 5H2z" /><path d="M4.5 6l1.5 5M11.5 6L10 11" /></>,
-  stone: <><path d="M8 1.5l4.5 5L8 14.5 3.5 6.5z" /><path d="M3.5 6.5h9M8 1.5v13" /></>,
-  ration: <><path d="M3 10a5 5 0 0110 0z" /><path d="M2 12.5h12M6 7.5l.5-1M9.5 7.5l.5-1" /></>,
-  core: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5a3 3 0 103 3 1.5 1.5 0 10-1.5 1.5" /></>,
-}
-
+// 资源小图标：用 icons.tsx 里自绘的那一套，随文字颜色变化
 export function ResIcon({ id }: { id: ResId }) {
-  return (
-    <svg className={`ricon r-${id}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-      {ICON[id]}
-    </svg>
-  )
+  return <Icon name={id} className={`ricon r-${id}`} />
 }

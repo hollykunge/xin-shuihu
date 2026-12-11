@@ -15,8 +15,8 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, spriteOf, storyArt, TILE_ICON,
-  tileTexture, type TileKind,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, spriteOf, storyArt,
+  tileTexture,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
 } from './art'
@@ -30,6 +30,7 @@ import { haptic } from './feel/haptics'
 import { setPref, usePrefs } from './feel/prefs'
 import { sfx, unlockAudio } from './feel/sound'
 import { installTouchFeel } from './feel/touch'
+import { Icon, type IconName, TileMark, type TileKind } from './icons'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
 interface BattleView { result: BattleResult; mapId: string; after?: string }
@@ -91,7 +92,10 @@ export default function App() {
             <nav className="tabs">
               <i className="tab-ink" style={{ left: `${(at * 100) / open.length}%`, width: `${100 / open.length}%` }} />
               {open.map(([id, name]) => (
-                <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{name}</button>
+                <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+                  <Icon name={id as IconName} />
+                  <span>{name}</span>
+                </button>
               ))}
             </nav>
           )}
@@ -180,10 +184,12 @@ function FeelToggles() {
   return (
     <div className="feel">
       <button className={p.sound ? 'on' : ''} onClick={() => { setPref('sound', !p.sound); if (!p.sound) unlockAudio() }}>
-        音效<small>{p.sound ? '开' : '关'}</small>
+        <Icon name="sound" off={!p.sound} />
+        <span>音效<small>{p.sound ? '开' : '关'}</small></span>
       </button>
       <button className={p.haptics ? 'on' : ''} onClick={() => { setPref('haptics', !p.haptics); if (!p.haptics) haptic.tap() }}>
-        震动<small>{p.haptics ? '开' : '关'}</small>
+        <Icon name="drum" off={!p.haptics} />
+        <span>震动<small>{p.haptics ? '开' : '关'}</small></span>
       </button>
     </div>
   )
@@ -256,7 +262,7 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
         <button className="visitor" onClick={onVisit}>
           <span>山门外有人等候</span>
           <b>{visitor.title}</b>
-          <small>去看看 ›</small>
+          <small>去看看<Icon name="chev" /></small>
         </button>
       )}
       <Log s={s} lines={4} />
@@ -281,9 +287,9 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
                 <span className="dim">每人 {jobRate(s, j)}/秒</span>
               </div>
               <div className="stepper">
-                <button disabled={s.jobs[j] < 1} onClick={() => act((g) => assign(g, j, -1))}>−</button>
+                <button disabled={s.jobs[j] < 1} onClick={() => act((g) => assign(g, j, -1))} aria-label="减一人"><Icon name="minus" /></button>
                 <b>{s.jobs[j]}</b>
-                <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, j, 1))}>＋</button>
+                <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, j, 1))} aria-label="加一人"><Icon name="plus" /></button>
               </div>
             </div>
           ))}
@@ -447,7 +453,7 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
     const cur = h[slot]
     return (
       <button className="gearslot" onClick={() => setPicking(slot)}>
-        {cur && ITEM_IMAGE[cur] ? <img src={ITEM_IMAGE[cur]} alt="" draggable={false} /> : <i className="empty">{slot === 'weapon' ? '兵' : '甲'}</i>}
+        {cur && ITEM_IMAGE[cur] ? <img src={ITEM_IMAGE[cur]} alt="" draggable={false} /> : <i className="empty"><Icon name={slot === 'weapon' ? 'blade' : 'armor'} /></i>}
         <span>{cur ? ITEMS[cur].name : none(slot)}<small>{cur ? statLine(ITEMS[cur].bonus) : '点此更换'}</small></span>
       </button>
     )
@@ -461,7 +467,7 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
         <div className="sheet" onClick={(e) => e.stopPropagation()}>
           <h4>{h.name} · {slot === 'weapon' ? '兵刃' : '护甲'}</h4>
           <button className={`pick ${!h[slot] ? 'on' : ''}`} onClick={() => choose(null)}>
-            <i className="empty" /><span>{none(slot)}</span>
+            <i className="empty"><Icon name={slot === 'weapon' ? 'blade' : 'armor'} /></i><span>{none(slot)}</span>
           </button>
           {options.length === 0 && <p className="dim note">库里没有可换的{slot === 'weapon' ? '兵刃' : '护甲'}，先去军械打造。</p>}
           {options.map((id) => (
@@ -476,7 +482,7 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
     )
   })()
   return (
-    <div className={`card ${h.inParty ? 'in' : ''}`} style={d && HERO_CARD_BG[d.id] ? { backgroundImage: `linear-gradient(90deg, #1b1915f2 35%, #1b1915c0), url(${HERO_CARD_BG[d.id]})` } : undefined}>
+    <div className={`card ${h.inParty ? 'in' : ''}`} style={d && HERO_CARD_BG[d.id] ? { backgroundImage: `linear-gradient(90deg, #ecdfc3f5 38%, #ecdfc3c8 70%, #ecdfc3a0), url(${HERO_CARD_BG[d.id]})` } : undefined}>
       <div className="item plain">
         {d ? <Face id={d.id} /> : <Sprite id={h.cls} className="thumb" />}
         <div>
@@ -618,8 +624,8 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
             return (
               <div key={k} className={`tile floor ${near ? 'near' : ''} ${here ? 'here' : ''}`} onClick={near ? () => go(x - e.x, y - e.y) : undefined}>
                 <i className="tex" style={{ ...tex, filter: MAP_TINT[map.id] }} />
-                {kind && <img src={TILE_ICON[kind]} className={`ticon t-${kind}`} alt="" draggable={false} />}
-                {here && <img src={TILE_ICON.me} className="ticon t-me" alt="" draggable={false} />}
+                {kind && <TileMark kind={kind} />}
+                {here && <TileMark kind="me" />}
               </div>
             )
           }))}
@@ -639,7 +645,7 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
         </div>
         {found && (
           <div key={e.steps} className="found">
-            <img src={TILE_ICON[found.kind]} alt="" />
+            <TileMark kind={found.kind} />
             <p>{found.text}</p>
           </div>
         )}
@@ -655,10 +661,10 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
           {atStart(s) ? '回寨' : '鸣金撤退'}
         </button>
         <div className="dpad">
-          <button className="u" onClick={() => go(0, -1)}>▲</button>
-          <button className="l" onClick={() => go(-1, 0)}>◀</button>
-          <button className="r" onClick={() => go(1, 0)}>▶</button>
-          <button className="d" onClick={() => go(0, 1)}>▼</button>
+          <button className="u" aria-label="向北" onClick={() => go(0, -1)}><Icon name="up" /></button>
+          <button className="l" aria-label="向西" onClick={() => go(-1, 0)}><Icon name="up" style={{ rotate: '-90deg' }} /></button>
+          <button className="r" aria-label="向东" onClick={() => go(1, 0)}><Icon name="up" style={{ rotate: '90deg' }} /></button>
+          <button className="d" aria-label="向南" onClick={() => go(0, 1)}><Icon name="up" style={{ rotate: '180deg' }} /></button>
         </div>
       </footer>
     </>
@@ -1075,7 +1081,7 @@ function CampScene({ s, onPick, picked }: { s: GameState; onPick: (spot: string)
             onClick={() => onPick(spot)}
             aria-label={spotName(spot)}
           >
-            {state === 'plan' ? <span>＋ {spotName(spot)}</span> : spotLabeled(spot) && <em>{spotName(spot)}</em>}
+            {state === 'plan' ? <span><Icon name="plus" />{spotName(spot)}</span> : spotLabeled(spot) && <em>{spotName(spot)}</em>}
           </button>
         )
       })}
@@ -1118,9 +1124,9 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
               <span className="dim">每人 {jobRate(s, job)}/秒　闲着的 {idlePop(s)} 人</span>
             </div>
             <div className="stepper">
-              <button disabled={s.jobs[job] < 1} onClick={() => act((g) => assign(g, job, -1))}>−</button>
+              <button disabled={s.jobs[job] < 1} onClick={() => act((g) => assign(g, job, -1))} aria-label="减一人"><Icon name="minus" /></button>
               <b>{s.jobs[job]}</b>
-              <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, job, 1))}>＋</button>
+              <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, job, 1))} aria-label="加一人"><Icon name="plus" /></button>
             </div>
           </div>
         )}
