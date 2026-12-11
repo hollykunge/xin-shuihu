@@ -95,6 +95,11 @@ def refs_for(kind, key=''):
     if kind in ('sprite_r', 'sprite_l'):
         return ([style_ref('hr-linchong'), style_ref('hr-wuyong')],
                 '两张附图是游戏里已有的好汉立绘，只参考它们的画风、笔触、配色和人物画法，不要照抄人物和服饰。')
+    if kind in ('ui_tex', 'ui_bar', 'ui_wide', 'ui_tall', 'icon'):  # 界面美术：参考游戏里已有的装备图和建筑图
+        return ([style_ref('it-ironSword'), style_ref('bd-forge')],
+                '两张附图是游戏里已有的装备图和建筑图，只参考它们的画风、质感、配色和描边，不要照抄内容。')
+    if kind == 'splash':
+        return [style_ref('bg-altar')], '附图是游戏里已有的一张场景图，只参考它的画风和配色，不要照抄内容。'
     return [os.path.join(CAMP, 'full.png')], '附图是游戏的山寨全景，只参考它的画风、配色和视角，不要照抄内容。'
 
 

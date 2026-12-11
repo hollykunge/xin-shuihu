@@ -58,7 +58,39 @@ def crop_aspect(im, aspect):
     return im.crop((0, y, im.width, y + h))
 
 
+def seamless(im):
+    """把一张方图做成可无缝平铺：四周换成错开半张的同一张图，中间保留原图，用平滑权重过渡"""
+    import numpy as np
+    a = np.asarray(im.convert('RGB'), dtype=np.float32)
+    h, w = a.shape[:2]
+    rolled = np.roll(a, (h // 2, w // 2), axis=(0, 1))
+    y = 1 - np.abs(np.linspace(-1, 1, h))[:, None]
+    x = 1 - np.abs(np.linspace(-1, 1, w))[None, :]
+    wgt = np.clip(np.minimum(y, x) * 2.2, 0, 1)[..., None]
+    return Image.fromarray((a * wgt + rolled * (1 - wgt)).astype('uint8'))
+
+
+# 出图后调色：(gamma, (r, g, b) 倍数)。Codex 画的木头偏黑，提亮暗部、加一点暖，对上界面色板的木色 #4a3322
+TONE = {'ui-wood': (0.75, (1.15, 1.0, 0.8)), 'ui-btn': (0.75, (1.15, 1.0, 0.8))}
+
+
+def tone(im, gamma, mul):
+    import numpy as np
+    a = np.asarray(im, dtype=np.float32) / 255
+    a[..., :3] = np.clip(a[..., :3] ** gamma * np.array(mul, dtype=np.float32), 0, 1)
+    return Image.fromarray((a * 255).astype('uint8'))
+
+
+# 界面美术的导出尺寸（长边像素）：小图标按显示尺寸的约 3 倍
+UI_CAP = {'ui-paper': 512, 'ui-wood': 512, 'ui-btn': 384, 'ui-btn-red': 384, 'ui-btn-gold': 384, 'ui-plaque': 960,
+          'ui-rod': 720, 'ui-flag': 240, 'ui-seal': 96, 'splash': 1200}
+
+
 def cap_for(key, kind, ow, oh):
+    if key in UI_CAP:
+        return UI_CAP[key]
+    if kind == 'icon':
+        return 128
     if kind in ('bg', 'camp_bg'):
         return 2048
     if kind == 'card_bg':
@@ -76,10 +108,16 @@ keys = sys.argv[1:] or [k for k in ITEMS if os.path.exists(os.path.join(HERE, 'o
 for key in keys:
     kind = ITEMS[key][0]
     src = Image.open(os.path.join(HERE, 'out', key + '.png'))
+    if key in TONE:
+        src = tone(src.convert('RGBA'), *TONE[key])
     for target in [key] + COPIES.get(key, []):
         rel = target.replace('__', '/') + '.webp'
         ow, oh = original_size(rel, kind)
-        if kind in ('bg', 'camp_bg', 'card_bg'):
+        if kind == 'ui_tex':
+            im = seamless(crop_aspect(src.convert('RGB'), 1).resize((512, 512), Image.LANCZOS))
+        elif kind == 'splash':
+            im = crop_aspect(src.convert('RGB'), 2 / 3)
+        elif kind in ('bg', 'camp_bg', 'card_bg'):
             im = crop_aspect(src.convert('RGB'), ow / oh)
         else:
             im = trim(src.convert('RGBA'))
@@ -88,6 +126,8 @@ for key in keys:
         cap = cap_for(key, kind, ow, oh)
         k = min(1.0, cap / max(im.size))
         im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
-        dst = os.path.join(REPO, 'src/assets', rel)
+        # 启动图要在脚本加载前就显示，放 public/ 下用绝对路径引用
+        dst = os.path.join(REPO, 'public' if kind == 'splash' else 'src/assets', rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         im.save(dst, 'WEBP', quality=85, method=6, alpha_quality=90)
         print(f'{rel:24s} orig {ow}x{oh} ({ow / oh:.2f}) -> {im.width}x{im.height} ({im.width / im.height:.2f}) {os.path.getsize(dst) // 1024}KB')

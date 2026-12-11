@@ -15,10 +15,9 @@
   --wood: #4a3322;
   --wood-dark: #2b1d13;
   --bronze: #b98a3c;
-  /* 宣纸纤维：一小块噪点平铺，叠在纸色上 */
-  --paper-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .22 0 0 0 .5 -.18'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-  /* 木纹 */
-  --wood-tex: repeating-linear-gradient(176deg, #ffffff06 0 2px, transparent 2px 7px, #00000014 7px 8px, transparent 8px 13px);
+  /* 宣纸、木纹：Codex 画的可平铺材质（art-src/spec.py 的 ui-paper、ui-wood）。用的地方都在后面垫着原来的颜色渐变，图没加载出来时兜底 */
+  --paper-tex: url("./assets/ui-paper.webp");
+  --wood-tex: url("./assets/ui-wood.webp");
   /* 墨底的淡淡晕染 */
   --ink-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .45 0 0 0 0 .3 0 0 0 .22 -.06'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   font-family: 'Songti SC', 'STKaiti', 'Kaiti SC', 'Noto Serif SC', 'Source Han Serif SC', STSong, serif;
@@ -88,8 +87,8 @@ h2 {
 }
 h2::before {
   content: ''; position: absolute; left: 2px; top: 5px; width: 18px; height: 18px;
-  background: var(--accent); border-radius: 2px; transform: rotate(-4deg);
-  box-shadow: inset 0 0 0 2px #e9b7a3, inset 0 0 0 3.5px var(--accent), 0 1px 2px #000a;
+  background: url("./assets/ui-seal.webp") center / contain no-repeat; transform: rotate(-4deg);
+  filter: drop-shadow(0 1px 2px #000a);
 }
 h2::after {
   content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
@@ -100,45 +99,36 @@ h2::after {
 h2 small { font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--dim); }
 .note { margin: 8px 0; font-size: 13px; line-height: 1.5; }
 
-/* 按钮：钉在木架上的一块实木牌——木纹、两头各一颗铜钉、底下一道厚边，按下时下沉 */
+/* 按钮：钉在木架上的一块实木牌（ui-btn），两头各一颗铜钉，按下时下沉。
+   九宫格：上下各切一半、左右各切 13%，铜钉整颗落在四个角块里只缩放不拉伸；中间那段横向拉长，木纹本来就是横的。
+   角块的显示宽度 ≈ 0.13 × 图的宽高比 × 按钮高度，按常见的 44px 高调好，大按钮另调 */
 button {
   font: inherit; font-weight: 600; color: #f1e4c6;
-  min-height: 44px; padding: 6px 18px;
-  background:
-    radial-gradient(circle at 7px 50%, #f3d58a 0 1.6px, #6b4c1c 2.2px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 7px) 50%, #f3d58a 0 1.6px, #6b4c1c 2.2px, transparent 2.8px),
-    var(--wood-tex),
-    linear-gradient(#6a4a30, #4d3421 55%, #3b2718);
-  border: 1px solid #1c120a; border-radius: 4px;
-  box-shadow: inset 0 1px 0 #f3dcb22e, inset 0 0 0 1px #8a643f55, 0 3px 0 #1a0f08, 0 4px 8px #0008;
-  text-shadow: 0 1px 1px #000;
+  min-height: 44px; padding: 6px 20px;
+  background: none;
+  border: 0 solid transparent; border-radius: 4px;
+  border-image: url("./assets/ui-btn.webp") 50% 13% fill / 50% 26px / 0 stretch;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 1px #000c) drop-shadow(0 3px 5px #0007);
+  text-shadow: 0 1px 1px #000, 0 0 4px #000a;
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-  transition: background 0.15s, transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
+  transition: transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 /* 按下态由脚本加 .pressed：滑动列表时不会误亮；按下略缩、松手回弹 */
-button.pressed:not(:disabled) { transform: translateY(3px) scale(0.97); box-shadow: inset 0 2px 4px #0009, 0 0 0 #000; filter: brightness(0.9); transition-duration: 0.05s; }
-button:disabled { opacity: 0.5; filter: grayscale(0.8) brightness(0.75); box-shadow: inset 0 1px 0 #ffffff0a, 0 1px 0 #0008; }
+button.pressed:not(:disabled) { transform: translateY(2px) scale(0.97); filter: brightness(0.86) drop-shadow(0 1px 1px #000c); transition-duration: 0.05s; }
+button:disabled { opacity: 0.55; filter: grayscale(0.8) brightness(0.8); }
 button small { font-size: 11px; font-weight: 400; color: #d2bf98; margin-top: 1px; }
-/* 朱漆牌：要紧的操作 */
-button.accent {
-  background:
-    radial-gradient(circle at 7px 50%, #f3d58a 0 1.6px, #6b4c1c 2.2px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 7px) 50%, #f3d58a 0 1.6px, #6b4c1c 2.2px, transparent 2.8px),
-    linear-gradient(#c23e24, #9a2c18 55%, #75200f);
-  border-color: #3a0d05; color: #fff1dc;
-  box-shadow: inset 0 1px 0 #ffd6b84a, inset 0 0 0 1px #e8a24a66, 0 3px 0 #3a0d05, 0 4px 8px #0008;
-}
+/* 朱漆金边牌（ui-btn-red）：要紧的操作 */
+button.accent { border-image-source: url("./assets/ui-btn-red.webp"); border-image-width: 50% 24px; color: #fff1dc; text-shadow: 0 1px 1px #4a0d05, 0 0 4px #4a0d05aa; }
 button.accent small { color: #f6cdb5; }
-/* 杏黄牌：选中、出战中 */
-button.on {
-  background:
-    radial-gradient(circle at 7px 50%, #fff3c4 0 1.6px, #6b4c1c 2.2px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 7px) 50%, #fff3c4 0 1.6px, #6b4c1c 2.2px, transparent 2.8px),
-    linear-gradient(#e7b54c, #c9922c 55%, #a8741c);
-  border-color: #4a300c; color: #2a1a08; text-shadow: 0 1px 0 #f7dc9a;
-  box-shadow: inset 0 1px 0 #fff3c480, 0 3px 0 #4a300c, 0 0 10px #d9a43a55;
-}
+/* 杏黄漆牌（ui-btn-gold）：选中、出战中 */
+button.on { border-image-source: url("./assets/ui-btn-gold.webp"); border-image-width: 50% 21px; color: #2a1a08; text-shadow: 0 1px 0 #f7dc9a; filter: drop-shadow(0 2px 1px #000c) drop-shadow(0 0 6px #d9a43a66); }
 button.on small { color: #4a3214; }
+button.big { border-image-width: 50% 31px; }
+button.big.accent { border-image-width: 50% 30px; }
+button.big.on { border-image-width: 50% 26px; }
+/* 不该长成木牌的按钮：透明字按钮、地点热区、标签栏、加减铜钱、来客榜文 */
+button.ghost, .spot, .tabs button, .stepper button, .visitor { border-image: none; filter: none; }
 button.big { flex: 1; min-height: 54px; font-size: 17px; letter-spacing: 0.3em; }
 button.ghost { display: block; margin: 32px auto 0; border: none; background: none; box-shadow: none; color: var(--dim); font-size: 12px; font-weight: 400; min-height: 32px; }
 .row { display: flex; gap: 10px; }
@@ -159,7 +149,7 @@ section > .item, .card, .sheet, .dialog, .found, .visitor {
 }
 section > .item {
   padding: 10px 10px; margin-bottom: 9px; border: 1px solid #7a5d36; border-radius: 2px;
-  background: var(--paper-tex) 0 0 / 160px, linear-gradient(100deg, #f1e6cd, var(--paper) 60%, #e2d1ad);
+  background: var(--paper-tex) 0 0 / 256px, linear-gradient(100deg, #f1e6cd, var(--paper) 60%, #e2d1ad);
   box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px #b8986455, 0 2px 0 #0006, 0 4px 10px #0007;
 }
 section > .item.locked { filter: saturate(0.6) brightness(0.88); }
@@ -177,7 +167,7 @@ em { font-style: normal; font-weight: 400; font-size: 11px; color: var(--dim); m
 
 .card {
   padding: 12px; margin-bottom: 12px; border: 1px solid #7a5d36; border-radius: 2px;
-  background: var(--paper-tex) 0 0 / 160px, linear-gradient(100deg, #f1e6cd, var(--paper) 60%, #e2d1ad);
+  background: var(--paper-tex) 0 0 / 256px, linear-gradient(100deg, #f1e6cd, var(--paper) 60%, #e2d1ad);
   box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px #b8986455, 0 2px 0 #0006, 0 4px 10px #0007;
 }
 /* 出战的好汉：卡片右上角压一枚朱印 */
@@ -207,7 +197,7 @@ input[type='range']:disabled { opacity: 0.4; }
 /* 底部标签栏：一条木栅，每格一枚自绘图标；当前那格挂一面杏黄牙旗，换页时旗子滑过去 */
 .tabs {
   position: relative; display: flex; padding-bottom: env(safe-area-inset-bottom);
-  background: var(--wood-tex), linear-gradient(#4d3421, #2b1d13);
+  background: var(--wood-tex) 0 0 / 256px, linear-gradient(#4d3421, #2b1d13);
   border-top: 2px solid #1a0f08; box-shadow: inset 0 1px 0 #8a643f88, 0 -4px 12px #0009;
 }
 .tabs button {
@@ -215,19 +205,19 @@ input[type='range']:disabled { opacity: 0.4; }
   font-size: 13px; letter-spacing: 0.3em; text-indent: 0.3em; color: #c8b48c; background: none; box-shadow: none;
   transition: color 0.2s, transform 0.2s;
 }
-.tabs button .icon { width: 24px; height: 24px; filter: drop-shadow(0 1px 1px #000); }
+.tabs button .icon { width: 26px; height: 26px; filter: drop-shadow(0 1px 1px #000); }
+.tabs button:not(.on) .icon.bm { filter: saturate(0.75) brightness(0.85) drop-shadow(0 1px 1px #000); }
 .tabs button.on { color: #2a1a08; background: none; box-shadow: none; text-shadow: none; transform: translateY(-2px); }
-.tabs button.on .icon { filter: none; }
+.tabs button.on .icon { filter: drop-shadow(0 1px 1px #0006); }
 .tabs button.pressed { transform: scale(0.94); box-shadow: none; filter: none; }
 .tab-ink { position: absolute; top: -8px; bottom: calc(env(safe-area-inset-bottom) + 2px); pointer-events: none; transition: left 0.3s cubic-bezier(0.3, 1.3, 0.5, 1); }
-/* 杏黄旗面：上头一根旗杆横木，底边一排牙子 */
+/* 杏黄牙旗（ui-flag）挂在一根两头包铜的横杆（ui-rod）上 */
 .tab-ink::before {
-  content: ''; position: absolute; left: 16%; right: 16%; top: 4px; bottom: 0;
-  background: var(--paper-tex) 0 0 / 160px, linear-gradient(#f0c35a, #d9a43a 60%, #c48a22);
-  clip-path: polygon(0 0, 100% 0, 100% 88%, 87.5% 100%, 75% 88%, 62.5% 100%, 50% 88%, 37.5% 100%, 25% 88%, 12.5% 100%, 0 88%);
+  content: ''; position: absolute; left: 18%; right: 18%; top: 4px; bottom: 0;
+  background: url("./assets/ui-flag.webp") center / 100% 100% no-repeat, linear-gradient(#f0c35a, #d9a43a 60%, #c48a22) center / 80% 90% no-repeat;
   filter: drop-shadow(0 2px 2px #0008);
 }
-.tab-ink::after { content: ''; position: absolute; left: 10%; right: 10%; top: 1px; height: 5px; border-radius: 3px; background: linear-gradient(#7a5326, #3b2412); box-shadow: 0 1px 2px #000; }
+.tab-ink::after { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 8px; border-image: url("./assets/ui-rod.webp") 0 10% fill / 0 9px; filter: drop-shadow(0 1px 1px #000); }
 /* 切页：新页从切换方向滑入淡入 */
 .scroll.enter-r { animation: page-r 0.26s ease-out backwards; }
 .scroll.enter-l { animation: page-l 0.26s ease-out backwards; }
@@ -260,6 +250,13 @@ input[type='range']:disabled { opacity: 0.4; }
 .t-gate { color: #5a3a1c; background: radial-gradient(circle at 40% 35%, #f6dc95, #c9922c); }
 .t-me { inset: 0; z-index: 3; color: var(--gold); background: none; border: none; box-shadow: none; filter: drop-shadow(0 0 4px #000) drop-shadow(0 0 2px #000); animation: bob 1.6s ease-in-out infinite; }
 .t-me .icon { width: 86%; height: 86%; }
+/* 位图标记：不要圆印底，直接立一个物件；敌人、头目带一圈红光，一眼分得出 */
+.ticon.bm { inset: 6%; background: none; border: none; box-shadow: none; border-radius: 0; filter: drop-shadow(0 2px 2px #000) drop-shadow(0 0 2px #000a); }
+.ticon.bm .icon { width: 100%; height: 100%; }
+.t-foe.bm { filter: drop-shadow(0 0 3px #e0442acc) drop-shadow(0 2px 2px #000); }
+.t-boss.bm { inset: 0; filter: drop-shadow(0 0 5px #ff5a32) drop-shadow(0 2px 2px #000); }
+.t-me.bm { inset: -4%; filter: drop-shadow(0 0 4px #000) drop-shadow(0 0 2px #000); }
+.t-me.bm .icon { width: 100%; height: 100%; }
 .tile.here::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--gold); background: #c9a45c22; z-index: 1; }
 .tile.here .ticon:not(.t-me) { opacity: 0.35; }
 @keyframes bob { 50% { transform: translateY(-8%); } }
@@ -272,11 +269,12 @@ input[type='range']:disabled { opacity: 0.4; }
 .pad {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px);
-  border-top: 2px solid #1a0f08; background: var(--wood-tex), linear-gradient(#3b2718, #24170e);
+  border-top: 2px solid #1a0f08; background: var(--wood-tex) 0 0 / 256px, linear-gradient(#3b2718, #24170e);
   box-shadow: inset 0 1px 0 #8a643f88;
 }
 .dpad { display: grid; grid-template: repeat(2, 48px) / repeat(3, 52px); gap: 5px; }
-.dpad button { padding: 0; min-height: 0; background: var(--wood-tex), linear-gradient(#6a4a30, #4d3421 55%, #3b2718); }
+/* 方向键是方块，钉不下两颗铜钉：用木纹板 */
+.dpad button { padding: 0; min-height: 0; border: 1px solid #1c120a; border-image: none; background: var(--wood-tex) 0 0 / 256px, linear-gradient(#6a4a30, #4d3421 55%, #3b2718); box-shadow: inset 0 1px 0 #f3dcb22e, inset 0 0 0 1px #8a643f55, 0 3px 0 #1a0f08; }
 .dpad button .icon { width: 18px; height: 18px; }
 .dpad .u { grid-area: 1 / 2; }
 .dpad .l { grid-area: 2 / 1; }
@@ -285,7 +283,12 @@ input[type='range']:disabled { opacity: 0.4; }
 
 /* 图片元素 */
 .icon { display: block; flex-shrink: 0; }
-.ricon { width: 17px; height: 17px; align-self: center; color: var(--ink); --icon-cut: #ecdfc3; }
+/* Codex 画的位图图标（src/art.tsx 的 ICON_IMAGE）；关掉时去色、盖一道朱砂斜线 */
+.icon.bm { position: relative; }
+.icon.bm img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.icon.bm svg { position: absolute; inset: -6%; width: 112%; height: 112%; color: #d2422a; filter: drop-shadow(0 0 1px #000); }
+.icon.bm.off img { filter: grayscale(1) brightness(0.75); opacity: 0.7; }
+.ricon { width: 18px; height: 18px; align-self: center; color: var(--ink); --icon-cut: #ecdfc3; }
 .r-wood { color: #6b4422; } .r-grain { color: #8a6a12; } .r-iron { color: #3b4650; }
 .r-stone { color: #8a5a12; } .r-ration { color: #7a4a26; } .r-core { color: var(--accent); }
 .banner {
@@ -386,7 +389,7 @@ button.wide { width: 100%; margin-top: 10px; }
 .nightart .bld { animation: none; }
 .night { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: linear-gradient(#3b4f8c, #42558a 55%, #34467c); mix-blend-mode: multiply; transition: opacity 1.2s linear; }
 .crewlayer { position: absolute; inset: 0; z-index: 95; pointer-events: none; transition: filter 1.2s linear; }
-.almanac { position: absolute; left: 10px; top: 8px; z-index: 200; padding: 1px 8px 1px 10px; font-size: 11px; font-weight: 600; line-height: 18px; letter-spacing: 0.2em; color: var(--ink); background: var(--paper-tex) 0 0 / 160px, #ecdfc3e6; border-left: 3px solid var(--accent); border-radius: 1px; box-shadow: 0 2px 4px #0009; pointer-events: none; }
+.almanac { position: absolute; left: 10px; top: 8px; z-index: 200; padding: 1px 8px 1px 10px; font-size: 11px; font-weight: 600; line-height: 18px; letter-spacing: 0.2em; color: var(--ink); background: var(--paper-tex) 0 0 / 256px, #ecdfc3e6; border-left: 3px solid var(--accent); border-radius: 1px; box-shadow: 0 2px 4px #0009; pointer-events: none; }
 /* 干活的小人：外层脚底定位；里面依次是左右挪动、转身、砸中一沉、换帧。全部用 transform/translate/scale 动画，不占主线程 */
 .crew { position: absolute; display: block; pointer-events: none; animation: crew-in 1.6s ease-in both; }
 .crew i { position: absolute; inset: 0; display: block; }
@@ -415,7 +418,7 @@ button.wide { width: 100%; margin-top: 10px; }
 /* 来客：贴在山门上的一张榜文，朱红边框，轻轻晃 */
 .visitor {
   width: 100%; margin-bottom: 12px; flex-direction: row; justify-content: space-between; gap: 10px; padding: 8px 14px;
-  background: var(--paper-tex) 0 0 / 160px, var(--paper); border: 1px solid #5e1d11; border-radius: 2px; text-shadow: none;
+  background: var(--paper-tex) 0 0 / 256px, var(--paper); border: 1px solid #5e1d11; border-radius: 2px; text-shadow: none;
   box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 5px var(--accent), 0 3px 0 #0008, 0 0 14px #d9a43a44;
   animation: pulse 2.4s ease-in-out infinite;
 }
@@ -425,7 +428,7 @@ button.wide { width: 100%; margin-top: 10px; }
 .visitor small .icon { width: 14px; height: 14px; }
 @keyframes pulse { 50% { box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 5px var(--accent), 0 3px 0 #0008, 0 0 20px #d9a43a88; } }
 
-.found { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 12px; background: var(--paper-tex) 0 0 / 160px, var(--paper); border: 1px solid #7a5d36; border-radius: 2px; box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px #b8986455, 0 3px 8px #0008; animation: fadein 0.4s ease; }
+.found { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 12px; background: var(--paper-tex) 0 0 / 256px, var(--paper); border: 1px solid #7a5d36; border-radius: 2px; box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px #b8986455, 0 3px 8px #0008; animation: fadein 0.4s ease; }
 .found .ticon { position: relative; inset: auto; width: 44px; height: 44px; flex-shrink: 0; }
 .found p { margin: 0; font-size: 13px; line-height: 1.5; }
 
@@ -438,8 +441,8 @@ button.wide { width: 100%; margin-top: 10px; }
 .storytext { flex: 1; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 14px) 22px 12px; }
 .storyart + .storytext { padding-top: 6px; }
 .storytext h3 { position: relative; margin: 4px 0 16px; padding-left: 34px; font-size: 24px; font-weight: 700; letter-spacing: 0.3em; color: var(--gold); }
-.storytext h3::before { content: ''; position: absolute; left: 0; top: 4px; width: 24px; height: 24px; background: var(--accent); border-radius: 2px; transform: rotate(-5deg); box-shadow: inset 0 0 0 2px #e9b7a3, inset 0 0 0 4px var(--accent), 0 1px 3px #000a; }
-.storytext > small { display: inline-block; padding: 1px 8px; font-size: 12px; letter-spacing: 0.3em; color: var(--ink); background: var(--paper-tex) 0 0 / 160px, var(--paper); border-radius: 1px; }
+.storytext h3::before { content: ''; position: absolute; left: 0; top: 4px; width: 24px; height: 24px; background: url("./assets/ui-seal.webp") center / contain no-repeat; transform: rotate(-5deg); filter: drop-shadow(0 1px 3px #000a); }
+.storytext > small { display: inline-block; padding: 1px 8px; font-size: 12px; letter-spacing: 0.3em; color: var(--ink); background: var(--paper-tex) 0 0 / 256px, var(--paper); border-radius: 1px; }
 .storytext p { margin: 0 0 14px; line-height: 1.85; opacity: 0; animation: appear 0.9s ease forwards; }
 @keyframes appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .story .pad { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -460,8 +463,10 @@ button.wide { width: 100%; margin-top: 10px; }
 .sheet-bg { position: absolute; inset: 0; z-index: 400; display: flex; align-items: flex-end; background: linear-gradient(#0002 30%, #000a 70%); animation: fade 0.2s both; }
 .sheet {
   position: relative; width: 100%; max-height: 75%; overflow-y: auto; padding: 22px 16px calc(14px + env(safe-area-inset-bottom));
-  background: var(--paper-tex) 0 0 / 160px, linear-gradient(#f1e6cd, var(--paper) 40%, #e2d1ad);
-  border-top: 8px solid #3b2412; box-shadow: 0 -1px 0 #8a643f, 0 -6px 18px #000c; border-radius: 0;
+  background: var(--paper-tex) 0 0 / 256px, linear-gradient(#f1e6cd, var(--paper) 40%, #e2d1ad);
+  /* 上沿一根卷轴木杆（ui-rod）：只用图的两头铜帽做角块，中间杆身横向拉长 */
+  border: 0 solid #3b2412; border-top-width: 14px; border-image: url("./assets/ui-rod.webp") 100% 8% 0 / 14px 24px 0 / 0 stretch;
+  box-shadow: 0 -6px 18px #000c; border-radius: 0;
   animation: sheet-up 0.25s ease-out both;
 }
 .sheet::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: linear-gradient(#00000030, transparent); }
@@ -490,12 +495,16 @@ button.wide { width: 100%; margin-top: 10px; }
 .dialog-bg { position: absolute; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 24px; background: #000b; animation: fade 0.18s both; }
 .dialog {
   position: relative; width: 100%; max-width: 320px; padding: 26px 20px 18px; text-align: center;
-  background: var(--paper-tex) 0 0 / 160px, linear-gradient(#f1e6cd, var(--paper) 50%, #e2d1ad);
+  background: var(--paper-tex) 0 0 / 256px, linear-gradient(#f1e6cd, var(--paper) 50%, #e2d1ad);
   border: 1px solid #7a5d36; border-radius: 1px;
-  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px #8a643f88, 0 -6px 0 -1px #3b2412, 0 6px 0 -1px #3b2412, 0 18px 40px #000c;
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px #8a643f88, 0 18px 40px #000c;
   animation: dialog-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
-.dialog-seal { position: absolute; left: 50%; top: -17px; width: 36px; height: 36px; font-style: normal; font-size: 20px; font-weight: 700; line-height: 36px; color: #fbe6d8; background: var(--accent); border-radius: 2px; transform: translateX(-50%) rotate(-5deg); box-shadow: inset 0 0 0 2px #f0b9a3, inset 0 0 0 3.5px var(--accent), 0 2px 6px #000a; }
+/* 告示上下各压一根卷轴木杆（ui-rod） */
+.dialog::before, .dialog::after { content: ''; position: absolute; left: -12px; right: -12px; height: 14px; border-image: url("./assets/ui-rod.webp") 0 8% fill / 0 24px; filter: drop-shadow(0 2px 2px #0009); }
+.dialog::before { top: -8px; }
+.dialog::after { bottom: -8px; }
+.dialog-seal { position: absolute; left: 50%; top: -17px; width: 36px; height: 36px; font-style: normal; font-size: 20px; font-weight: 700; line-height: 36px; z-index: 1; color: #fbe6d8; background: url("./assets/ui-seal.webp") center / contain no-repeat; transform: translateX(-50%) rotate(-5deg); filter: drop-shadow(0 2px 3px #000a); }
 .dialog h3 { margin: 8px 0 10px; font-size: 19px; font-weight: 700; letter-spacing: 0.3em; color: var(--ink); }
 .dialog p { margin: 0 0 18px; font-size: 14px; line-height: 1.7; color: var(--text); }
 .dialog .row button { min-height: 46px; letter-spacing: 0.15em; }
@@ -521,13 +530,15 @@ button.wide { width: 100%; margin-top: 10px; }
 
 /* 顶部资源栏：一块横木匾，上面钉着一排宣纸签，每张写一种资源 */
 .resbar:not(.scene-head) {
-  gap: 6px; padding-left: 10px; padding-right: 10px; position: relative; z-index: 5;
-  background: var(--wood-tex), linear-gradient(#4d3421, #2b1d13);
-  border-bottom: 2px solid #1a0f08; box-shadow: inset 0 -1px 0 #8a643f88, 0 4px 12px #000a;
+  gap: 6px; padding-left: 14px; padding-right: 14px; padding-bottom: 12px; position: relative; z-index: 5;
+  background: var(--wood-tex) 0 0 / 256px, linear-gradient(#4d3421, #2b1d13);
+  /* 一块雕回纹、包铜角的横木匾（ui-plaque），九宫格拉伸：四角铜角不变形 */
+  border: 0 solid #1a0f08; border-image: url("./assets/ui-plaque.webp") 22% 6% fill / 10px 13px / 0 stretch;
+  box-shadow: 0 4px 12px #000a;
 }
 .resbar:not(.scene-head) .res {
   padding: 2px 8px 2px 5px; gap: 4px; align-items: center; color: var(--ink); text-shadow: none;
-  background: var(--paper-tex) 0 0 / 160px, linear-gradient(#f1e6cd, #dfcca6);
+  background: var(--paper-tex) 0 0 / 256px, linear-gradient(#f1e6cd, #dfcca6);
   border-radius: 1px; box-shadow: inset 0 0 0 1px #8a643f66, 0 2px 0 #1a0f08, 0 2px 4px #0008;
   clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
 }

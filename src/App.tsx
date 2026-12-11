@@ -15,7 +15,7 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ResIcon, Sprite, spriteOf, storyArt,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
   tileTexture,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
@@ -30,7 +30,7 @@ import { haptic } from './feel/haptics'
 import { setPref, usePrefs } from './feel/prefs'
 import { sfx, unlockAudio } from './feel/sound'
 import { installTouchFeel } from './feel/touch'
-import { Icon, type IconName, TileMark, type TileKind } from './icons'
+import { Icon, type IconName, ResIcon, TileMark, type TileKind } from './icons'
 
 type Tab = 'camp' | 'heroes' | 'forge' | 'gate'
 interface BattleView { result: BattleResult; mapId: string; after?: string }

@@ -10,8 +10,7 @@ import icGate from './assets/ic-gate.webp'
 import icStele from './assets/ic-stele.webp'
 import type { Season } from './core/calendar'
 import { BUILDINGS, HEROES } from './core/data'
-import type { BuildingGroup, ResId } from './core/types'
-import { Icon } from './icons'
+import type { BuildingGroup } from './core/types'
 
 export const CAMP_IMAGE = camp
 /** 山寨全景的各层图片，以及它们在画面里的位置（左、上、宽，均为百分比） */
@@ -158,7 +157,3 @@ export function Sprite({ id, className, style }: { id: string; className?: strin
   )
 }
 
-// 资源小图标：用 icons.tsx 里自绘的那一套，随文字颜色变化
-export function ResIcon({ id }: { id: ResId }) {
-  return <Icon name={id} className={`ricon r-${id}`} />
-}

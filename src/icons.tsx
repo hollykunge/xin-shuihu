@@ -3,6 +3,8 @@
 // 需要时由 CSS 染成杏黄、朱砂、铜色。题材取宋代山寨：柴捆、稻穗、铁锭、方孔钱、包袱、令旗、
 // 寨栅、头巾、朴刀、锣鼓、杏黄旗、宝箱、茅屋、石碑、将盔、渔船。
 import type { CSSProperties, ReactNode } from 'react'
+import { ICON_IMAGE } from './icon-art'
+import type { ResId } from './core/types'
 
 const S = { fill: 'currentColor', stroke: 'none' } as const
 
@@ -218,6 +220,18 @@ const ICONS = {
 export type IconName = keyof typeof ICONS
 
 export function Icon({ name, className, style, off }: { name: IconName; className?: string; style?: CSSProperties; off?: boolean }) {
+  const src = ICON_IMAGE[name]
+  if (src) {
+    // 有 Codex 画的位图就用位图；关掉时去色，再盖一道斜墨
+    return (
+      <span className={`icon bm i-${name}${off ? ' off' : ''}${className ? ` ${className}` : ''}`} style={style} aria-hidden>
+        <img src={src} alt="" draggable={false} />
+        {off && (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">{ICONS.off}</svg>
+        )}
+      </span>
+    )
+  }
   return (
     <svg
       className={`icon i-${name}${className ? ` ${className}` : ''}`}
@@ -236,12 +250,17 @@ export function Icon({ name, className, style, off }: { name: IconName; classNam
   )
 }
 
-/** 探索地图上的格子标记：一枚圆印，里面是对应的图标 */
+// 资源小图标
+export function ResIcon({ id }: { id: ResId }) {
+  return <Icon name={id} className={`ricon r-${id}`} />
+}
+
+/** 探索地图上的格子标记：有位图时直接立一个物件，没有时是一枚圆印、里面是自绘图标 */
 export type TileKind = 'me' | 'foe' | 'boss' | 'chest' | 'spring' | 'event' | 'gate'
 const TILE_GLYPH: Record<TileKind, IconName> = { me: 'me', foe: 'foe', boss: 'boss', chest: 'chest', spring: 'spring', event: 'event', gate: 'gatehouse' }
 export function TileMark({ kind, className }: { kind: TileKind; className?: string }) {
   return (
-    <span className={`ticon t-${kind}${className ? ` ${className}` : ''}`}>
+    <span className={`ticon t-${kind}${ICON_IMAGE[TILE_GLYPH[kind]] ? ' bm' : ''}${className ? ` ${className}` : ''}`}>
       <Icon name={TILE_GLYPH[kind]} />
     </span>
   )

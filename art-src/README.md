@@ -19,6 +19,16 @@ Python 依赖：Pillow、numpy、scipy。
 - `review.py`：把几张图拼在一起，方便对比。
 - `camp.py <out.png> [git-rev]`：按游戏的方式把山寨全景全部建成的样子渲染成一张图。
 
+## 界面美术（水浒风第二版）
+
+`spec.py` 里 `ui-*`、`res-*`、`tab-*`、`mk-*`、`splash` 这几组是界面用的位图，同样由 `run.py` 生成、`apply.py` 导出：
+
+- `ui_tex`（`ui-paper`、`ui-wood`）：满幅材质，导出时裁成方图、缩到 512 并做成可无缝平铺；`ui-wood`、`ui-btn` 导出时按 `apply.py` 的 `TONE` 提亮调暖。
+- `ui_bar` / `ui_wide` / `ui_tall`（木牌按钮、木匾、卷轴杆、牙旗）：透明底，在 `src/index.css` 里当 `border-image` 九宫格用。
+- `icon`（资源、标签栏、地图标记、锣鼓、朱印）：透明底，按显示尺寸约 3 倍导出（128 像素）。图标名和位图的对应在 `src/icon-art.ts`，没有位图的图标退回 `src/icons.tsx` 里的 SVG。
+- `splash`：启动图，导出到 `public/splash.webp`（脚本加载前就要显示，`index.html` 用绝对路径引用）。
+- 检查：`python review.py <拼图.png> --solo key ...`，深底、浅底各看一遍，外加 40/26/17 像素的小样。
+
 ## 山寨全景（`camp2/`，现用）
 
 游戏里的山寨全景是 `camp2/`：照片级写实、水泊环绕的孤岛（画风样张 `concept.png` 是 `run.py camp_concept_i` 出的候选 I）。
