@@ -22,7 +22,9 @@ img { -webkit-user-drag: none; user-select: none; }
 button, select, input { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 :focus-visible { outline: 1px solid #c9a45c88; outline-offset: 1px; }
 button:focus:not(:focus-visible) { outline: none; }
-.scroll, .storytext, .sheet, .blog { overscroll-behavior: contain; touch-action: pan-y; }
+/* 列表滑到头就停住：WKWebView 里 overflow 滚动区域默认会像网页一样橡皮筋回弹、露出底色，
+   contain 只能挡住带动整页，none 才能连这一下回弹也去掉（iOS 16+ 的 Safari / WKWebView 支持） */
+.scroll, .storytext, .sheet, .blog { overscroll-behavior: none; touch-action: pan-y; }
 /* 手游里看不到滚动条 */
 * { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -40,7 +42,7 @@ button:focus:not(:focus-visible) { outline: none; }
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
-.scroll { flex: 1; overflow-y: auto; padding: 12px 14px 20px; -webkit-overflow-scrolling: touch; }
+.scroll { flex: 1; overflow-y: auto; padding: 12px 14px 20px; }
 
 /* 顶部资源栏 */
 .resbar {
