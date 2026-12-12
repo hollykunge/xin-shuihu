@@ -310,3 +310,9 @@ button.u3-go:disabled { filter: saturate(0.4) brightness(0.8); opacity: 1; }
 .u3-gate .route .stop .icon { width: 62%; height: 62%; }
 .u3-gate .route .stop b { font-size: 24px; font-weight: 900; color: #f6cf6a; text-shadow: 0 1px 0 #000; }
 .u3-gate .route .stop.s-boss { background: radial-gradient(circle, #b8301f 58%, transparent 60%), var(--u3-orb) center / contain no-repeat; filter: drop-shadow(0 0 8px #ff5a32) drop-shadow(0 2px 3px #000c); }
+
+/* 底部导航不要圆形底：只留图标和字；当前那格图标放大一点、发暖光 */
+.tabs .orb, .tabs button.on .orb { background: none; border: none; box-shadow: none; filter: drop-shadow(0 2px 2px #000c); }
+.tabs .orb .icon { width: 88%; height: 88%; }
+.tabs button.on .orb { transform: translateY(-3px) scale(1.08); filter: drop-shadow(0 0 6px #ffb347) drop-shadow(0 2px 2px #000c); }
+.tabs button:not(.on) .orb { opacity: 0.9; }
