@@ -280,6 +280,9 @@ function SpecLine({ spec }: { spec: SpecId }) {
 
 // ---------- 山寨 ----------
 
+/** 寨主像（Codex 按效果图画的 ui3-chief）；还没画好时头像圈里留空 */
+const CHIEF_PORTRAIT = Object.values(import.meta.glob<string>('./assets/ui3-chief.webp', { eager: true, import: 'default' }))[0]
+
 function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Tab) => void }) {
   const [place, setPlace] = useState<string | null>(null)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
@@ -291,7 +294,7 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
         {/* 全景顶上：寨主信息（寨名、声望）、替天行道旗、一行资源 */}
         {s.seized && <div className="camphead">
           <div className="who">
-            <span className="avatar" aria-hidden>梁</span>
+            <span className="avatar" aria-hidden>{CHIEF_PORTRAIT && <img src={CHIEF_PORTRAIT} alt="" draggable={false} />}</span>
             <div>
               <b>梁山泊</b>
               <small>声望 <i>{fame(s)}</i></small>

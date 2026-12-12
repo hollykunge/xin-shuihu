@@ -126,3 +126,5 @@
 .campscene.full .camphead { background: linear-gradient(#0a0f1c, #0d1424); }
 .campscene.full .campframe { height: 100%; }
 .campscene.full .floats { top: calc(var(--u3-headh) + 10px); }
+.camphead .avatar img { position: absolute; inset: 9px; width: calc(100% - 18px); height: calc(100% - 18px); z-index: -1; border-radius: 50%; object-fit: cover; object-position: 50% 15%; }
+.camphead .avatar::before { background: radial-gradient(circle at 40% 30%, #2a3550, #0d1424 75%); }
