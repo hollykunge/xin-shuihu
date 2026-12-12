@@ -15,7 +15,7 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
   tileTexture,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
@@ -480,6 +480,11 @@ function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
 
 // ---------- 好汉 ----------
 
+/** 无名好汉按职业用的半身像（Codex 画的 cls-*） */
+const CLASS_PORTRAIT: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./assets/cls-*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('cls-') + 4, -5), v]),
+)
+
 function HeroesTab({ s }: { s: GameState }) {
   const f = fame(s)
   const reach = heroesInReach(s)
@@ -488,9 +493,7 @@ function HeroesTab({ s }: { s: GameState }) {
   const full = s.heroes.length >= cap
   return (
     <>
-      <Section title="众好汉" right={`出战 ${party(s).length} / ${BALANCE.partySize}`}>
-        {s.heroes.length === 0 ? <p className="dim note">聚义厅里还没有好汉。</p> : <HeroGrid s={s} />}
-      </Section>
+      {s.heroes.length === 0 ? <p className="dim note">聚义厅里还没有好汉。</p> : <HeroGrid s={s} />}
       <Section title="江湖名望" right={`${f}`}>
         <p className="dim note">
           好汉的声望、关寨和酒店、打下的地方都会给梁山泊添名望。名望越高，流民来得越勤，名气大的好汉也越肯上山，还会自己找上门来。
@@ -509,7 +512,7 @@ function HeroesTab({ s }: { s: GameState }) {
       <Section title="招募无名好汉">
         {CLASS_ORDER.map((c) => (
           <div key={c} className="item">
-            <Sprite id={c} className="thumb" />
+            <Face id={c} />
             <div>
               <b>江湖{CLASSES[c].name}<em>{CLASSES[c].row === 'front' ? '前排' : '后排'}</em></b>
               <span className="dim">{CLASSES[c].desc}{CLASSES[c].skill.name}：{CLASSES[c].skill.desc}属性平平，没有专精。</span>
@@ -541,8 +544,9 @@ function HeroGrid({ s }: { s: GameState }) {
   const h = list.find((x) => x.id === pick) ?? list[0] ?? s.heroes[0]
   const chips: [HeroFilter, string][] = [['all', '全部'], ...kinds.map((k) => [k, KIND_NAME[k]] as [HeroFilter, string]), ['in', '出战']]
   return (
-    <>
-      {chips.length > 3 && <Chips<HeroFilter> items={chips} value={kind} onChange={setKind} />}
+    <div className="u3-heroes">
+      <Chips<HeroFilter> items={chips} value={kind} onChange={setKind} />
+      <p className="u3-count">出战 {party(s).length} / {BALANCE.partySize}　共 {s.heroes.length} 位</p>
       <div className="herogrid">
         {list.map((x) => {
           const d = heroDef(x)
@@ -555,8 +559,9 @@ function HeroGrid({ s }: { s: GameState }) {
           )
         })}
       </div>
+      {list.length === 0 && <p className="dim note">这一类还没有好汉。</p>}
       <HeroCard key={h.id} s={s} h={h} />
-    </>
+    </div>
   )
 }
 
@@ -580,8 +585,8 @@ function RosterRow({ s, d }: { s: GameState; d: HeroDef }) {
 
 /** 好汉头像：从全身立绘上截出头肩；没画立绘的用职业立绘 */
 function Face({ id }: { id: string }) {
-  const src = HERO_PORTRAIT[id] ?? spriteOf(id)?.src
-  return <span className={`face ${HERO_PORTRAIT[id] ? '' : 'stand-in'}`} style={{ backgroundImage: `url(${src})` }} />
+  const src = HERO_PORTRAIT[id] ?? CLASS_PORTRAIT[id]
+  return <span className={`face${src ? '' : ' blank'}`} style={src ? { backgroundImage: `url(${src})` } : undefined} />
 }
 
 function HeroCard({ s, h }: { s: GameState; h: Hero }) {
@@ -628,11 +633,11 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
     ['peach', '生命', st.hp], ['blade', '力量', attrs.str], ['feather', '敏捷', attrs.agi], ['chronicle', '智力', attrs.int],
     ['gate', '声望', heroFame(h)], ['armor', '防御', st.def],
   ]
-  const art = d ? (HERO_CARD_BG[d.id] ?? HERO_PORTRAIT[d.id]) : undefined
+  const art = d ? HERO_PORTRAIT[d.id] : CLASS_PORTRAIT[h.cls]
   return (
     <div className={`card hdetail ${h.inParty ? 'in' : ''}`}>
       <div className="hd-top">
-        <div className={`hd-art${art ? '' : ' stand-in'}`} style={{ backgroundImage: `url(${art ?? spriteOf(h.cls)?.src})` }} />
+        <div className={`hd-art${art ? '' : ' blank'}`} style={art ? { backgroundImage: `url(${art})` } : undefined} />
         <div className="hd-info">
           <div className="hd-name">
             <b>{h.name}</b>
