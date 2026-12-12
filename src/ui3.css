@@ -316,3 +316,14 @@ button.u3-go:disabled { filter: saturate(0.4) brightness(0.8); opacity: 1; }
 .tabs .orb .icon { width: 88%; height: 88%; }
 .tabs button.on .orb { transform: translateY(-3px) scale(1.08); filter: drop-shadow(0 0 6px #ffb347) drop-shadow(0 2px 2px #000c); }
 .tabs button:not(.on) .orb { opacity: 0.9; }
+
+/* 坤哥选了「一屏看到整座岛」：全景不再铺满整屏，画框 16:10，正好把整座孤岛装下（左右只裁掉一点湖面），寨中事务接在下面 */
+.campscene.full { height: auto; }
+.campscene.full .campframe { height: auto; aspect-ratio: 16 / 10; }
+.campscene.full .floats { gap: 4px; }
+.campscene.full .float .orb { width: 46px; height: 46px; }
+.campscene.full .caption { padding-top: 16px; }
+/* 整岛一屏时房子很小，木匾跟着缩小 */
+.campscene.full .spot.built em { font-size: 8px; line-height: 9px; border-width: 6px 4px; border-image-width: 6px 4px; margin-right: -6px; }
+.campscene.full .spot.plan span { font-size: 8px; line-height: 9px; border-width: 6px 4px; border-image-width: 6px 4px; }
+.campscene.full .spot.plan span .icon { width: 9px; height: 9px; }

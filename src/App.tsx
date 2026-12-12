@@ -1257,7 +1257,6 @@ function CampScene({ s, onPick, picked, full, children }: { s: GameState; onPick
       {s.seized && (
         <div className="caption">
           <span className="almanac">{cal.year} · {SEASON_NAME[cal.season]} · {cal.shichen}</span>
-          {full && <span className="more"><Icon name="chev" />下滑看寨中事务</span>}
         </div>
       )}
     </div>
