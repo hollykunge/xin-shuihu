@@ -1033,7 +1033,7 @@ function Scenery({ art, layers, s, badges, picked }: { art: CampArt; layers: str
 /** 上一次看全景时的倍数和位置：切到别的页再回来，画面还在原处 */
 let savedView: View | null = null
 /** 全景底图的像素宽度，用来算最大能放大到几倍 */
-const CAMP_IMAGE_WIDTH = 1152
+const CAMP_IMAGE_WIDTH = 2048
 
 /**
  * 全景的缩放与拖动，按手游的手感来：单指拖、双指捏、滚轮缩放、双击平滑回到默认。

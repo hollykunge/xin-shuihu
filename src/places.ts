@@ -2,7 +2,7 @@
 import { buildingVisible, specReady } from './core/camp'
 import { BUILDINGS } from './core/data'
 import type { BuildingId, GameState } from './core/types'
-import spotsJson from './assets/camp3/spots.json'
+import spotsJson from './assets/camp4/spots.json'
 
 /** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/ukiyoe3/plan3.py 生成 */
 export type Rect = [number, number, number, number]
