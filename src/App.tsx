@@ -15,7 +15,7 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ROUTE_IMAGE, Sprite, spriteOf, storyArt,
   tileTexture,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
@@ -676,30 +676,38 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
 
 function ForgeTab({ s }: { s: GameState }) {
   return (
-    <Section title="铁匠铺">
-      {ITEM_ORDER.map((id) => (
-        <div key={id} className="item">
-          {ITEM_IMAGE[id] ? <img className="bthumb" src={ITEM_IMAGE[id]} alt="" /> : <span className="bthumb" />}
-          <div>
-            <b>{ITEMS[id].name}{(s.items[id] ?? 0) > 0 && <em>库存 {s.items[id]}</em>}</b>
-            <span className="dim">{statLine(ITEMS[id].bonus)}{ITEMS[id].realm ? `　需${REALMS[ITEMS[id].realm]}` : ''}</span>
-            {ITEMS[id].spec && !itemSpecReady(s, id) && (
-              <span className="bad">要有专精「{SPECS[ITEMS[id].spec!].name}」的好汉才会打，如{specMasters(ITEMS[id].spec!)}</span>
-            )}
+    <div className="u3-build">
+      {ITEM_ORDER.map((id) => {
+        const it = ITEMS[id]
+        const stock = s.items[id] ?? 0
+        const lack = it.spec && !itemSpecReady(s, id)
+        return (
+          <div key={id} className={`u3-bcard item-card${lack ? ' locked' : ''}`}>
+            {ITEM_IMAGE[id] ? <img src={ITEM_IMAGE[id]} alt="" draggable={false} /> : <span className="noimg" />}
+            <div className="body">
+              <b>{it.name}{stock > 0 && <i className="lv">库存 {stock}</i>}</b>
+              <p>{statLine(it.bonus)}{it.realm ? `　需${REALMS[it.realm]}` : ''}</p>
+              {lack && <p className="need">要有专精「{SPECS[it.spec!].name}」的好汉才会打，如{specMasters(it.spec!)}</p>}
+              <Cost s={s} cost={itemCost(s, id)} />
+            </div>
+            <button className="u3-raise" disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))} aria-label={`打造${it.name}`}>
+              <Icon name="forge" />
+              <small>打造</small>
+            </button>
           </div>
-          <button disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))}>
-            打造<small>{formatRes(itemCost(s, id))}</small>
-          </button>
-        </div>
-      ))}
+        )
+      })}
       <p className="dim note">战功只能下山厮杀挣得。打好的兵甲到「好汉」里穿戴。</p>
-    </Section>
+    </div>
   )
 }
 
 // ---------- 出征准备 ----------
 
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+
+/** 路线站点圆钮里放哪个图标（都是这一轮新画的）；奇遇写一个问号 */
+const STOP_ICON: Record<TileKind, IconName> = { gate: 'camp', foe: 'gate', boss: 'gate', chest: 'stone', spring: 'ration', event: 'event', me: 'camp' }
 
 /** 路线图上沿一条 S 形小路摆的几个站点（百分比坐标），从山门出发、到头目为止 */
 const ROUTE_STOPS: [number, number][] = [[30, 86], [62, 72], [36, 56], [66, 40], [40, 24], [64, 10]]
@@ -731,7 +739,7 @@ function GateTab({ s }: { s: GameState }) {
   const open = mapUnlocked(s, pick)
   const n = MAP_ORDER.indexOf(pick)
   return (
-    <>
+    <div className="u3-gate">
       <div className="chapters">
         <div className="chlist">
           {MAP_ORDER.map((id, i) => {
@@ -746,12 +754,16 @@ function GateTab({ s }: { s: GameState }) {
             )
           })}
         </div>
-        <div className={`route ${open ? '' : 'locked'}`} style={{ backgroundImage: `url(${MAP_IMAGE[pick]})` }}>
+        <div className={`route ${open ? '' : 'locked'}`} style={{ backgroundImage: `url(${ROUTE_IMAGE[pick]})` }}>
           <svg className="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden><path d={ROUTE_PATH} /></svg>
           {routeKinds(pick).map((k, i) => {
             const kinds = routeKinds(pick)
             const [x, y] = ROUTE_STOPS[i === kinds.length - 1 ? ROUTE_STOPS.length - 1 : i]
-            return <span key={i} className={`stop s-${k}`} style={{ left: `${x}%`, top: `${y}%` }}><TileMark kind={k} /></span>
+            return (
+              <span key={i} className={`stop s-${k}`} style={{ left: `${x}%`, top: `${y}%` }}>
+                {k === 'event' ? <b>？</b> : <Icon name={STOP_ICON[k]} />}
+              </span>
+            )
           })}
         </div>
       </div>
@@ -769,11 +781,11 @@ function GateTab({ s }: { s: GameState }) {
         />
         <p className="dim note">每走一步吃一份。吃完之后每一步都会掉血。最多带 {BALANCE.maxRation} 份。</p>
         {party(s).length === 0 && <p className="bad note">还没有出战的好汉，先去「好汉」里点将。</p>}
-        <button className="accent big wide" disabled={!canStart(s, pick, r)} onClick={() => act((g) => startExpedition(g, pick, r))}>
+        <button className="u3-go" disabled={!canStart(s, pick, r)} onClick={() => act((g) => startExpedition(g, pick, r))}>
           出征<small>消耗 干粮 {r}</small>
         </button>
       </div>
-    </>
+    </div>
   )
 }
 

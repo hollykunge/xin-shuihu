@@ -243,3 +243,70 @@ button.u3-raise:disabled { filter: saturate(0.45) brightness(0.85); opacity: 1; 
 .scroll:not(.camp) section > .item .face { width: 56px; height: 72px; background-size: cover; background-position: 50% 8%; border: 1.5px solid #4a3220; box-shadow: none; }
 .scroll:not(.camp) section > .item button:not(:disabled) { color: #ffe9b8; background: linear-gradient(#c0331f, #8e1f14 60%, #6e160d); border: 2px solid #e2b866; box-shadow: inset 0 0 0 1px #3a0904; }
 .scroll:not(.camp) section > .item button small { color: #f6d2b8; }
+
+/* =================== 用新出的界面件给子页上皮（ui3-card / chip / btn / tile / slot / cloud-l） =================== */
+:root {
+  --u3-card: url("./assets/ui3-card.webp");
+  --u3-btn: url("./assets/ui3-btn.webp");
+  --u3-chip: url("./assets/ui3-chip.webp");
+  --u3-chip-on: url("./assets/ui3-chip-on.webp");
+  --u3-tile: url("./assets/ui3-tile.webp");
+  --u3-slot: url("./assets/ui3-slot.webp");
+  --u3-cloud-l: url("./assets/ui3-cloud-l.webp");
+}
+/* 宣纸深木框卡：九宫格拉伸 */
+.u3-bcard, .u3-heroes .hdetail, .scroll:not(.camp) section > .item, .u3-gate .brief {
+  background: none; border-style: solid; border-width: 9px; border-radius: 0; border-image: var(--u3-card) 30 fill / 9px;
+  box-shadow: none; filter: drop-shadow(0 3px 5px #000b);
+}
+.u3-bcard.locked { filter: saturate(0.7) brightness(0.9) drop-shadow(0 3px 5px #000b); }
+.u3-bcard { padding: 2px 2px 2px 0; }
+/* 分类签 */
+.chips { background: none; border: none; box-shadow: none; }
+.chips button, .chips button.on { clip-path: none; background: none; border-style: solid; border-width: 5px 7px; border-radius: 0; border-image: var(--u3-chip) 12 16 fill / 5px 7px; box-shadow: none; color: #2a1d12; text-shadow: none; }
+.chips button.on { border-image: var(--u3-chip-on) 12 16 fill / 5px 7px; color: #fff0cf; text-shadow: 0 1px 1px #3a0904; }
+/* 朱红按钮：建设/军械的方钮、详情里的按钮、出征钮 */
+button.u3-raise, .u3-heroes .hd-btns button.accent, .u3-go, .scroll:not(.camp) section > .item button:not(:disabled) {
+  clip-path: none; background: none; border-style: solid; border-width: 5px 6px; border-radius: 0; border-image: var(--u3-btn) 14 18 fill / 5px 6px; box-shadow: none;
+}
+/* 好汉画像卡的金框 */
+.u3-heroes .herotile { border: none; background: #2a2018; box-shadow: 0 3px 6px #000c; }
+.u3-heroes .herotile::after { content: ''; position: absolute; inset: 0; z-index: 3; background: var(--u3-tile) center / 100% 100% no-repeat; pointer-events: none; }
+.u3-heroes .herotile .seal { z-index: 4; }
+.u3-heroes .herotile.sel { box-shadow: 0 0 0 2px #b8301f, 0 0 12px #e2b866aa; }
+/* 兵甲格 */
+.u3-heroes .hd-gear .gearslot img, .u3-heroes .hd-gear .gearslot .empty { background: var(--u3-slot) center / 100% 100% no-repeat; border: none; padding: 5px; }
+/* 页头两侧的卷云花饰（一侧镜像） */
+.pagehead .cloud { height: 30px; background: var(--u3-cloud-l) center / contain no-repeat; opacity: 1; -webkit-mask-image: none; mask-image: none; }
+.pagehead .cloud.l { transform: scaleX(-1); }
+.pagehead .cloud.r { transform: none; }
+
+/* ---------- 军械卡：兵甲图竖着放 ---------- */
+.u3-bcard.item-card > img { width: 72px; height: 72px; }
+.u3-bcard .noimg { width: 72px; height: 72px; flex-shrink: 0; }
+
+/* ---------- 出征（效果图第四屏）：左侧章节签，右边路线画卷，下面说明纸和出征钮 ---------- */
+.u3-gate .chapters { height: min(118vw, 470px); gap: 6px; }
+.u3-gate .chlist { width: 96px; gap: 6px; }
+.u3-gate .ch {
+  flex: 0 0 auto; max-height: none; min-height: 64px; clip-path: none; padding: 4px 2px; gap: 0;
+  background: none; border-style: solid; border-width: 5px 7px; border-radius: 0; border-image: var(--u3-chip) 12 16 fill / 5px 7px; box-shadow: none; color: #2a1d12; text-shadow: none;
+}
+.u3-gate .ch small { color: #5a4228; font-size: 12px; font-weight: 800; }
+.u3-gate .ch b { font-size: 17px; font-weight: 900; }
+.u3-gate .ch.on { border-image: var(--u3-chip-on) 12 16 fill / 5px 7px; color: #fff0cf; text-shadow: 0 1px 1px #3a0904; transform: translateX(4px); }
+.u3-gate .ch.on small { color: #f6d2b8; }
+.u3-gate .route { border: 3px solid #4a3220; background-size: cover; background-position: 50% 50%; box-shadow: inset 0 0 0 1px #c9a25e, inset 0 0 40px #0008, 0 3px 8px #000c; }
+.u3-gate .route .trail path { stroke: #1a0f08; stroke-width: 5; stroke-dasharray: 1 9; filter: drop-shadow(0 0 2px #f6e3b4); }
+.u3-gate .route .stop { width: 46px; height: 46px; margin: -23px; }
+.u3-gate .route .stop.s-boss { width: 58px; height: 58px; margin: -29px; }
+.u3-gate .brief { padding: 6px 8px 8px; color: #2a1d12; }
+.u3-gate .brief h3 { font-size: 21px; font-weight: 900; letter-spacing: 0.15em; }
+button.u3-go { display: flex; width: 100%; min-height: 58px; margin-top: 10px; font-size: 22px; font-weight: 900; letter-spacing: 0.5em; text-indent: 0.5em; color: #ffe9b8; text-shadow: 0 2px 0 #3a0904; }
+button.u3-go small { font-size: 12px; letter-spacing: 0.15em; text-indent: 0; color: #f6d2b8; }
+button.u3-go:disabled { filter: saturate(0.4) brightness(0.8); opacity: 1; }
+/* 路线站点：藍墨金边圆钮；头目是朱红的，一直在跳 */
+.u3-gate .route .stop { display: flex; align-items: center; justify-content: center; background: var(--u3-orb) center / contain no-repeat; filter: drop-shadow(0 2px 3px #000c); }
+.u3-gate .route .stop .icon { width: 62%; height: 62%; }
+.u3-gate .route .stop b { font-size: 24px; font-weight: 900; color: #f6cf6a; text-shadow: 0 1px 0 #000; }
+.u3-gate .route .stop.s-boss { background: radial-gradient(circle, #b8301f 58%, transparent 60%), var(--u3-orb) center / contain no-repeat; filter: drop-shadow(0 0 8px #ff5a32) drop-shadow(0 2px 3px #000c); }

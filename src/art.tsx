@@ -58,6 +58,8 @@ export const MAP_TINT: Record<string, string> = {
 
 const named = (files: Record<string, string>, prefix: string) =>
   Object.fromEntries(Object.entries(files).map(([k, v]) => [k.slice(k.lastIndexOf(prefix) + prefix.length, -5), v]))
+/** 出征页的竖版路线底图（照效果图第四屏新画的 route-*），key 为地图 id */
+export const ROUTE_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/route-*.webp', { eager: true, import: 'default' }), 'route-')
 /** 建筑图，key 为建筑 id */
 export const BUILDING_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/bd-*.webp', { eager: true, import: 'default' }), 'bd-')
 /** 还没画图标的建筑先借同类建筑的图 */
