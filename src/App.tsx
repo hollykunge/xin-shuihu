@@ -3,7 +3,7 @@ import type { BattleResult } from './core/battle'
 import {
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild,
   canEquip, canForge, canRecruit, canRecruitHero, cleanFlagText, cookRation, setFlagText, fame, grainPerRation, heroAttrs, heroCost, heroesInReach, heroesOutOfReach,
-  heroFame, itemCost, itemSpecReady, jobBoost, levelCap, maxHeroes, nextBuildingName, recruitHero, specCount, specNeed, specReady,
+  heroFame, itemCost, itemSpecReady, jobBoost, levelCap, maxHeroes, nextBuildingName, recruitHero, specNeed, specReady,
   equip, expNeed, forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked,
   party, popCap, rates, recruit, recruitCost, SEIZE_COST, seizeCamp, tick, toggleParty,
 } from './core/camp'
@@ -425,22 +425,13 @@ function BuildTab({ s }: { s: GameState }) {
   const [group, setGroup] = useState<GroupFilter>('all')
   const visible = buildList(s)
   const groups = BUILDING_GROUPS.filter((g) => visible.some((id) => BUILDINGS[id].group === g.id))
-  const shown = group === 'all' ? groups : groups.filter((g) => g.id === group)
+  const list = visible.filter((id) => group === 'all' || BUILDINGS[id].group === group)
   return (
-    <>
+    <div className="u3-build">
       <Chips<GroupFilter> items={[['all', '全部'], ...groups.map((g) => [g.id, g.name] as [GroupFilter, string])]} value={group} onChange={setGroup} />
       {visible.length === 0 && <p className="dim note">眼下没有能营造的地方。</p>}
-      {shown.map((g) => {
-        const list = visible.filter((id) => BUILDINGS[id].group === g.id)
-        const done = BUILDING_ORDER.filter((id) => BUILDINGS[id].group === g.id && s.buildings[id] > 0)
-        return (
-          <Section key={g.id} title={g.name} right={`已建 ${done.reduce((n, id) => n + s.buildings[id], 0)}`}>
-            {g.note && <p className="dim note">{g.note}</p>}
-            {list.map((id) => <BuildRow key={id} s={s} id={id} />)}
-          </Section>
-        )
-      })}
-    </>
+      {list.map((id) => <BuildRow key={id} s={s} id={id} />)}
+    </div>
   )
 }
 
@@ -462,28 +453,24 @@ function Cost({ s, cost }: { s: GameState; cost: Res }) {
   )
 }
 
-/** 营造卡：左边大幅建筑画，中间名字、已建几座、作用、缺哪位好汉、花费，右边朱红方钮 */
+/** 营造卡（照效果图第二屏）：左边大幅建筑画，名字带「几座」签，两行说明，缺的好汉和花费，右边朱红方钮 */
 function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
   const def = BUILDINGS[id]
   const built = s.buildings[id]
   const need = specNeed(s, id)
   const ready = specReady(s, id)
-  const names = def.names?.slice(0, built)
   return (
-    <div className={`item bcard ${ready ? '' : 'locked'}`}>
-      <img className={`bthumb ${built > 0 ? '' : 'plan'}`} src={buildingImage(id)} alt="" />
-      <div>
-        <b>{nextBuildingName(s, id)}{def.max > 1 && <em className="lv">{built} / {def.max}</em>}</b>
-        <span className="desc">{def.desc}</span>
-        {names && names.length > 0 && <span className="dim">已建：{names.join('、')}</span>}
-        {def.spec && (
-          <span className={ready ? 'good' : 'bad'}>
-            需{need > 1 ? ` ${need} 位` : ''}专精「{SPECS[def.spec].name}」的好汉（寨里有 {specCount(s, def.spec)} 位）{!ready && `，如${specMasters(def.spec)}`}
-          </span>
+    <div className={`u3-bcard${ready ? '' : ' locked'}`}>
+      <img className={built > 0 ? '' : 'plan'} src={buildingImage(id)} alt="" draggable={false} />
+      <div className="body">
+        <b>{nextBuildingName(s, id)}{def.max > 1 && <i className="lv">{built}/{def.max}</i>}</b>
+        <p>{def.desc}</p>
+        {def.spec && !ready && (
+          <p className="need">需{need > 1 ? ` ${need} 位` : ''}专精「{SPECS[def.spec].name}」的好汉，如{specMasters(def.spec)}</p>
         )}
         <Cost s={s} cost={buildingCost(s, id)} />
       </div>
-      <button className="accent raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
+      <button className="u3-raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
         <Icon name="raise" />
         <small>{built > 0 ? '扩建' : '建造'}</small>
       </button>
