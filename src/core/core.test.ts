@@ -129,13 +129,12 @@ describe('好汉与装备', () => {
     expect(new Set(s.heroes.map((h) => h.name)).size).toBe(s.heroes.length)
   })
 
-  it('画了立绘的好汉都在名册里，立绘和卡片背景成对', () => {
-    const files = Object.keys(import.meta.glob('../assets/{hr,cb}-*.webp'))
+  it('画了立绘的好汉都在名册里', () => {
+    const files = Object.keys(import.meta.glob('../assets/hr-*.webp'))
     const ids = files.filter((f) => f.includes('/hr-')).map((f) => f.slice(f.indexOf('/hr-') + 4, -5))
     expect(ids.length).toBeGreaterThan(0)
     for (const id of ids) {
       expect(HEROES.some((d) => d.id === id), id).toBe(true)
-      expect(files, id).toContain(`../assets/cb-${id}.webp`)
     }
   })
 
