@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BattleResult } from './core/battle'
 import {
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild,
-  canEquip, canForge, canRecruit, canRecruitHero, cookRation, fame, grainPerRation, heroAttrs, heroCost, heroesInReach, heroesOutOfReach,
+  canEquip, canForge, canRecruit, canRecruitHero, cleanFlagText, cookRation, setFlagText, fame, grainPerRation, heroAttrs, heroCost, heroesInReach, heroesOutOfReach,
   heroFame, itemCost, itemSpecReady, jobBoost, levelCap, maxHeroes, nextBuildingName, recruitHero, specCount, specNeed, specReady,
   equip, expNeed, forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked,
   party, popCap, rates, recruit, recruitCost, SEIZE_COST, seizeCamp, tick, toggleParty,
@@ -280,11 +280,33 @@ function SpecLine({ spec }: { spec: SpecId }) {
 
 // ---------- 山寨 ----------
 
-/** 寨主像（Codex 按效果图画的 ui3-chief）；还没画好时头像圈里留空 */
-const CHIEF_PORTRAIT = Object.values(import.meta.glob<string>('./assets/ui3-chief.webp', { eager: true, import: 'default' }))[0]
+/** 题旗字的面板：玩家自己写一到两个字，挂在主城左上角的圆旗上 */
+function FlagSheet({ s, onClose }: { s: GameState; onClose: () => void }) {
+  const [text, setText] = useState(s.flagText ?? '')
+  const clean = cleanFlagText(text)
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <div className="sheet flagsheet" onClick={(e) => e.stopPropagation()}>
+        <h4>题写旗字</h4>
+        <p className="dim note">写一到两个字，绣在寨中大旗上。</p>
+        <div className="flagpreview"><span className="flagseal big">{clean && <b>{clean}</b>}</span></div>
+        <input
+          className="flaginput" value={text} maxLength={8} placeholder="如：晁" autoComplete="off" autoCorrect="off" spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { act((g) => setFlagText(g, text)); onClose() } }}
+        />
+        <div className="row">
+          <button onClick={onClose}>合上</button>
+          <button className="accent" disabled={!clean && !s.flagText} onClick={() => { act((g) => setFlagText(g, text)); onClose() }}>{clean ? '题上' : '撤下旗字'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Tab) => void }) {
   const [place, setPlace] = useState<string | null>(null)
+  const [flagOpen, setFlagOpen] = useState(false)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
   const per = grainPerRation(s)
   const visitor = currentVisitor(s)
@@ -294,7 +316,9 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
         {/* 全景顶上：寨主信息（寨名、声望）、替天行道旗、一行资源 */}
         {s.seized && <div className="camphead">
           <div className="who">
-            <span className="avatar" aria-hidden>{CHIEF_PORTRAIT && <img src={CHIEF_PORTRAIT} alt="" draggable={false} />}</span>
+            <button className={`flagseal${s.flagText ? '' : ' blank'}`} onClick={() => setFlagOpen(true)} aria-label="题写旗字">
+              {s.flagText ? <b>{s.flagText}</b> : <small>题字</small>}
+            </button>
             <div>
               <b>梁山泊</b>
               <small>声望 <i>{fame(s)}</i></small>
@@ -319,6 +343,7 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
           )}
         </div>
       </CampScene>
+      {flagOpen && <FlagSheet s={s} onClose={() => setFlagOpen(false)} />}
       {place && <PlaceSheet s={s} place={place} onClose={() => setPlace(null)} onGo={(t) => { setPlace(null); onGo(t) }} />}
       {visitor && (
         <button className="visitor" onClick={onVisit}>
