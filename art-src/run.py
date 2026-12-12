@@ -150,7 +150,7 @@ V3_REFS = {
 
 
 def v3_refs(kind):
-    refs, about = V3_REFS.get(kind, (['ref-screens23.png'] if kind.startswith('v4_') else ['ref-screen1.png'], '附图是坤哥定稿的界面效果图第一屏，界面件的画法、配色、金边和纸纹照它，但不要照抄内容，也不要画上面的任何文字。'))
+    refs, about = V3_REFS.get(kind, (['ref-screens23.png'] if kind.startswith('v4_') else ['ref-screen1.png'], '附图是坤哥定稿的界面效果图，界面件的画法、配色、金边和纸纹照它，但不要照抄内容，也不要画上面的任何文字。'))
     return [r if os.path.isabs(r) else os.path.join(U3, r) for r in refs], about
 
 
@@ -176,6 +176,9 @@ def run_batch(i, keys):
     for r in refs:
         cmd += ['-i', r]
     cmd += ['--', prompt]
+    stale = os.path.join(OUT, key + '.png')  # 先挪走旧图，免得出图失败时把旧图当成新的（旧图留在 refs/stale-<key>.png）
+    if os.path.exists(stale):
+        os.replace(stale, os.path.join(REFS, f'stale-{key}.png'))
     with open(os.path.join(LOGS, f'{key}.txt'), 'w', encoding='utf-8') as log:
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=1800)
     ok = os.path.exists(os.path.join(OUT, key + '.png'))
