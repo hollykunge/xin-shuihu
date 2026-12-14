@@ -19,6 +19,23 @@ Python 依赖：Pillow、numpy、scipy。
 - `review.py`：把几张图拼在一起，方便对比。
 - `camp.py <out.png> [git-rev]`：按游戏的方式把山寨全景全部建成的样子渲染成一张图。
 
+## 战斗立绘、战斗背景、寨主像（本地 Qwen Image 2.1，`out/qwen/`）
+
+这几组不走 Codex，用本地 ComfyUI 里的 Qwen Image 2.1 出图，画风照第四版的好汉头像（木刻浮世绘）。条目在 `qwen_spec.py`：
+
+- `fb-<好汉 id>`、`fb-cls-<职业>`：好汉战斗全身像，透明底、朝右。每张附他自己的 `hr-` 半身像当参考，脸、衣着、兵器对得上。
+  游戏里战斗、剧情配图、招募无名好汉的小图都用它（`art.tsx` 的 `HERO_BODY`）；没有全身像的好汉退回职业全身像。
+- `sg-<敌人>`：敌人战斗立绘，透明底、朝左。只用 `spec.py` 里的人物设定加一张好汉头像当画风参考；附旧立绘的话 Qwen 会照描，画风改不过来。
+- `bg-<地图>`：战斗背景 16:9，照出征图 `route-` 的地点改画。
+- `ui3-chief`：主城左上角头像圈里的寨主像。
+
+步骤：
+- 启动 ComfyUI（`D:\ComfyUI_windows_portable\run_nvidia_gpu.bat`，地址 `http://127.0.0.1:8188`，模型名见 `qwen_gen.py`）。
+- `python qwen_gen.py [key 或前缀* ...]`：出图到 `out/qwen/<key>.png`，已有的跳过，`--force` 重做，`--seed N` 换一版。4090 上一张约 20 秒。
+  Qwen Image 2.1 的 VAE 直接出带透明通道的图，提示词里写透明背景就行，不用另外抠图。
+- `python apply_qwen.py [key ...]`：导出进 `src/assets`。立绘裁掉透明边、缩到高 640；朝向画反的列在 `apply_qwen.py` 的 `FLIP`，导出时翻过来。
+- `python apply_qwen.py --sheet <拼图.png> [key ...]`：把导出结果按游戏朝向排成一张图，挑要翻转或重画的。
+
 ## 界面美术（水浒风第二版）
 
 `spec.py` 里 `ui-*`、`res-*`、`tab-*`、`mk-*`、`splash` 这几组是界面用的位图，同样由 `run.py` 生成、`apply.py` 导出：

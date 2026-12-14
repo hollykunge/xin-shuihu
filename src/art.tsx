@@ -102,25 +102,27 @@ interface SpriteDef {
 }
 
 const SG: Record<string, string> = named(import.meta.glob<string>('./assets/sg-*.webp', { eager: true, import: 'default' }), 'sg-')
+/** 好汉战斗全身像（透明底，朝右；art-src/qwen_gen.py 出图），key 为名册 id，无名好汉是 cls-<职业> */
+export const HERO_BODY: Record<string, string> = named(import.meta.glob<string>('./assets/fb-*.webp', { eager: true, import: 'default' }), 'fb-')
 
 export const SPRITES: Record<string, SpriteDef> = {
-  // 好汉（立绘朝右）：名册里的好汉用自己的立绘，无名好汉用职业立绘
-  ...Object.fromEntries(Object.entries(HERO_PORTRAIT).map(([id, src]) => [id, { src, size: id === 'luzhishen' ? 42 : 40 }])),
-  sword: { src: SG.sword, size: 38 },
-  talisman: { src: SG.talisman, size: 36 },
-  pill: { src: SG.pill, size: 34 },
-  body: { src: SG.body, size: 40 },
-  // 敌人：立绘朝左；画成朝右的几张用 flip 翻过来
+  // 好汉（全身像朝右）：名册里的好汉用自己的全身像，没有的退回职业全身像（spriteOf）
+  ...Object.fromEntries(Object.entries(HERO_BODY).filter(([id]) => !id.startsWith('cls-')).map(([id, src]) => [id, { src, size: id === 'luzhishen' || id === 'likui' ? 42 : 40 }])),
+  sword: { src: HERO_BODY['cls-sword'] ?? SG.sword, size: 38 },
+  talisman: { src: HERO_BODY['cls-talisman'] ?? SG.talisman, size: 36 },
+  pill: { src: HERO_BODY['cls-pill'] ?? SG.pill, size: 34 },
+  body: { src: HERO_BODY['cls-body'] ?? SG.body, size: 40 },
+  // 敌人：立绘一律朝左（导出时已按朝向翻好）
   rat: { src: SG.rat, size: 34 },
   wolf: { src: SG.wolf, size: 38 },
-  puppet: { src: SG.puppet, size: 39, flip: true },
+  puppet: { src: SG.puppet, size: 39 },
   ghost: { src: SG.ghost, size: 37 },
-  cultist: { src: SG.cultist, size: 38, flip: true },
-  guardian: { src: SG.guardian, size: 46, flip: true },
+  cultist: { src: SG.cultist, size: 38 },
+  guardian: { src: SG.guardian, size: 46 },
   envoy: { src: SG.envoy, size: 48 },
-  husk: { src: SG.husk, size: 37, flip: true },
-  warden: { src: SG.warden, size: 41, flip: true },
-  acolyte: { src: SG.acolyte, size: 35, flip: true },
+  husk: { src: SG.husk, size: 37 },
+  warden: { src: SG.warden, size: 41 },
+  acolyte: { src: SG.acolyte, size: 35 },
   keeper: { src: SG.keeper, size: 54 },
 }
 
