@@ -34,5 +34,3 @@ art-src/**/__pycache__/
 art-src/ukiyoe3/check-*.png
 art-src/ukiyoe3/check4-*.png
 
-# 霞鹜文楷原字体（每个约 25MB），只留在本地给 art-src/font_subset.py 用
-art-src/fonts/*.ttf

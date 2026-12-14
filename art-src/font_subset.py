@@ -2,7 +2,7 @@
 把游戏字体裁成游戏实际用到的字，打包进游戏（src/assets/fonts/）。
 - 宋体 game-serif.woff2：思源宋体 Noto Serif SC（SIL OFL 1.1），本机 C:\\Windows\\Fonts\\NotoSerifSC-VF.ttf，可变字重。正文、日志、说明。
 - 楷书 game-kai.woff2 / game-kai-medium.woff2：霞鹜文楷 LXGW WenKai v1.530（SIL OFL 1.1，协议见 src/assets/fonts/OFL-LXGWWenKai.txt），
-  原文件放在 art-src/fonts/（从 github.com/lxgw/LxgwWenKai/releases 下载）。标题、按钮、人名、木匾上的大字。
+  原文件在 art-src/fonts/（随仓库提交，来自 github.com/lxgw/LxgwWenKai/releases）。标题、按钮、人名、木匾上的大字。
 扫 src/ 下所有 .ts/.tsx 和 index.html 里出现的字，加上 ASCII、常用全角标点。
 游戏里加了新文字后重跑：python art-src/font_subset.py
 """
