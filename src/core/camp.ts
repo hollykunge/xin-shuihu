@@ -491,3 +491,19 @@ export function equip(s: GameState, heroId: number, slot: Slot, itemId: string |
   h.hp = s.expedition ? Math.min(h.hp, max) : max
   return true
 }
+
+// ---------- 旗字 ----------
+
+/** 旗字最多几个字 */
+export const FLAG_TEXT_MAX = 2
+
+/** 把玩家输入的旗字收拾干净：去掉空白和标点，最多留两个字；什么都不剩就当没题 */
+export function cleanFlagText(text: string): string {
+  return [...text.replace(/[\s\p{P}\p{S}]/gu, '')].slice(0, FLAG_TEXT_MAX).join('')
+}
+
+export function setFlagText(g: GameState, text: string): void {
+  const t = cleanFlagText(text)
+  if (t) g.flagText = t
+  else delete g.flagText
+}

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { BattleResult } from './core/battle'
 import {
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild,
-  canEquip, canForge, canRecruit, canRecruitHero, cookRation, fame, grainPerRation, heroAttrs, heroCost, heroesInReach, heroesOutOfReach,
-  heroFame, itemCost, itemSpecReady, jobBoost, levelCap, maxHeroes, nextBuildingName, recruitHero, specCount, specNeed, specReady,
+  canEquip, canForge, canRecruit, canRecruitHero, cleanFlagText, cookRation, setFlagText, fame, grainPerRation, heroAttrs, heroCost, heroesInReach, heroesOutOfReach,
+  heroFame, itemCost, itemSpecReady, jobBoost, levelCap, maxHeroes, nextBuildingName, recruitHero, specNeed, specReady,
   equip, expNeed, forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked,
   party, popCap, rates, recruit, recruitCost, SEIZE_COST, seizeCamp, tick, toggleParty,
 } from './core/camp'
@@ -15,7 +15,7 @@ import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition 
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, HeroDef, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, HERO_CARD_BG, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, Sprite, spriteOf, storyArt,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, ITEM_IMAGE, MAP_IMAGE, MAP_TINT, ROUTE_IMAGE, Sprite, spriteOf, storyArt,
   tileTexture,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
@@ -280,11 +280,33 @@ function SpecLine({ spec }: { spec: SpecId }) {
 
 // ---------- 山寨 ----------
 
-/** 寨主像（Codex 按效果图画的 ui3-chief）；还没画好时头像圈里留空 */
-const CHIEF_PORTRAIT = Object.values(import.meta.glob<string>('./assets/ui3-chief.webp', { eager: true, import: 'default' }))[0]
+/** 题旗字的面板：玩家自己写一到两个字，挂在主城左上角的圆旗上 */
+function FlagSheet({ s, onClose }: { s: GameState; onClose: () => void }) {
+  const [text, setText] = useState(s.flagText ?? '')
+  const clean = cleanFlagText(text)
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <div className="sheet flagsheet" onClick={(e) => e.stopPropagation()}>
+        <h4>题写旗字</h4>
+        <p className="dim note">写一到两个字，绣在寨中大旗上。</p>
+        <div className="flagpreview"><span className="flagseal big">{clean && <b>{clean}</b>}</span></div>
+        <input
+          className="flaginput" value={text} maxLength={8} placeholder="如：晁" autoComplete="off" autoCorrect="off" spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { act((g) => setFlagText(g, text)); onClose() } }}
+        />
+        <div className="row">
+          <button onClick={onClose}>合上</button>
+          <button className="accent" disabled={!clean && !s.flagText} onClick={() => { act((g) => setFlagText(g, text)); onClose() }}>{clean ? '题上' : '撤下旗字'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Tab) => void }) {
   const [place, setPlace] = useState<string | null>(null)
+  const [flagOpen, setFlagOpen] = useState(false)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
   const per = grainPerRation(s)
   const visitor = currentVisitor(s)
@@ -294,7 +316,9 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
         {/* 全景顶上：寨主信息（寨名、声望）、替天行道旗、一行资源 */}
         {s.seized && <div className="camphead">
           <div className="who">
-            <span className="avatar" aria-hidden>{CHIEF_PORTRAIT && <img src={CHIEF_PORTRAIT} alt="" draggable={false} />}</span>
+            <button className={`flagseal${s.flagText ? '' : ' blank'}`} onClick={() => setFlagOpen(true)} aria-label="题写旗字">
+              {s.flagText ? <b>{s.flagText}</b> : <small>题字</small>}
+            </button>
             <div>
               <b>梁山泊</b>
               <small>声望 <i>{fame(s)}</i></small>
@@ -319,6 +343,7 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
           )}
         </div>
       </CampScene>
+      {flagOpen && <FlagSheet s={s} onClose={() => setFlagOpen(false)} />}
       {place && <PlaceSheet s={s} place={place} onClose={() => setPlace(null)} onGo={(t) => { setPlace(null); onGo(t) }} />}
       {visitor && (
         <button className="visitor" onClick={onVisit}>
@@ -400,22 +425,13 @@ function BuildTab({ s }: { s: GameState }) {
   const [group, setGroup] = useState<GroupFilter>('all')
   const visible = buildList(s)
   const groups = BUILDING_GROUPS.filter((g) => visible.some((id) => BUILDINGS[id].group === g.id))
-  const shown = group === 'all' ? groups : groups.filter((g) => g.id === group)
+  const list = visible.filter((id) => group === 'all' || BUILDINGS[id].group === group)
   return (
-    <>
+    <div className="u3-build">
       <Chips<GroupFilter> items={[['all', '全部'], ...groups.map((g) => [g.id, g.name] as [GroupFilter, string])]} value={group} onChange={setGroup} />
       {visible.length === 0 && <p className="dim note">眼下没有能营造的地方。</p>}
-      {shown.map((g) => {
-        const list = visible.filter((id) => BUILDINGS[id].group === g.id)
-        const done = BUILDING_ORDER.filter((id) => BUILDINGS[id].group === g.id && s.buildings[id] > 0)
-        return (
-          <Section key={g.id} title={g.name} right={`已建 ${done.reduce((n, id) => n + s.buildings[id], 0)}`}>
-            {g.note && <p className="dim note">{g.note}</p>}
-            {list.map((id) => <BuildRow key={id} s={s} id={id} />)}
-          </Section>
-        )
-      })}
-    </>
+      {list.map((id) => <BuildRow key={id} s={s} id={id} />)}
+    </div>
   )
 }
 
@@ -437,28 +453,24 @@ function Cost({ s, cost }: { s: GameState; cost: Res }) {
   )
 }
 
-/** 营造卡：左边大幅建筑画，中间名字、已建几座、作用、缺哪位好汉、花费，右边朱红方钮 */
+/** 营造卡（照效果图第二屏）：左边大幅建筑画，名字带「几座」签，两行说明，缺的好汉和花费，右边朱红方钮 */
 function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
   const def = BUILDINGS[id]
   const built = s.buildings[id]
   const need = specNeed(s, id)
   const ready = specReady(s, id)
-  const names = def.names?.slice(0, built)
   return (
-    <div className={`item bcard ${ready ? '' : 'locked'}`}>
-      <img className={`bthumb ${built > 0 ? '' : 'plan'}`} src={buildingImage(id)} alt="" />
-      <div>
-        <b>{nextBuildingName(s, id)}{def.max > 1 && <em className="lv">{built} / {def.max}</em>}</b>
-        <span className="desc">{def.desc}</span>
-        {names && names.length > 0 && <span className="dim">已建：{names.join('、')}</span>}
-        {def.spec && (
-          <span className={ready ? 'good' : 'bad'}>
-            需{need > 1 ? ` ${need} 位` : ''}专精「{SPECS[def.spec].name}」的好汉（寨里有 {specCount(s, def.spec)} 位）{!ready && `，如${specMasters(def.spec)}`}
-          </span>
+    <div className={`u3-bcard${ready ? '' : ' locked'}`}>
+      <img className={built > 0 ? '' : 'plan'} src={buildingImage(id)} alt="" draggable={false} />
+      <div className="body">
+        <b>{nextBuildingName(s, id)}{def.max > 1 && <i className="lv">{built}/{def.max}</i>}</b>
+        <p>{def.desc}</p>
+        {def.spec && !ready && (
+          <p className="need">需{need > 1 ? ` ${need} 位` : ''}专精「{SPECS[def.spec].name}」的好汉，如{specMasters(def.spec)}</p>
         )}
         <Cost s={s} cost={buildingCost(s, id)} />
       </div>
-      <button className="accent raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
+      <button className="u3-raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
         <Icon name="raise" />
         <small>{built > 0 ? '扩建' : '建造'}</small>
       </button>
@@ -468,6 +480,11 @@ function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
 
 // ---------- 好汉 ----------
 
+/** 无名好汉按职业用的半身像（Codex 画的 cls-*） */
+const CLASS_PORTRAIT: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./assets/cls-*.webp', { eager: true, import: 'default' })).map(([k, v]) => [k.slice(k.lastIndexOf('cls-') + 4, -5), v]),
+)
+
 function HeroesTab({ s }: { s: GameState }) {
   const f = fame(s)
   const reach = heroesInReach(s)
@@ -476,9 +493,7 @@ function HeroesTab({ s }: { s: GameState }) {
   const full = s.heroes.length >= cap
   return (
     <>
-      <Section title="众好汉" right={`出战 ${party(s).length} / ${BALANCE.partySize}`}>
-        {s.heroes.length === 0 ? <p className="dim note">聚义厅里还没有好汉。</p> : <HeroGrid s={s} />}
-      </Section>
+      {s.heroes.length === 0 ? <p className="dim note">聚义厅里还没有好汉。</p> : <HeroGrid s={s} />}
       <Section title="江湖名望" right={`${f}`}>
         <p className="dim note">
           好汉的声望、关寨和酒店、打下的地方都会给梁山泊添名望。名望越高，流民来得越勤，名气大的好汉也越肯上山，还会自己找上门来。
@@ -497,7 +512,7 @@ function HeroesTab({ s }: { s: GameState }) {
       <Section title="招募无名好汉">
         {CLASS_ORDER.map((c) => (
           <div key={c} className="item">
-            <Sprite id={c} className="thumb" />
+            <Face id={c} />
             <div>
               <b>江湖{CLASSES[c].name}<em>{CLASSES[c].row === 'front' ? '前排' : '后排'}</em></b>
               <span className="dim">{CLASSES[c].desc}{CLASSES[c].skill.name}：{CLASSES[c].skill.desc}属性平平，没有专精。</span>
@@ -529,8 +544,9 @@ function HeroGrid({ s }: { s: GameState }) {
   const h = list.find((x) => x.id === pick) ?? list[0] ?? s.heroes[0]
   const chips: [HeroFilter, string][] = [['all', '全部'], ...kinds.map((k) => [k, KIND_NAME[k]] as [HeroFilter, string]), ['in', '出战']]
   return (
-    <>
-      {chips.length > 3 && <Chips<HeroFilter> items={chips} value={kind} onChange={setKind} />}
+    <div className="u3-heroes">
+      <Chips<HeroFilter> items={chips} value={kind} onChange={setKind} />
+      <p className="u3-count">出战 {party(s).length} / {BALANCE.partySize}　共 {s.heroes.length} 位</p>
       <div className="herogrid">
         {list.map((x) => {
           const d = heroDef(x)
@@ -543,8 +559,9 @@ function HeroGrid({ s }: { s: GameState }) {
           )
         })}
       </div>
+      {list.length === 0 && <p className="dim note">这一类还没有好汉。</p>}
       <HeroCard key={h.id} s={s} h={h} />
-    </>
+    </div>
   )
 }
 
@@ -568,8 +585,8 @@ function RosterRow({ s, d }: { s: GameState; d: HeroDef }) {
 
 /** 好汉头像：从全身立绘上截出头肩；没画立绘的用职业立绘 */
 function Face({ id }: { id: string }) {
-  const src = HERO_PORTRAIT[id] ?? spriteOf(id)?.src
-  return <span className={`face ${HERO_PORTRAIT[id] ? '' : 'stand-in'}`} style={{ backgroundImage: `url(${src})` }} />
+  const src = HERO_PORTRAIT[id] ?? CLASS_PORTRAIT[id]
+  return <span className={`face${src ? '' : ' blank'}`} style={src ? { backgroundImage: `url(${src})` } : undefined} />
 }
 
 function HeroCard({ s, h }: { s: GameState; h: Hero }) {
@@ -616,11 +633,11 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
     ['peach', '生命', st.hp], ['blade', '力量', attrs.str], ['feather', '敏捷', attrs.agi], ['chronicle', '智力', attrs.int],
     ['gate', '声望', heroFame(h)], ['armor', '防御', st.def],
   ]
-  const art = d ? (HERO_CARD_BG[d.id] ?? HERO_PORTRAIT[d.id]) : undefined
+  const art = d ? HERO_PORTRAIT[d.id] : CLASS_PORTRAIT[h.cls]
   return (
     <div className={`card hdetail ${h.inParty ? 'in' : ''}`}>
       <div className="hd-top">
-        <div className={`hd-art${art ? '' : ' stand-in'}`} style={{ backgroundImage: `url(${art ?? spriteOf(h.cls)?.src})` }} />
+        <div className={`hd-art${art ? '' : ' blank'}`} style={art ? { backgroundImage: `url(${art})` } : undefined} />
         <div className="hd-info">
           <div className="hd-name">
             <b>{h.name}</b>
@@ -659,30 +676,38 @@ function HeroCard({ s, h }: { s: GameState; h: Hero }) {
 
 function ForgeTab({ s }: { s: GameState }) {
   return (
-    <Section title="铁匠铺">
-      {ITEM_ORDER.map((id) => (
-        <div key={id} className="item">
-          {ITEM_IMAGE[id] ? <img className="bthumb" src={ITEM_IMAGE[id]} alt="" /> : <span className="bthumb" />}
-          <div>
-            <b>{ITEMS[id].name}{(s.items[id] ?? 0) > 0 && <em>库存 {s.items[id]}</em>}</b>
-            <span className="dim">{statLine(ITEMS[id].bonus)}{ITEMS[id].realm ? `　需${REALMS[ITEMS[id].realm]}` : ''}</span>
-            {ITEMS[id].spec && !itemSpecReady(s, id) && (
-              <span className="bad">要有专精「{SPECS[ITEMS[id].spec!].name}」的好汉才会打，如{specMasters(ITEMS[id].spec!)}</span>
-            )}
+    <div className="u3-build">
+      {ITEM_ORDER.map((id) => {
+        const it = ITEMS[id]
+        const stock = s.items[id] ?? 0
+        const lack = it.spec && !itemSpecReady(s, id)
+        return (
+          <div key={id} className={`u3-bcard item-card${lack ? ' locked' : ''}`}>
+            {ITEM_IMAGE[id] ? <img src={ITEM_IMAGE[id]} alt="" draggable={false} /> : <span className="noimg" />}
+            <div className="body">
+              <b>{it.name}{stock > 0 && <i className="lv">库存 {stock}</i>}</b>
+              <p>{statLine(it.bonus)}{it.realm ? `　需${REALMS[it.realm]}` : ''}</p>
+              {lack && <p className="need">要有专精「{SPECS[it.spec!].name}」的好汉才会打，如{specMasters(it.spec!)}</p>}
+              <Cost s={s} cost={itemCost(s, id)} />
+            </div>
+            <button className="u3-raise" disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))} aria-label={`打造${it.name}`}>
+              <Icon name="forge" />
+              <small>打造</small>
+            </button>
           </div>
-          <button disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))}>
-            打造<small>{formatRes(itemCost(s, id))}</small>
-          </button>
-        </div>
-      ))}
+        )
+      })}
       <p className="dim note">战功只能下山厮杀挣得。打好的兵甲到「好汉」里穿戴。</p>
-    </Section>
+    </div>
   )
 }
 
 // ---------- 出征准备 ----------
 
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+
+/** 路线站点圆钮里放哪个图标（都是这一轮新画的）；奇遇写一个问号 */
+const STOP_ICON: Record<TileKind, IconName> = { gate: 'camp', foe: 'gate', boss: 'gate', chest: 'stone', spring: 'ration', event: 'event', me: 'camp' }
 
 /** 路线图上沿一条 S 形小路摆的几个站点（百分比坐标），从山门出发、到头目为止 */
 const ROUTE_STOPS: [number, number][] = [[30, 86], [62, 72], [36, 56], [66, 40], [40, 24], [64, 10]]
@@ -714,7 +739,7 @@ function GateTab({ s }: { s: GameState }) {
   const open = mapUnlocked(s, pick)
   const n = MAP_ORDER.indexOf(pick)
   return (
-    <>
+    <div className="u3-gate">
       <div className="chapters">
         <div className="chlist">
           {MAP_ORDER.map((id, i) => {
@@ -729,12 +754,16 @@ function GateTab({ s }: { s: GameState }) {
             )
           })}
         </div>
-        <div className={`route ${open ? '' : 'locked'}`} style={{ backgroundImage: `url(${MAP_IMAGE[pick]})` }}>
+        <div className={`route ${open ? '' : 'locked'}`} style={{ backgroundImage: `url(${ROUTE_IMAGE[pick]})` }}>
           <svg className="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden><path d={ROUTE_PATH} /></svg>
           {routeKinds(pick).map((k, i) => {
             const kinds = routeKinds(pick)
             const [x, y] = ROUTE_STOPS[i === kinds.length - 1 ? ROUTE_STOPS.length - 1 : i]
-            return <span key={i} className={`stop s-${k}`} style={{ left: `${x}%`, top: `${y}%` }}><TileMark kind={k} /></span>
+            return (
+              <span key={i} className={`stop s-${k}`} style={{ left: `${x}%`, top: `${y}%` }}>
+                {k === 'event' ? <b>？</b> : <Icon name={STOP_ICON[k]} />}
+              </span>
+            )
           })}
         </div>
       </div>
@@ -752,11 +781,11 @@ function GateTab({ s }: { s: GameState }) {
         />
         <p className="dim note">每走一步吃一份。吃完之后每一步都会掉血。最多带 {BALANCE.maxRation} 份。</p>
         {party(s).length === 0 && <p className="bad note">还没有出战的好汉，先去「好汉」里点将。</p>}
-        <button className="accent big wide" disabled={!canStart(s, pick, r)} onClick={() => act((g) => startExpedition(g, pick, r))}>
+        <button className="u3-go" disabled={!canStart(s, pick, r)} onClick={() => act((g) => startExpedition(g, pick, r))}>
           出征<small>消耗 干粮 {r}</small>
         </button>
       </div>
-    </>
+    </div>
   )
 }
 
@@ -1004,7 +1033,7 @@ function Scenery({ art, layers, s, badges, picked }: { art: CampArt; layers: str
 /** 上一次看全景时的倍数和位置：切到别的页再回来，画面还在原处 */
 let savedView: View | null = null
 /** 全景底图的像素宽度，用来算最大能放大到几倍 */
-const CAMP_IMAGE_WIDTH = 1152
+const CAMP_IMAGE_WIDTH = 2048
 
 /**
  * 全景的缩放与拖动，按手游的手感来：单指拖、双指捏、滚轮缩放、双击平滑回到默认。
@@ -1228,7 +1257,6 @@ function CampScene({ s, onPick, picked, full, children }: { s: GameState; onPick
       {s.seized && (
         <div className="caption">
           <span className="almanac">{cal.year} · {SEASON_NAME[cal.season]} · {cal.shichen}</span>
-          {full && <span className="more"><Icon name="chev" />下滑看寨中事务</span>}
         </div>
       )}
     </div>
