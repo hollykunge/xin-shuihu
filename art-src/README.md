@@ -27,7 +27,14 @@ Python 依赖：Pillow、numpy、scipy。
   游戏里战斗、剧情配图、招募无名好汉的小图都用它（`art.tsx` 的 `HERO_BODY`）；没有全身像的好汉退回职业全身像。
 - `sg-<敌人>`：敌人战斗立绘，透明底、朝左。只用 `spec.py` 里的人物设定加一张好汉头像当画风参考；附旧立绘的话 Qwen 会照描，画风改不过来。
 - `bg-<地图>`：战斗背景 16:9，照出征图 `route-` 的地点改画。
-- `ui3-chief`：主城左上角头像圈里的寨主像。
+- `ui3-chief`：寨主像（主城左上角改成只放资源条后没有用到）。
+- `hr-<好汉 id>`、`cls-<职业>`：好汉卡，浓墨线描画风（参考图 `refs/style-hero-ink.png`）：细密排线、低饱和做旧设色、宣纸底淡墨远山，全身像，600×800。
+  上一版线稿淡彩（参考图 `refs/style-hero-sketch.png`）的原图在 `out/qwen-sketch/`。
+  长相参考用第四版木刻头像的备份 `refs/hr-v4/`（导出会覆盖 `src/assets/hr-*`）。画风只写在提示词里、不附那张参考图：
+  附了 Qwen 会把参考图里的人物和姿势照搬过来，只换个头。好汉页小格放大取头到腰（`ui3.css` 的 `.herotile .face`）。
+
+主城全景调色：`ukiyoe3/grade4.py` 只压底图（降饱和、减对比、水面磨柔、四周压暗），建筑图层保持原色，主次分明。
+重新跑 `cut4.py` 后先删 `ukiyoe3/base4-ungraded.png` 再跑它。
 
 步骤：
 - 启动 ComfyUI（`D:\ComfyUI_windows_portable\run_nvidia_gpu.bat`，地址 `http://127.0.0.1:8188`，模型名见 `qwen_gen.py`）。
@@ -35,6 +42,17 @@ Python 依赖：Pillow、numpy、scipy。
   Qwen Image 2.1 的 VAE 直接出带透明通道的图，提示词里写透明背景就行，不用另外抠图。
 - `python apply_qwen.py [key ...]`：导出进 `src/assets`。立绘裁掉透明边、缩到高 640；朝向画反的列在 `apply_qwen.py` 的 `FLIP`，导出时翻过来。
 - `python apply_qwen.py --sheet <拼图.png> [key ...]`：把导出结果按游戏朝向排成一张图，挑要翻转或重画的。
+
+## 好汉大卡的景深分层（`cutout.py`，`out/tripo/`）
+
+好汉页点开的大卡把立绘拆成两层叠放，晃手机时底图往后退、人物往前探（`App.tsx` 的 `HeroBig`、`feel/tilt.ts`、`ui3.css` 的 `.hb-layer`）：
+
+- `hrf-<key>.webp`：只剩人物、透明底；`hrb-<key>.webp`：抹掉人物、用四周纸色远山填平的底。两张与 `hr-`/`cls-` 原图同尺寸、逐像素对齐。
+- 抠图用 Tripo Studio 的「拆分图片」（split image，会员功能、不扣积分）：把 `src/assets/hr-<id>.webp` 传上去，结果存成 `out/tripo/<key>.webp`
+  （key 是 `liyun`、`cls-sword` 这样）。这一步在 Claude 里用 Tripo MCP 做。
+- Tripo 的结果被裁边、缩放过，`python cutout.py [key ...]` 先按灰度把它配准回原图（打印缩放、位移、残差，残差一般 0.03～0.06），
+  只取它的透明通道、颜色仍用原图，再写出 `hrf-`/`hrb-`。已有的跳过，`--force` 重做。
+- 重画了某张 `hr-` 立绘，就要重新抠这张、再跑 `cutout.py --force <key>`；没有分层的好汉退回整张立绘，只是没有景深。
 
 ## 界面美术（水浒风第二版）
 
@@ -113,3 +131,12 @@ Python 依赖：Pillow、numpy、scipy。
 - `python cut2.py`：每套用"加画后 − 加画前"的差切出新图层，写进 `src/assets/camp*/` 并补全 `layers.json`。
 - 军机房、文书房、军政司、账房、印信房、筵宴厅、宰牲房没有单独的房子（算在聚义厅和伙房里）。
 
+
+### 好汉卡第五版：每人照一幅人物画（当前）
+
+- `refs/zhihu/<id>.png`：知乎专栏 p/711479057 里每位好汉的人物画（60 张，按文中人名对上），只当长相、衣着、姿势参考，不进游戏。
+- `qwen_spec.py` 末尾 `_card_ref`：照参考图的长相、身形、衣着、兵器和动作姿势画，画风改成水墨线描淡彩、宣纸远山底，不要题字印章。
+  每人姿势都不一样。个别出了小红印或照搬了字的换种子（seed 11/23）。
+- 吴用照 `refs/look-wuyong.png`；鲁智深直接用 `refs/look-luzhishen.png` 成图（apply_qwen.py 的 GIVEN）。
+- 上一版（浓墨线描、站姿相近）的原图在 `out/qwen-ink/`。cls-*（无名四职业）没有对应人物画，仍是那一版。
+- 好汉页小格显示全身（ui3.css `.herotile .face` 用 cover），名册小头像取上身。

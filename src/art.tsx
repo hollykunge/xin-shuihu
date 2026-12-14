@@ -75,7 +75,15 @@ export const ITEM_IMAGE: Record<string, string> = named(import.meta.glob<string>
 const LANDMARK: Record<string, string> = named(import.meta.glob<string>('./assets/lm-*.webp', { eager: true, import: 'default' }), 'lm-')
 export const LANDMARK_IMAGE: Record<string, string> = { ...LANDMARK, stele: icStele }
 /** 好汉全身立绘（透明底，朝右），key 为名册 id */
+/** 流民各工种的人物小像（art-src/qwen_spec.py 的 jb-*），key 为工种 id */
+export const JOB_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/jb-*.webp', { eager: true, import: 'default' }), 'jb-')
 export const HERO_PORTRAIT: Record<string, string> = named(import.meta.glob<string>('./assets/hr-*.webp', { eager: true, import: 'default' }), 'hr-')
+/** 大卡的景深分层（art-src/cutout.py 从 hr-* / cls-* 拆出）：bg 是抹掉人物的底，fig 是抠出的人物（透明底），
+ *  两张与原图同尺寸、像素对齐。key 为名册 id，无名好汉为 cls-<职业> */
+const HERO_PLATE = named(import.meta.glob<string>('./assets/hrb-*.webp', { eager: true, import: 'default' }), 'hrb-')
+const HERO_FIGURE = named(import.meta.glob<string>('./assets/hrf-*.webp', { eager: true, import: 'default' }), 'hrf-')
+export const heroLayers = (key: string): { bg: string; fig: string } | null =>
+  HERO_PLATE[key] && HERO_FIGURE[key] ? { bg: HERO_PLATE[key], fig: HERO_FIGURE[key] } : null
 /** 好汉卡片背景（该好汉的成名之地），key 为名册 id */
 export const HERO_CARD_BG: Record<string, string> = named(import.meta.glob<string>('./assets/cb-*.webp', { eager: true, import: 'default' }), 'cb-')
 

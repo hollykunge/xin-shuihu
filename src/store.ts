@@ -7,27 +7,33 @@ import type { GameState } from './core/types'
 
 const SAVE_KEY = 'sanguo-wubao-save'
 
+/** 把存档 JSON 读成当前版本的存档；读不懂（版本不对、内容坏了）返回 null */
+function parseSave(raw: string): GameState | null {
+  const s = JSON.parse(raw) as GameState
+  if (!s || typeof s !== 'object' || !Array.isArray(s.heroes)) return null
+  migrateSave(s)
+  if (s.version !== SAVE_VERSION) return null
+  for (const h of s.heroes) h.realm ??= 0 // 兼容加入境界之前的存档
+  if (!s.chronicle) {
+    // 兼容加入叙事之前的存档：已达成的剧情直接记入山寨志，不再一条条弹出
+    ensureStory(s)
+    checkStory(s)
+    s.storyQueue = []
+  }
+  return s
+}
+
 function load(): GameState {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
-    if (raw) {
-      const s = JSON.parse(raw) as GameState
-      migrateSave(s)
-      if (s.version === SAVE_VERSION) {
-        for (const h of s.heroes) h.realm ??= 0 // 兼容加入境界之前的存档
-        if (!s.chronicle) {
-          // 兼容加入叙事之前的存档：已达成的剧情直接记入山寨志，不再一条条弹出
-          ensureStory(s)
-          checkStory(s)
-          s.storyQueue = []
-        }
-        const away = Math.min(BALANCE.offlineCap, (Date.now() - s.lastSaved) / 1000)
-        if (s.seized && away > 60) {
-          tick(s, away)
-          say(s, `你离开了 ${Math.round(away / 60)} 分钟，寨里的人一直没闲着。`)
-        }
-        return s
+    const s = raw ? parseSave(raw) : null
+    if (s) {
+      const away = Math.min(BALANCE.offlineCap, (Date.now() - s.lastSaved) / 1000)
+      if (s.seized && away > 60) {
+        tick(s, away)
+        say(s, `你离开了 ${Math.round(away / 60)} 分钟，寨里的人一直没闲着。`)
       }
+      return s
     }
   } catch {
     // 存档损坏就重新开始
@@ -71,6 +77,36 @@ export function act<T>(fn: (s: GameState) => T, tick = false): T {
   version++
   listeners.forEach((l) => l())
   return r
+}
+
+// ---- 存档码：把整个存档抄成一串字，换手机、重装前留底，或者从别处读回来 ----
+const CODE_HEAD = 'LSWB1:'
+
+/** 当前存档的存档码（先存一下，保证是最新的） */
+export function exportSave(): string {
+  save()
+  const bytes = new TextEncoder().encode(JSON.stringify(state))
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return CODE_HEAD + btoa(bin)
+}
+
+/** 读入存档码，覆盖当前存档。读不懂就什么都不动，返回 false */
+export function importSave(code: string): boolean {
+  try {
+    const body = code.trim().replace(/\s+/g, '')
+    if (!body.startsWith(CODE_HEAD)) return false
+    const bin = atob(body.slice(CODE_HEAD.length))
+    const json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+    const s = parseSave(json)
+    if (!s) return false
+    state = s
+    save()
+    act(() => undefined)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function resetGame() {

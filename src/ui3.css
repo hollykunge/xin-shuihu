@@ -9,8 +9,6 @@
   --u3-paper: #f1dcae;
   --u3-red: #b3271b;
   --u3-orb: url("./assets/ui3-orb.webp");
-  --u3-ring: url("./assets/ui3-avatar-ring.webp");
-  --u3-flag: url("./assets/ui3-flag.webp");
   --u3-plaque: url("./assets/ui3-plaque.webp");
   --u3-cloud: url("./assets/ui3-cloud.webp");
   --u3-navbar: url("./assets/ui3-navbar.webp");
@@ -24,26 +22,8 @@
 .campframe { aspect-ratio: 9 / 16; }
 .campworld { width: auto; height: auto; }
 
-/* ---------- 顶上：头像金圈、寨名声望、替天行道大旗、一行资源 ---------- */
-.camphead {
-  position: absolute; left: 0; right: 0; top: 0; z-index: 220; pointer-events: none;
-  padding: calc(env(safe-area-inset-top) + 6px) 0 0;
-  background: linear-gradient(#0a0f1ce6, #0a0f1cb0 70%, transparent);
-}
-.camphead > * { pointer-events: auto; }
-.camphead .who { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 76px; pointer-events: none; }
-.camphead .who b { display: block; font-size: 23px; font-weight: 900; letter-spacing: 0.18em; color: #fbf0d8; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
-.camphead .who small { display: block; margin-top: 2px; font-size: 13px; letter-spacing: 0.1em; color: #e8d6ad; text-shadow: 0 1px 2px #000; }
-.camphead .who small i { margin-left: 4px; font-style: normal; font-weight: 800; color: #fbf0d8; }
-/* 燕尾杏黄旗：旗面是图，四个字是代码写的 */
-.camphead .banner-flag {
-  position: absolute; right: 6px; top: calc(env(safe-area-inset-top) + 8px); width: 150px; height: 67px; pointer-events: none;
-  display: flex; align-items: center; padding: 0 0 4px 26px;
-  font-size: 21px; font-weight: 900; letter-spacing: 0.12em; color: #8a160d; text-shadow: 0 1px 0 #f9d77a;
-  background: var(--u3-flag) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px #000a);
-  animation: u3-wave 3.2s ease-in-out infinite; transform-origin: 6% 50%;
-}
-@keyframes u3-wave { 50% { transform: skewY(-1.5deg) scaleX(0.98); } }
+/* ---------- 主城顶上：一行资源，在滚动区外面常驻 ---------- */
+.camphead { position: relative; z-index: 220; flex-shrink: 0; padding: calc(env(safe-area-inset-top) + 6px) 0 0; background: linear-gradient(#0a0f1c, #0d1424); }
 /* 资源一行：墨带，底边一道卷云金边 */
 .camphead .resbar.over {
   display: flex; flex-wrap: nowrap; gap: 0; justify-content: space-between; overflow-x: auto;
@@ -60,12 +40,11 @@
 /* ---------- 右侧圆钮：来客、山寨志 ---------- */
 .campscene .floats { position: absolute; right: 6px; top: calc(env(safe-area-inset-top) + 132px); z-index: 210; display: flex; flex-direction: column; gap: 10px; }
 .float { min-height: 0; padding: 0; gap: 0; border: none; background: none; box-shadow: none; clip-path: none; color: #fbf0d8; font-size: 13px; font-weight: 800; letter-spacing: 0.1em; text-shadow: 0 1px 2px #000; }
-.float > span:last-child { margin-top: -6px; padding: 0 6px; background: #0a0f1ccc; border: 1px solid #a9854a; border-radius: 3px; }
-.float .orb, .tabs .orb, .pagehead .back .orb {
+.float .orb, .tabs .orb {
   position: relative; display: flex; align-items: center; justify-content: center; width: 58px; height: 58px; border: none; border-radius: 50%;
   background: var(--u3-orb) center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 2px 3px #000c);
 }
-.float .orb .icon, .tabs .orb .icon, .pagehead .back .orb .icon { width: 64%; height: 64%; }
+.float .orb .icon, .tabs .orb .icon { width: 64%; height: 64%; }
 .float .dot, .tabs .dot { right: 2px; top: 2px; }
 .float.pressed .orb { transform: scale(0.92); }
 
@@ -87,62 +66,24 @@
 .spot.plan span .icon { width: 12px; height: 12px; color: var(--u3-red); }
 .spot.sel.bare span { border-color: transparent; box-shadow: none; filter: drop-shadow(0 0 5px #ffd66a) drop-shadow(0 2px 2px #000a); }
 
-/* ---------- 全景底边：时辰和“往下滑”提示 ---------- */
-.caption {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 210; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 30px 10px 8px; font-size: 11px; letter-spacing: 0.15em; color: #e8d6ad; text-shadow: 0 1px 2px #000;
-  background: linear-gradient(transparent, #0a0f1ccc 60%); pointer-events: none;
-}
-.caption .more { display: flex; align-items: center; gap: 2px; color: #f3d58a; animation: u3-hint 2.2s ease-in-out infinite; }
-.caption .more .icon { width: 12px; height: 12px; rotate: 90deg; }
-@keyframes u3-hint { 50% { transform: translateY(3px); } }
-.campscene:not(.full) .caption { position: static; padding-top: 6px; background: none; }
 
 /* ---------- 底部导航：藍墨底板（上沿卷云金边），一排圆钮 ---------- */
 .tabs {
-  padding: 16px 4px calc(env(safe-area-inset-bottom) + 4px);
+  padding: 9px 4px calc(env(safe-area-inset-bottom) + 2px);
   background: var(--u3-navbar) 50% 0 / 100% auto no-repeat, linear-gradient(#0f1628, #080c16);
   border-top: none; box-shadow: 0 -6px 14px #000a;
 }
-.tabs button { gap: 0; font-size: 14px; font-weight: 900; letter-spacing: 0.15em; text-indent: 0.15em; color: #f1e2bf; text-shadow: 0 1px 2px #000; }
-.tabs button > span:last-child { margin-top: -4px; }
-.tabs .orb { width: 56px; height: 56px; }
+.tabs button { gap: 0; font-size: 12px; font-weight: 900; letter-spacing: 0.15em; text-indent: 0.15em; color: #f1e2bf; text-shadow: 0 1px 2px #000; }
+.tabs button > span:last-child { margin-top: -5px; }
+.tabs .orb { width: 44px; height: 44px; }
 .tabs button.on { color: #ffd77a; }
 .tabs button.on .orb { transform: translateY(-3px); background: var(--u3-orb) center / contain no-repeat; filter: drop-shadow(0 0 6px #ffb347) drop-shadow(0 0 2px #ff6a3a); }
 .tabs button.pressed .orb { transform: scale(0.92); }
 
 /* 子页左上角的返回钮也换成同一枚圆钮 */
-.pagehead .back .orb { width: 44px; height: 44px; }
 
-/* 顶栏不压在画上：全景从资源条下面开始，忠义堂和山顶不会被挡住 */
-.campscene.full { --u3-headh: calc(env(safe-area-inset-top) + 122px); padding-top: var(--u3-headh); }
-.campscene.full .camphead { background: linear-gradient(#0a0f1c, #0d1424); }
 .campscene.full .campframe { height: 100%; }
-.campscene.full .floats { top: calc(var(--u3-headh) + 10px); }
-
-/* ---------- 左上角的圆旗：金圈框里是玩家自己题的旗字，点一下改字 ---------- */
-.camphead .who .flagseal { pointer-events: auto; }
-.flagseal {
-  position: relative; isolation: isolate; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; min-height: 0; padding: 0;
-  border: none; background: none; box-shadow: none; clip-path: none; color: #fbe6c4; text-shadow: 0 2px 2px #3a0904;
-}
-.flagseal::before { content: ''; position: absolute; inset: 9px; z-index: -1; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #c8402a, #7a160d 75%); }
-.flagseal::after { content: ''; position: absolute; inset: 0; background: var(--u3-ring) center / contain no-repeat; filter: drop-shadow(0 2px 3px #000c); pointer-events: none; }
-.flagseal b { font-size: 30px; font-weight: 900; line-height: 1; white-space: nowrap; }
-.flagseal b:not(:only-child) { font-size: 22px; }
-.flagseal small { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.15em; color: #f3d58a; animation: u3-hint 2.2s ease-in-out infinite; }
-.flagseal.blank::before { background: radial-gradient(circle at 40% 30%, #2a3550, #0d1424 75%); }
-.flagseal.pressed { transform: scale(0.94); }
-.flagseal.big { width: 110px; height: 110px; }
-.flagseal.big b { font-size: 44px; }
-.flagpreview { display: flex; justify-content: center; margin: 6px 0 10px; }
-.flaginput {
-  display: block; width: 60%; margin: 0 auto 14px; padding: 8px; font: inherit; font-size: 24px; font-weight: 800; text-align: center; letter-spacing: 0.3em;
-  color: var(--ink); background: #fff8e6cc; border: 2px solid var(--frame); border-radius: 0; outline: none; box-shadow: inset 0 1px 3px #0004;
-  -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none;
-}
-.flaginput:focus { border-color: var(--u3-red); }
-.flagsheet .note { text-align: center; }
+.campscene.full .floats { top: 10px; }
 
 /* =================== 子页（照效果图第二到四屏） =================== */
 /* 墨褐底，淡淡的纸纹 */
@@ -158,11 +99,6 @@
 .app > .resbar.open { flex-wrap: wrap; gap: 4px 10px; justify-content: flex-start; }
 
 /* 页头：左边圆形返回钮，中间金色大字，两侧卷云 */
-.pagehead { margin: 0 -14px 12px; padding: 6px 14px 10px; gap: 8px; }
-.pagehead h1 { font-size: 32px; font-weight: 900; letter-spacing: 0.4em; text-indent: 0.4em; color: #f6e3b4; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
-.pagehead .cloud { height: 22px; background: var(--u3-cloud) center / auto 22px repeat-x; opacity: 0.85; }
-.pagehead .back { left: 6px; }
-.pagehead .back .orb { width: 48px; height: 48px; }
 
 /* 分类签：深褐签，选中的朱红；整排放在一条木纹托上 */
 .chips { gap: 4px; margin: 0 -14px 10px; padding: 6px 12px; background: linear-gradient(#3a2b1d, #2a1f15); border-top: 1px solid #6b5132; border-bottom: 1px solid #6b5132; box-shadow: inset 0 1px 3px #000a; }
@@ -208,7 +144,7 @@ button.u3-raise:disabled { filter: saturate(0.45) brightness(0.85); opacity: 1; 
   aspect-ratio: 3 / 4; border: 2px solid #5a3e22; border-radius: 3px; background: #2a2018;
   box-shadow: inset 0 0 0 1px #c9a25e, 0 3px 6px #000c;
 }
-.u3-heroes .herotile .face { inset: 2px; background-size: cover; background-position: 50% 8%; filter: none; }
+.u3-heroes .herotile .face { inset: 2px; background-size: cover; background-position: 50% 50%; filter: none; }
 .u3-heroes .herotile .nm {
   bottom: 2px; left: 2px; right: 2px; padding: 18px 0 3px; border: none; font-size: 17px; font-weight: 900; letter-spacing: 0.12em; color: #fff3d6;
   background: linear-gradient(transparent, #1a100acc 45%, #1a100a); text-shadow: 0 1px 2px #000, 0 0 4px #000;
@@ -216,6 +152,62 @@ button.u3-raise:disabled { filter: saturate(0.45) brightness(0.85); opacity: 1; 
 .u3-heroes .herotile .nm small { font-size: 10.5px; color: #f0cf87; }
 .u3-heroes .herotile.sel { border-color: #e2b866; box-shadow: inset 0 0 0 1px #fff0c0, 0 0 0 2px #b8301f, 0 0 10px #e2b86688; }
 .face.blank { background: radial-gradient(circle at 50% 35%, #4a3a2a, #1e1610); }
+
+/* 点开的那张：像翻牌一样从小卡原处翻开，放大成浮在全屏上的大卡（模态），不占页面；原来那张先藏起来 */
+.u3-heroes .herotile.lifted { visibility: hidden; }
+.herobig-bg { position: absolute; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 20px; background: #000c; }
+.hb-card { position: relative; width: min(80vw, 340px, (100dvh - 60px) * 0.625); transform-style: preserve-3d; will-change: transform; }
+.herobig, .hb-back { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.hb-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.hb-back .herotile { position: absolute; inset: 0; display: block; aspect-ratio: auto; }
+/* 大卡是一整张立绘，不压暗晕；字都放在小牌子上：左上一列，朱红小签写绰号、下面竖写木匾写名字；
+   左下一块宣纸牌竖排四项属性（只有图标和数值），右下一块宣纸牌竖写能力，名目和说明接成一列；星号（如地贼星）像一枚印压在牌角 */
+.herobig {
+  position: relative; aspect-ratio: 5 / 8; overflow: hidden;
+  background: #1c2436;
+  border: 3px solid #4a3220; border-radius: 4px; box-shadow: 0 10px 30px #000;
+}
+/* 里圈细金线压在所有图层上面；再叠一层随倾斜挪动的淡光，像纸面反光 */
+.herobig::after {
+  content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 1px #c9a25e;
+  background: radial-gradient(circle at calc(50% + var(--tx, 0) * 45%) calc(35% + var(--ty, 0) * 45%), #fff5 0, #fff0 60%);
+  mix-blend-mode: soft-light;
+}
+/* 景深：底图、人物两层与原图同尺寸对齐，四边各多出一截，错开时不露边。
+   卡本身不动，只有卡里面在动：晃手机时（--tx / --ty 在 -1~1，feel/tilt.ts 写入）底图往反方向退，人物只跟着挪一点，像站在窗口前 */
+.hb-layer { position: absolute; inset: -14px; display: block; background: 50% 8% / cover no-repeat; pointer-events: none; will-change: transform; }
+.hb-plate { transform: translate3d(calc(var(--tx, 0) * -9px), calc(var(--ty, 0) * -7px), 0); }
+.hb-mid { position: absolute; inset: 0; z-index: 1; }
+.hb-fig { z-index: 2; transform: translate3d(calc(var(--tx, 0) * 3px), calc(var(--ty, 0) * 2px), 0); }
+.herobig.blank { background: radial-gradient(circle at 50% 35%, #4a3a2a, #1e1610); }
+.hb-tl, .hb-bl, .hb-br { position: absolute; z-index: 1; }
+.hb-tl { left: 10px; top: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hb-name {
+  box-sizing: content-box; width: 1em; padding: 2px 1px; word-break: break-all; text-align: center;
+  font-size: 19px; line-height: 21px; font-weight: 900; letter-spacing: 0; color: #1e130a;
+  border-style: solid; border-width: 13px 7px; border-image: var(--u3-plaque) 92 46 fill / 13px 7px;
+}
+.hb-nick {
+  box-sizing: content-box; width: 1em; padding: 5px 3px; word-break: break-all; text-align: center;
+  font-size: 11px; line-height: 13px; font-weight: 700; letter-spacing: 0; color: #ffe8b8;
+  background: #8a2316; border: 1px solid #d6b06a; box-shadow: inset 0 0 0 1px #5e1d11;
+}
+.hb-bl, .hb-br {
+  bottom: 8px; color: #2a1d12; filter: drop-shadow(0 2px 4px #000c);
+  border-style: solid; border-width: 7px 9px; border-image: var(--u4-card) 40 48 fill / 7px 9px;
+}
+.hb-bl { left: 8px; display: grid; grid-template-columns: auto; gap: 2px; padding: 0 1px; font-size: 11px; color: #5a4632; }
+.hb-bl > span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.hb-bl .icon { width: 14px; height: 14px; color: #7e1b12; --icon-cut: var(--paper); }
+.hb-bl b { margin-left: 2px; font-size: 14px; color: #2a1d12; font-variant-numeric: tabular-nums; }
+.hb-br { right: 8px; padding: 1px 2px; writing-mode: vertical-rl; }
+.hb-star {
+  position: absolute; right: -4px; bottom: 100%; margin-bottom: 2px; padding: 0 4px; white-space: nowrap; writing-mode: horizontal-tb; transform: rotate(-4deg);
+  font-style: normal; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 1px; color: #ffe8b8;
+  background: #8a2316; border-radius: 2px; box-shadow: inset 0 0 0 1px #d6b06a, 0 1px 3px #000a;
+}
+.hb-skill { display: block; white-space: nowrap; font-size: 11px; line-height: 1.4; letter-spacing: 1px; color: #4a3826; }
+.hb-skill b { display: inline; margin-bottom: 4px; font-size: 14px; line-height: 1.2; color: #7e1b12; }
 
 /* 详情卡：宣纸、深木框；左边大幅画像 */
 .u3-heroes .hdetail {
@@ -240,7 +232,7 @@ button.u3-raise:disabled { filter: saturate(0.45) brightness(0.85); opacity: 1; 
   background: var(--paper-tex) 0 0 / 256px, radial-gradient(130% 120% at 30% 30%, #e9d4a8, #d2b47f 70%, #b8935e);
   border: 3px solid #4a3220; border-radius: 3px; box-shadow: inset 0 0 0 1px #b08a4a, inset 0 0 14px #8a5a2a55, 0 3px 8px #000c;
 }
-.scroll:not(.camp) section > .item .face { width: 56px; height: 72px; background-size: cover; background-position: 50% 8%; border: 1.5px solid #4a3220; box-shadow: none; }
+.scroll:not(.camp) section > .item .face { width: 56px; height: 72px; background-size: 140%; background-position: 50% 2%; border: 1.5px solid #4a3220; box-shadow: none; }
 .scroll:not(.camp) section > .item button:not(:disabled) { color: #ffe9b8; background: linear-gradient(#c0331f, #8e1f14 60%, #6e160d); border: 2px solid #e2b866; box-shadow: inset 0 0 0 1px #3a0904; }
 .scroll:not(.camp) section > .item button small { color: #f6d2b8; }
 
@@ -252,7 +244,6 @@ button.u3-raise:disabled { filter: saturate(0.45) brightness(0.85); opacity: 1; 
   --u3-chip-on: url("./assets/ui3-chip-on.webp");
   --u3-tile: url("./assets/ui3-tile.webp");
   --u3-slot: url("./assets/ui3-slot.webp");
-  --u3-cloud-l: url("./assets/ui3-cloud-l.webp");
 }
 /* 宣纸深木框卡：九宫格拉伸 */
 .u3-bcard, .u3-heroes .hdetail, .scroll:not(.camp) section > .item, .u3-gate .brief {
@@ -277,9 +268,6 @@ button.u3-raise, .u3-heroes .hd-btns button.accent, .u3-go, .scroll:not(.camp) s
 /* 兵甲格 */
 .u3-heroes .hd-gear .gearslot img, .u3-heroes .hd-gear .gearslot .empty { background: var(--u3-slot) center / 100% 100% no-repeat; border: none; padding: 5px; }
 /* 页头两侧的卷云花饰（一侧镜像） */
-.pagehead .cloud { height: 30px; background: var(--u3-cloud-l) center / contain no-repeat; opacity: 1; -webkit-mask-image: none; mask-image: none; }
-.pagehead .cloud.l { transform: scaleX(-1); }
-.pagehead .cloud.r { transform: none; }
 
 /* ---------- 军械卡：兵甲图竖着放 ---------- */
 .u3-bcard.item-card > img { width: 72px; height: 72px; }
@@ -322,8 +310,207 @@ button.u3-go:disabled { filter: saturate(0.4) brightness(0.8); opacity: 1; }
 .campscene.full .campframe { height: auto; aspect-ratio: 16 / 10; }
 .campscene.full .floats { gap: 4px; }
 .campscene.full .float .orb { width: 46px; height: 46px; }
-.campscene.full .caption { padding-top: 16px; }
 /* 整岛一屏时房子很小，木匾跟着缩小 */
 .campscene.full .spot.built em { font-size: 8px; line-height: 9px; border-width: 6px 4px; border-image-width: 6px 4px; margin-right: -6px; }
 .campscene.full .spot.plan span { font-size: 8px; line-height: 9px; border-width: 6px 4px; border-image-width: 6px 4px; }
 .campscene.full .spot.plan span .icon { width: 9px; height: 9px; }
+
+/* ---- 战斗：上面战场和敌人，下面一排好汉卡片 ---- */
+.overlay.bt { padding-top: env(safe-area-inset-top); background: #0d1424; }
+.overlay.bt .scene { flex: 1; height: auto; min-height: 0; background-position: 50% 70%; border-bottom: none; }
+.overlay.bt .scene::after { background: linear-gradient(#0d142499, transparent 30%, transparent 78%, #0d1424); }
+.overlay.bt .actor.foe { transform: translateX(-50%); }
+.overlay.bt .actor .tag { width: 64px; font-size: 11px; }
+.overlay.bt .foe .lunge { animation: lunge-d 0.35s ease; }
+@keyframes lunge-d { 40% { transform: translateY(26px) scale(1.06); } }
+
+.bcards { display: flex; justify-content: center; gap: 7px; padding: 4px 10px 6px; position: relative; z-index: 5; margin-top: -18px; }
+.bcard {
+  position: relative; flex: 0 0 calc((100% - 21px) / 4); aspect-ratio: 3 / 4; border-radius: 4px; overflow: visible;
+  border: 2px solid #6b4a2a; background: #f4ecdb; box-shadow: 0 3px 8px #0009, inset 0 0 0 1px #d8b98066;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.6s, opacity 0.6s;
+}
+.bcard .bface { position: absolute; inset: 0; border-radius: 2px; background-size: cover; background-position: 50% 30%; }
+.bcard .bname {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 4px 4px; text-align: center;
+  font-size: 12px; font-weight: 700; color: #fbf0d8; text-shadow: 0 1px 2px #000;
+  background: linear-gradient(transparent, #1c120bdd 45%);
+}
+.bcard .bname .bar { height: 4px; margin-top: 2px; background: #000a; border-radius: 2px; overflow: hidden; }
+.bcard.up { transform: translateY(-14px); border-color: #e3b453; box-shadow: 0 0 14px #e3b45399, 0 6px 12px #000a; z-index: 2; }
+.bcard.dead { filter: grayscale(1) brightness(0.55); opacity: 0.6; }
+.bcard .pop { left: 0; right: 0; top: 18%; text-align: center; font-size: 20px; }
+.bcard .bface.lunge { animation: none; }
+.bcard .bface.hurt { animation: card-hurt 0.35s ease; }
+@keyframes card-hurt { 20% { transform: translateX(5px) rotate(1.5deg); filter: brightness(1.4) sepia(1) hue-rotate(-30deg) saturate(4); } 60% { transform: translateX(-4px) rotate(-1deg); } }
+.overlay.bt .blog { flex: none; height: 76px; padding: 6px 16px; }
+.overlay.bt .pad { padding-top: 32px; }
+
+/* ---- 山寨页顶上的标题区：左上角年月时辰，右边设置钮 ---- */
+.titlebar { position: relative; display: flex; align-items: center; height: 38px; padding: 0 52px 0 12px; }
+.titlebar .almanac { font-size: 14px; font-weight: 700; letter-spacing: 0.12em; color: #f2d78f; text-shadow: 0 1px 0 #000; white-space: nowrap; }
+.titlebar .gear {
+  position: absolute; right: 8px; top: 50%; translate: 0 -50%; width: 34px; height: 34px; min-height: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%; clip-path: none;
+  background: none; border: none; box-shadow: none; filter: drop-shadow(0 1px 2px #000c);
+}
+.titlebar .gear .icon { width: 32px; height: 32px; }
+.titlebar .gear.pressed { transform: scale(0.92); }
+
+/* ---- 设置面板 ---- */
+.sheet.settings h5 { margin: 16px 0 8px; font-size: 14px; letter-spacing: 0.2em; color: #6b4a2a; border-bottom: 1px solid #b8914d88; padding-bottom: 4px; }
+.sheet.settings .feel { margin-top: 0; justify-content: flex-start; }
+.sheet.settings p.dim { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
+.sheet.settings .row { gap: 8px; }
+.sheet.settings .row button { flex: 1; }
+.sheet.settings .savecode {
+  width: 100%; height: 76px; margin-top: 8px; padding: 6px 8px; box-sizing: border-box; resize: none;
+  font: 11px/1.4 ui-monospace, monospace; color: #2a1d12; background: #fbf6ea; border: 1px solid #b8914d; border-radius: 2px;
+  word-break: break-all; user-select: text; -webkit-user-select: text;
+}
+.sheet.settings .danger { margin-top: 18px; color: #a3281a; }
+
+/* ---- 主城的大按钮：深色老木匾（要紧的是朱漆匾），九宫格拉伸，两头铜角不变形 ---- */
+:root {
+  --u4-plaque: url("./assets/ui4-plaque.webp");
+  --u4-plaque-red: url("./assets/ui4-plaque-red.webp");
+  --u4-notice: url("./assets/ui4-notice.webp");
+}
+.scroll.camp button.big, .scroll.camp button.wide, .scroll.camp .row button {
+  clip-path: none; background: none; box-shadow: none;
+  border-style: solid; border-width: 8px 20px; border-radius: 0; border-image: var(--u4-plaque) 26 64 fill / 8px 20px;
+  color: #f3dc9e; text-shadow: 0 1px 0 #000, 0 0 6px #000a; filter: drop-shadow(0 3px 4px #000b);
+}
+.scroll.camp button.accent { border-image-source: var(--u4-plaque-red); color: #ffe8b8; text-shadow: 0 1px 0 #3a0904; }
+.scroll.camp button.big { min-height: 58px; font-size: 19px; font-weight: 900; letter-spacing: 0.5em; text-indent: 0.5em; }
+.scroll.camp button.big small, .scroll.camp button.wide small, .scroll.camp .row button small { color: #cdb888; letter-spacing: 0.05em; text-indent: 0; }
+.scroll.camp button.accent small { color: #f6d2b8; }
+.scroll.camp button:disabled { filter: grayscale(0.6) brightness(0.7) drop-shadow(0 3px 4px #000b); opacity: 1; }
+
+/* ---- 来客：两头木轴的旧榜文，朱字人名 ---- */
+.visitor {
+  clip-path: none; background: none; border-style: solid; border-width: 10px 26px; border-radius: 0;
+  border-image: var(--u4-notice) 30 72 fill / 10px 26px; box-shadow: none; padding: 4px 6px;
+  filter: drop-shadow(0 3px 4px #000b); animation: u4-glow 2.4s ease-in-out infinite;
+}
+.visitor span { color: #6e5233; font-size: 11px; line-height: 1.25; letter-spacing: 0.05em; text-align: center; }
+.visitor b { min-width: 0; color: #a3281a; font-size: 15px; font-weight: 900; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.visitor span, .visitor small { flex-shrink: 0; white-space: nowrap; }
+.visitor small { color: #a3281a; }
+.visitor small .icon { width: 16px; height: 16px; }
+@keyframes u4-glow { 50% { filter: drop-shadow(0 3px 4px #000b) drop-shadow(0 0 8px #e2b86699); } }
+
+/* 全景右上的来客、山寨志：只有图标，不要圆盘底和边框 */
+.float .orb { background: none; border: none; box-shadow: none; filter: drop-shadow(0 2px 3px #000) drop-shadow(0 0 2px #000a); }
+.float .orb .icon { width: 100%; height: 100%; }
+
+/* ---- 字体：标题、按钮、加粗字（人名、建筑名、数目）、导航、分类签、时辰、技能名用楷书；正文、日志、说明用宋体 ---- */
+h1, h2, h3, h4, h5, b, strong, button, .tabs, .chips, .almanac, .skillname, .bname, .tag { font-family: var(--font-kai); }
+.sheet.settings .savecode { font-family: ui-monospace, monospace; }
+
+/* ---- 主城的条目（流民、伙房）：旧宣纸笺，淡墨勾边；派人加减是毛笔写的加减号，不要圆钮 ---- */
+:root { --u4-card: url("./assets/ui4-card.webp"); }
+.scroll.camp section > .item {
+  background: none; box-shadow: none; border-style: solid; border-width: 10px 12px; border-radius: 0;
+  border-image: var(--u4-card) 40 48 fill / 10px 12px; padding: 4px 4px; filter: drop-shadow(0 3px 5px #000a);
+}
+.scroll.camp section > .item b { font-size: 17px; letter-spacing: 0.1em; color: #2a1d12; }
+.scroll.camp section > .item .dim { color: #7a6448; }
+.stepper { gap: 2px; }
+.stepper button, .stepper button:not(:disabled) {
+  width: 42px; min-width: 42px; height: 42px; min-height: 42px; padding: 0; border: none; border-radius: 0;
+  background: none; box-shadow: none; clip-path: none; filter: none;
+}
+.stepper button .icon { width: 34px; height: 34px; }
+.stepper button:disabled { opacity: 0.25; filter: none; }
+.stepper b {
+  width: 32px; height: auto; line-height: 1; background: none; border: none; box-shadow: none;
+  font-size: 22px; font-weight: 700; color: #2a1d12; text-align: center;
+}
+/* 伙房这类并排的小木匾：两头少留点，字不折行 */
+.scroll.camp .row button:not(.big) { white-space: nowrap; font-size: 15px; letter-spacing: 0.05em; border-width: 8px 14px; }
+
+/* =================== 主城：山寨全景 =================== */
+/* 全景只占一块刚好装下整座岛的地方（7:4，左右只裁掉一点湖面），钉在上面不随页面滚走；寨中事务在下面自己滚动 */
+main.scroll.camp { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; touch-action: none; }
+main.scroll.camp .campscene { flex: none; height: auto; margin: 0; }
+main.scroll.camp .campframe { height: auto; aspect-ratio: 3 / 2; max-height: 56vh; cursor: default; touch-action: none; background: #2b4049; }
+/* 全景底边：和资源栏一样的一道卷云金边，像游戏里的一块画屏，而不是贴在网页上的图 */
+main.scroll.camp .campscene::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; z-index: 230; height: 14px; pointer-events: none;
+  background: var(--u3-cloud) 0 0 / auto 14px repeat-x; filter: drop-shadow(0 3px 4px #000c);
+}
+main.scroll.camp .campframe::before { content: ''; position: absolute; inset: 0; z-index: 200; pointer-events: none; box-shadow: inset 0 0 22px #0008; }
+main.scroll.camp .campbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 16px 14px calc(20px + env(safe-area-inset-bottom)); }
+main.scroll.camp .campbody .log { min-height: 0; margin: 0 0 12px; }
+
+/* 地名：拉近拉远都是同样大小（--lbl = 1/倍数），点名字也算点到这处 */
+main.scroll.camp .campscene .spot.built em { font-size: 10px; line-height: 11px; border-width: 7px 4px; border-image-width: 7px 4px; margin-right: -7px; pointer-events: auto; }
+main.scroll.camp .campscene .spot.plan span { font-size: 9px; line-height: 10px; border-width: 7px 4px; border-image-width: 7px 4px; }
+main.scroll.camp .campscene .spot.plan span .icon { width: 9px; height: 9px; }
+main.scroll.camp .campscene .bld i { min-width: 12px; font-size: 9px; line-height: 12px; zoom: var(--lbl); }
+/* 小地方的名字：拉近之后才浮出来 */
+.campworld .spot em.minor { display: none; }
+.campworld.near .spot em.minor { display: block; animation: fade 0.25s both; }
+
+/* 房子的手感：按住时压下去一点、提亮；点中后弹一下，名字提起来发光 */
+.bld img { transform-origin: 50% 100%; transition: transform 0.12s ease-out, filter 0.12s; }
+.bld.press img { transform: scale(0.96, 0.93); filter: brightness(1.18) saturate(1.1); }
+.bld.sel img { animation: bldpop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1); filter: brightness(1.08); }
+@keyframes bldpop { 0% { transform: scale(0.94, 0.9); } 45% { transform: scale(1.05, 1.08); } 100% { transform: none; } }
+.campworld .spot.sel em { transform: translateY(-3px) scale(1.12); filter: drop-shadow(0 0 5px #ffd66a) drop-shadow(0 2px 2px #000c); transition: transform 0.2s; }
+
+/* 右侧圆钮 */
+main.scroll.camp .campscene .floats { top: 8px; right: 6px; gap: 4px; }
+main.scroll.camp .float .orb { width: 42px; height: 42px; }
+/* 「全岛」：拉近了才出现，点一下镜头摇回整座岛 */
+.float.home { opacity: 0; transform: scale(0.7); pointer-events: none; transition: opacity 0.2s, transform 0.2s; }
+.campscene.zoomed .float.home { opacity: 1; transform: none; pointer-events: auto; }
+.float.home .orb { width: 38px; height: 38px; margin: 2px; background: radial-gradient(#1a2438, #0b101c); border: 1.5px solid #c9a45c; box-shadow: inset 0 0 0 2px #0b101c, inset 0 0 0 3px #c9a45c55; }
+.float.home .orb b { font-size: 11px; font-weight: 900; letter-spacing: 0; color: #f6cf6a; text-shadow: 0 1px 1px #000; }
+
+/* ---- 全景上的小动静（campfx.tsx） ---- */
+.life { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.life.over { z-index: 120; }
+.life i, .life span { position: absolute; display: block; }
+/* 湖面粼光：一道道短横的亮线，此起彼伏，顺着水流慢慢漂 */
+.glint { width: 3.2%; height: 0.8%; margin-left: -1.6%; border-radius: 50%; background: linear-gradient(90deg, transparent, #ffffff 35%, #ffffff 65%, transparent); opacity: 0; mix-blend-mode: screen; animation: glint var(--t, 5s) ease-in-out var(--d, 0s) infinite; }
+@keyframes glint { 0%, 100% { opacity: 0; transform: translateX(-30%) scaleX(0.4); } 45% { opacity: calc(0.95 - var(--dark, 0) * 0.55); transform: translateX(0) scaleX(1); } 70% { opacity: 0; transform: translateX(40%) scaleX(0.6); } }
+/* 太阳的光晕：慢慢呼吸，天黑就不见 */
+.sun { width: 9%; height: 18%; margin: -9% 0 0 -4.5%; border-radius: 50%; background: radial-gradient(#ffb08066, #ff906033 40%, transparent 70%); opacity: calc(1 - var(--dark, 0)); animation: sunbreath 6s ease-in-out infinite; }
+@keyframes sunbreath { 50% { transform: scale(1.15); } }
+/* 炊烟：一团团从屋顶冒出来，边升边散 */
+.smoke { width: 0; height: 0; opacity: calc(1 - var(--dark, 0) * 0.6); }
+.smoke i { left: -0.9vw; top: 0; width: 1.8vw; height: 1.8vw; max-width: 10px; max-height: 10px; border-radius: 50%; background: radial-gradient(#f1ece0cc, #e6e0d066 50%, transparent 72%); opacity: 0; animation: smoke 4.8s ease-out var(--d, 0s) infinite; }
+@keyframes smoke { 0% { opacity: 0; transform: translate(0, 0) scale(0.5); } 15% { opacity: 0.8; } 100% { opacity: 0; transform: translate(9px, -26px) scale(2.6); } }
+/* 烽火：白天轻轻跳，天黑后亮成一团暖光 */
+.fire { width: 3.4%; height: 6.8%; margin: -3.4% 0 0 -1.7%; border-radius: 50%; background: radial-gradient(#ffd27a, #ff8a2a88 35%, transparent 70%); mix-blend-mode: screen; opacity: calc(0.35 + var(--dark, 0) * 0.65); animation: flicker 0.9s steps(6) var(--d, 0s) infinite alternate; }
+@keyframes flicker { 0% { transform: scale(1); } 30% { transform: scale(1.12, 1.05); } 60% { transform: scale(0.94, 1.1); } 100% { transform: scale(1.06); } }
+/* 云影：大片淡淡的影子从岛上慢慢飘过 */
+.cloudshade { top: 10%; width: 46%; height: 60%; border-radius: 50%; background: radial-gradient(#0a162055, transparent 68%); mix-blend-mode: multiply; animation: drift 80s linear infinite; }
+.cloudshade.b { top: 45%; width: 38%; height: 50%; animation-duration: 110s; animation-delay: -55s; }
+@keyframes drift { from { transform: translateX(-120%); } to { transform: translateX(330%); } }
+/* 飞鸟：一小群从天边掠过，翅膀一扇一扇 */
+.birds { left: 0; top: 9%; width: 4%; animation: fly 26s linear 3s infinite; }
+.birds svg { display: block; width: 100%; overflow: visible; fill: none; stroke: #1d2530; stroke-width: 1.6; stroke-linecap: round; animation: flap 0.5s ease-in-out infinite alternate; transform-origin: 50% 40%; }
+@keyframes fly { 0% { transform: translate(-150%, 0); opacity: 0; } 4% { opacity: 1; } 50% { transform: translate(1100%, -60%); } 96% { opacity: 1; } 100% { transform: translate(2600%, 30%); opacity: 0; } }
+@keyframes flap { to { transform: scaleY(0.45); } }
+/* 山门外的船：裁出来单独摇；原图里这几处遮掉，只留寨门和栈桥 */
+.bld.b-gate > img { clip-path: inset(0 45% 0 9%); }
+.boat { position: absolute; overflow: hidden; transform-origin: 50% 85%; animation: bob var(--t, 3.6s) ease-in-out var(--d, 0s) infinite; }
+.boat img { position: absolute; max-width: none; height: auto; }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(4%) rotate(1.2deg); } }
+@media (prefers-reduced-motion: reduce) { .life *, .boat, .bld img { animation: none !important; } }
+
+/* ---- 点中地点后的卡片：不压暗、不挡地图，下滑收起 ---- */
+.sheet-bg.pass { background: none; pointer-events: none; animation: none; }
+.sheet-bg.pass .sheet { pointer-events: auto; max-height: 62%; }
+.sheet.placecard { padding-top: 0; animation: sheet-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; will-change: transform; }
+.sheet.placecard .grip { height: 18px; }
+.sheet.placecard .grip i { margin: 7px auto; background: #7a5a36; }
+.sheet .grab { touch-action: none; }
+.grip { display: block; width: 100%; min-height: 0; margin: 0; padding: 0; border: none; background: none; box-shadow: none; clip-path: none; filter: none; touch-action: none; }
+.grip i { display: block; width: 42px; height: 4px; border-radius: 2px; opacity: 0.7; }
+@keyframes sheet-in { from { transform: translate3d(0, 100%, 0); } }
+/* 流民工种的人物小像：比建筑图大一点 */
+.bthumb.job { width: 58px; height: 58px; margin: -4px 0; filter: drop-shadow(0 1px 1px #0003); }

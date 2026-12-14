@@ -159,12 +159,23 @@ const ICONS = {
   ),
 
   // ---- 按钮与界面 ----
+  /** 设置：一只八齿的铜轮 */
+  settings: (
+    <>
+      {[0, 45, 90, 135].map((a) => <path key={a} d="M12 2.4v3.4M12 18.2v3.4" strokeWidth="3.2" transform={`rotate(${a} 12 12)`} />)}
+      <circle cx="12" cy="12" r="6.3" strokeWidth="2.2" />
+      <circle cx="12" cy="12" r="2.2" {...S} />
+    </>
+  ),
   /** 返回：一支朝左的箭 */
   back: <path d="M20 12H6.5M11.5 5.5L4.5 12l7 6.5" strokeWidth="2.8" />,
   /** 升级、建造：粗粗一支朝上的箭 */
   raise: <path d="M12 3.2l7.6 8.3h-4.6v9.3H9v-9.3H4.4z" {...S} />,
   plus: <path d="M12 4.5v15M4.5 12h15" strokeWidth="2.6" />,
   minus: <path d="M4.5 12h15" strokeWidth="2.6" />,
+  /** 派人加减：毛笔写的加减号（位图 ui4-plus/minus，没有图时退回这两笔） */
+  bplus: <path d="M12 4.5v15M4.5 12h15" strokeWidth="3" />,
+  bminus: <path d="M4.5 12h15" strokeWidth="3" />,
   chev: <path d="M9 4.5l7.5 7.5L9 19.5" strokeWidth="2.4" />,
   /** 方向键：笔锋三角 */
   up: <path d="M12 4.2l8 13.6H4z" {...S} />,

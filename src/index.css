@@ -1,3 +1,23 @@
+/* 思源宋体（Noto Serif SC，SIL Open Font License 1.1），只含游戏用到的字；可变字重 200~900 */
+@font-face {
+  font-family: 'GameSerif';
+  src: url('./assets/fonts/game-serif.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: block;
+}
+/* 霞鹜文楷（LXGW WenKai，SIL OFL 1.1，见 assets/fonts/OFL-LXGWWenKai.txt），同样只含游戏用到的字。标题、按钮、人名等大字用 */
+@font-face {
+  font-family: 'GameKai';
+  src: url('./assets/fonts/game-kai.woff2') format('woff2');
+  font-weight: 100 449;
+  font-display: block;
+}
+@font-face {
+  font-family: 'GameKai';
+  src: url('./assets/fonts/game-kai-medium.woff2') format('woff2');
+  font-weight: 450 900;
+  font-display: block;
+}
 /* 浮世绘色板：藍墨底、宣纸、朱红、金描边（照坤哥定的效果图） */
 :root {
   --bg: #141a26;          /* 藍墨 */
@@ -23,7 +43,9 @@
   --wood-tex: url("./assets/ui-wood.webp");
   /* 墨底的淡淡晕染 */
   --ink-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .45 0 0 0 0 .3 0 0 0 .22 -.06'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
-  font-family: 'Songti SC', 'STKaiti', 'Kaiti SC', 'Noto Serif SC', 'Source Han Serif SC', STSong, serif;
+  /* 游戏字体固定用打包进来的思源宋体子集（art-src/font_subset.py），每台手机显示一样；缺字时才退回系统宋体 */
+  --font-kai: 'GameKai', 'GameSerif', 'Kaiti SC', STKaiti, KaiTi, serif;
+  font-family: 'GameSerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
   font-size: 15px;
   color: var(--text);
   background: #0b0e15;
@@ -223,11 +245,6 @@ input[type='range']:disabled { opacity: 0.4; }
 @keyframes dotpulse { 50% { transform: scale(1.25); } }
 
 /* 页头：两侧卷云、中间大字 */
-.pagehead { display: flex; align-items: center; justify-content: center; gap: 10px; margin: -4px 0 12px; }
-.pagehead h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.5em; text-indent: 0.5em; color: #f1dfb2; text-shadow: 0 2px 0 #000, 0 0 12px #d6b06a44; }
-.pagehead .cloud { flex: 1; height: 26px; background: var(--cloud) center / 120px 30px repeat-x; opacity: 0.9; }
-.pagehead .cloud.l { -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
-.pagehead .cloud.r { -webkit-mask-image: linear-gradient(270deg, transparent, #000); mask-image: linear-gradient(270deg, transparent, #000); transform: scaleX(-1); }
 
 /* 分类签：一排宣纸小签，选中的那张朱红 */
 .chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px 4px; padding: 2px 14px 6px; }
@@ -593,12 +610,6 @@ button.wide { width: 100%; margin-top: 10px; }
 
 
 /* 页头左边的圆形返回钮 */
-.pagehead { position: relative; }
-.pagehead .back { position: absolute; left: -4px; top: 50%; translate: 0 -50%; z-index: 2; min-height: 0; padding: 0; border: none; background: none; box-shadow: none; clip-path: none; }
-.pagehead .back .orb { width: 40px; height: 40px; }
-.pagehead .back .orb .icon { width: 22px; height: 22px; }
-.pagehead .back.pressed .orb { transform: scale(0.92); }
-.pagehead .cloud.l { margin-left: 40px; }
 
 /* ---------- 建设卡：大幅建筑画、Lv 签、花费、朱红方钮 ---------- */
 .bcard { align-items: stretch; gap: 10px; }
