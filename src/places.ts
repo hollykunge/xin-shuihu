@@ -1,10 +1,11 @@
 // 山寨全景里可以点的地点：每处在画面里的范围、对应哪座建筑、没有建筑的地标说什么。
 import { buildingVisible, specReady } from './core/camp'
 import { BUILDINGS } from './core/data'
+import { FLAG_HEROES, flagRaised } from './core/story'
 import type { BuildingId, GameState } from './core/types'
-import spotsJson from './assets/camp4/spots.json'
+import spotsJson from './assets/camp5/spots.json'
 
-/** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/ukiyoe3/plan3.py 生成 */
+/** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/camp5/build.py 生成 */
 export type Rect = [number, number, number, number]
 export const SPOTS = spotsJson as unknown as Record<string, Rect>
 
@@ -37,11 +38,13 @@ interface Landmark {
 export const LANDMARKS: Record<string, Landmark> = {
   pavilion: {
     name: '断金亭', shown: () => true,
-    text: () => '山脚路旁一座灰瓦小亭，取"二人同心，其利断金"的意思。坐在亭里往下看，八百里水泊尽收眼底。',
+    text: () => '半山路旁一座灰瓦小亭，取"二人同心，其利断金"的意思。坐在亭里往下看，八百里水泊尽收眼底。',
   },
   flag: {
     name: '旗杆', shown: (s) => s.buildings.hall > 0,
-    text: () => '聚义厅前一根高高的旗杆，杆上还空着。等这寨子配得上那几个字的时候，再挂旗。',
+    text: (s) => (flagRaised(s)
+      ? '梁山主峰顶上一面杏黄大旗，上写"替天行道"四个字。晴天里，隔着水泊都望得见。'
+      : `梁山主峰顶上一根高高的旗杆，杆上还空着。等六关八寨立齐、${FLAG_HEROES} 位好汉聚了义，再挂旗。`),
   },
   beach: {
     name: '金沙滩', shown: () => true,
@@ -89,7 +92,7 @@ export function spotName(spot: string): string {
 }
 
 /** 全景里这处要不要写上地名：能盖好几座的只在第一座写，免得满山都是同一个名字 */
-const OLD_SPOTS = Object.fromEntries(['hall', 'council', 'granary', 'forge', 'shipyard', 'gate', 'kitchen', 'mine', 'lumber', 'stable', 'field1', 'pavilion'].map((k) => [k, true]))
+const OLD_SPOTS = Object.fromEntries(['hall', 'council', 'granary', 'forge', 'shipyard', 'gate', 'kitchen', 'mine', 'lumber', 'stable', 'field1', 'pavilion', 'array'].map((k) => [k, true]))
 
 export function spotLabeled(spot: string): boolean {
   // 整张全景缩在屏幕宽度里，挤在一起的小东西不写名字（仍然能点）

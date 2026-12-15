@@ -13,7 +13,7 @@ import {
   MAPS, MAP_ORDER, REALMS, RES_NAME, RES_ORDER, SPECS,
 } from './core/data'
 import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition } from './core/explore'
-import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, storyTick } from './core/story'
+import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, SpecId, Stats } from './core/types'
 import {
   buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, MAP_TINT, ROUTE_IMAGE, Sprite, spriteOf, storyArt,
@@ -23,7 +23,7 @@ import {
 } from './art'
 import { calendar, SEASON_NAME } from './core/calendar'
 import { clampView, coverWorld, defaultView, elasticView, FLING_DECAY, focusView, labelZoom, scaleAbout, settleView, SPRING_MS, ZOOM_DEFAULT, ZOOM_FOCUS, ZOOM_NEAR, zoomAt, zoomMax, type View, type World } from './panzoom'
-import { CampAir, CampWater, GateBoats } from './campfx'
+import { CampAir, CampWater, CampBoats } from './campfx'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
 import { act, exportSave, importSave, onResChange, resetGame, save, useGame } from './store'
 import { ask, ConfirmHost } from './feel/confirm'
@@ -330,95 +330,100 @@ const specMasters = (spec: SpecId) => HEROES.filter((d) => d.spec === spec).slic
 function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Go) => void }) {
   const [place, setPlace] = useState<string | null>(null)
   const camera = useRef<CampCamera | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
   const per = grainPerRation(s)
   const visitor = currentVisitor(s)
-  // 点中一处：镜头摇过去拉近；点空地或合上卡片：镜头摇回整座岛
+  // 点中一处：页面滚回顶上，镜头摇过去拉近；点空地或合上卡片：镜头摇回整座岛
   const pick = (spot: string | null) => {
     if (spot === place) return
     setPlace(spot)
     if (spot) {
       const [x0, y0, x1, y1] = SPOTS[spot]
+      scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })
       camera.current?.focus((x0 + x1) / 200, (y0 + y1) / 200)
     } else camera.current?.home()
   }
   return (
     <>
-      <CampScene s={s} onPick={pick} picked={place} full={s.seized} camera={camera}>
-        {/* 全景右侧的圆形悬浮按钮：来客（有人等候时亮红点）、山寨志；拉近之后多一个「全岛」回到整座岛 */}
-        <div className="floats">
-          {visitor && (
-            <button className="float" onClick={onVisit} aria-label={`来客：${visitor.title}`}>
-              <span className="orb"><Icon name="visitor" /><i className="dot" /></span>
-            </button>
-          )}
-          {s.chronicle.length > 0 && (
-            <button className="float" onClick={onChronicle} aria-label="山寨志">
-              <span className="orb"><Icon name="chronicle" /></span>
-            </button>
-          )}
-          <button className="float home" onClick={() => pick(null)} aria-label="看整座岛">
-            <span className="orb"><b>全岛</b></span>
-          </button>
-        </div>
-      </CampScene>
-
-      {/* 寨中事务：地图下面单独一块，自己滚动，地图始终钉在上面 */}
-      <div className="campbody">
-        {visitor && (
-          <button className="visitor" onClick={onVisit}>
-            <span>山门外<br />有人等候</span>
-            <b>{visitor.title}</b>
-            <small aria-label="去看看"><Icon name="chev" /></small>
-          </button>
-        )}
-        <Log s={s} lines={3} />
-        <div className="row">
-          <button className="big" onClick={() => act(gatherWood)}>砍柴</button>
-          {!s.seized && (
-            <button className="big accent" disabled={!canAfford(s, SEIZE_COST)} onClick={() => act(seizeCamp)}>
-              火并王伦<small>{formatRes(SEIZE_COST)}</small>
-            </button>
-          )}
-        </div>
-
-        {s.seized && (
-          <>
-            <Section title="流民" right={`${s.population} / ${popCap(s)}　闲 ${idlePop(s)}`}>
-              {isStarving(s) && <p className="bad note">粮草吃完了，人人有气无力，产出大减。</p>}
-              {popCap(s) === 0 && <p className="dim note">没有住处，没人肯留下。</p>}
-              {jobs.map((j) => (
-                <div key={j} className="item">
-                  <img className="bthumb job" src={JOB_IMAGE[j] ?? buildingImage(JOBS[j].building)} alt="" />
-                  <div>
-                    <b>{JOBS[j].name}</b>
-                    <span className="dim">每人 {jobRate(s, j)}/秒</span>
-                  </div>
-                  <div className="stepper">
-                    <button disabled={s.jobs[j] < 1} onClick={() => act((g) => assign(g, j, -1))} aria-label="减一人"><Icon name="minus" /></button>
-                    <b>{s.jobs[j]}</b>
-                    <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, j, 1))} aria-label="加一人"><Icon name="plus" /></button>
-                  </div>
-                </div>
-              ))}
-            </Section>
-
-            {s.buildings.kitchen > 0 && (
-              <Section title="伙房" right={`${per} 粮草 → 1 干粮`}>
-                <div className="row">
-                  <img className="bthumb" style={{ flex: 'none' }} src={buildingImage('kitchen')} alt="" />
-                  {[1, 10].map((n) => (
-                    <button key={n} disabled={s.res.grain < n * per} onClick={() => act((g) => cookRation(g, n))}>
-                      做 {n} 份干粮
-                    </button>
-                  ))}
-                </div>
-              </Section>
+      {/* 全景和寨中事务一起滚动；地点卡片放在滚动区外面，始终浮在屏幕底部 */}
+      <div className="campscroll" ref={scroller}>
+        <CampScene s={s} onPick={pick} picked={place} full={s.seized} camera={camera}>
+          {/* 全景右侧的圆形悬浮按钮：来客（有人等候时亮红点）、山寨志；拉近之后多一个「全岛」回到整座岛 */}
+          <div className="floats">
+            {visitor && (
+              <button className="float" onClick={onVisit} aria-label={`来客：${visitor.title}`}>
+                <span className="orb"><Icon name="visitor" /><i className="dot" /></span>
+              </button>
             )}
+            {s.chronicle.length > 0 && (
+              <button className="float" onClick={onChronicle} aria-label="山寨志">
+                <span className="orb"><Icon name="chronicle" /></span>
+              </button>
+            )}
+            <button className="float home" onClick={() => pick(null)} aria-label="看整座岛">
+              <span className="orb"><b>全岛</b></span>
+            </button>
+          </div>
+        </CampScene>
 
-            <button className="wide" onClick={() => onGo('build')}>去营造<small>{buildableCount(s)} 处可建</small></button>
-          </>
-        )}
+        {/* 寨中事务：接在地图下面，和地图一起滚动 */}
+        <div className="campbody">
+          {visitor && (
+            <button className="visitor" onClick={onVisit}>
+              <span>山门外<br />有人等候</span>
+              <b>{visitor.title}</b>
+              <small aria-label="去看看"><Icon name="chev" /></small>
+            </button>
+          )}
+          <Log s={s} lines={3} />
+          <div className="row">
+            <button className="big" onClick={() => act(gatherWood)}>砍柴</button>
+            {!s.seized && (
+              <button className="big accent" disabled={!canAfford(s, SEIZE_COST)} onClick={() => act(seizeCamp)}>
+                火并王伦<small>{formatRes(SEIZE_COST)}</small>
+              </button>
+            )}
+          </div>
+
+          {s.seized && (
+            <>
+              <Section title="流民" right={`${s.population} / ${popCap(s)}　闲 ${idlePop(s)}`}>
+                {isStarving(s) && <p className="bad note">粮草吃完了，人人有气无力，产出大减。</p>}
+                {popCap(s) === 0 && <p className="dim note">没有住处，没人肯留下。</p>}
+                {jobs.map((j) => (
+                  <div key={j} className="item">
+                    <img className="bthumb job" src={JOB_IMAGE[j] ?? buildingImage(JOBS[j].building)} alt="" />
+                    <div>
+                      <b>{JOBS[j].name}</b>
+                      <span className="dim">每人 {jobRate(s, j)}/秒</span>
+                    </div>
+                    <div className="stepper">
+                      <button disabled={s.jobs[j] < 1} onClick={() => act((g) => assign(g, j, -1))} aria-label="减一人"><Icon name="minus" /></button>
+                      <b>{s.jobs[j]}</b>
+                      <button disabled={idlePop(s) < 1} onClick={() => act((g) => assign(g, j, 1))} aria-label="加一人"><Icon name="plus" /></button>
+                    </div>
+                  </div>
+                ))}
+              </Section>
+
+              {s.buildings.kitchen > 0 && (
+                <Section title="伙房" right={`${per} 粮草 → 1 干粮`}>
+                  <div className="row">
+                    <img className="bthumb" style={{ flex: 'none' }} src={buildingImage('kitchen')} alt="" />
+                    {[1, 10].map((n) => (
+                      <button key={n} disabled={s.res.grain < n * per} onClick={() => act((g) => cookRation(g, n))}>
+                        做 {n} 份干粮
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
+              <button className="wide" onClick={() => onGo('build')}>去营造<small>{buildableCount(s)} 处可建</small></button>
+            </>
+          )}
+        </div>
       </div>
 
       {place && <PlaceSheet key={place} s={s} place={place} onClose={() => pick(null)} onGo={(t) => { setPlace(null); onGo(t) }} />}
@@ -958,12 +963,13 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 // 每座建筑在全景里的位置：[横向中心 %, 离地 %, 宽度 %]
 // 全景里从远到近的叠放顺序；每层何时出现由 show 决定
 const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
-/** 全景里从远到近的叠放顺序（art-src/ukiyoe3 切图时给出的 order.json）；每层何时出现由建造情况决定 */
+/** 全景里从远到近的叠放顺序（art-src/camp5 导出的 order.json）；每层何时出现由建造情况决定 */
 const LAYER_ORDER = Object.keys(CAMP_ORDER).sort((a, b) => CAMP_ORDER[a] - CAMP_ORDER[b])
-/** 已经出现在全景里的图层：建筑按建了几座，桃树和石碑按剧情 */
+/** 已经出现在全景里的图层：建筑按建了几座，桃树、石碑和山顶的旗按剧情 */
 function sceneLayers(s: GameState): string[] {
   return LAYER_ORDER.filter((id) => {
     if (id === 'tree' || id === 'stele') return !!s.landmarks[id]
+    if (id === 'flag') return s.buildings.hall > 0
     const b = spotBuilding(id)
     return !!b && s.buildings[b] >= spotIndex(id)
   })
@@ -974,15 +980,16 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
     <>
       <img className="base" src={art.base} alt="" draggable={false} />
       {life && <CampWater />}
+      {/* 寨门建成后，山门外才停着船 */}
+      {life && layers.includes('gate') && <CampBoats />}
       {layers.map((id) => {
         if (!art.layout[id]) return null // 这一套全景还没画这座建筑
         const [x, y, w] = art.layout[id]
         const job = JOB_OF[id]
         return (
           <div key={id} className={`bld b-${id}${id === picked ? ' sel' : ''}${id === pressed ? ' press' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
-            <img src={art.layer[id]} alt="" draggable={false} />
-            {/* 山门图层里的船裁出来单独在水上摇 */}
-            {life && id === 'gate' && <GateBoats src={art.layer[id]} />}
+            {/* 山顶的旗：聚齐好汉之前只有一根空杆 */}
+            <img src={art.layer[id === 'flag' && !flagRaised(s) ? 'pole' : id]} alt="" draggable={false} />
             {badges && job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
           </div>
         )
@@ -992,7 +999,7 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
         <img
           key={`sel-${picked}`}
           className="selring"
-          src={CAMP_OUTLINE[picked]}
+          src={CAMP_OUTLINE[picked === 'flag' && !flagRaised(s) ? 'pole' : picked]}
           alt=""
           draggable={false}
           style={{ left: `${CAMP_OUTLINE_LAYOUT[picked][0]}%`, top: `${CAMP_OUTLINE_LAYOUT[picked][1]}%`, width: `${CAMP_OUTLINE_LAYOUT[picked][2]}%` }}
@@ -1007,7 +1014,7 @@ let savedView: View | null = null
 /** 全景底图的像素宽度，用来算最大能放大到几倍 */
 const CAMP_IMAGE_WIDTH = 2048
 /** 全景每边藏起来的出血占画框宽/高的几成：拖过头最多只能拉开这么多，拉到图边为止 */
-const CAMP_BLEED = 0.07
+const CAMP_BLEED = 0.02
 
 /** 全景镜头的遥控：摇过去对准某处、回到全岛 */
 interface CampCamera {
@@ -1018,7 +1025,8 @@ interface CampCamera {
 }
 
 /**
- * 全景的缩放与拖动，按手机地图的手感来：单指拖、双指捏、滚轮缩放、双击拉近。
+ * 全景的缩放与拖动，按手机地图的手感来：单指拖、双指捏、双击拉近（电脑上按住 Ctrl 滚滚轮也能缩放）。
+ * 全岛视角下，手指竖着划是滚动页面，横着划才是拖地图；拉近之后各个方向都是拖地图。
  * 拖出边界会越拉越沉，松手弹回；甩一下会带惯性滑一段；惯性滑动中点一下只是停住，不会误开地点。
  * 直接改画面的 transform，不触发重画
  */
@@ -1130,6 +1138,8 @@ function usePanZoom(camera: React.MutableRefObject<CampCamera | null>) {
     const pts = new Map<number, { x: number; y: number }>()
     let dragging = false
     let moved = 0
+    /** 手指按下的位置，用来分辨是竖着划（滚页面）还是横着划（拖地图） */
+    let start = { x: 0, y: 0 }
     /** 最近几帧手指的位置，用来算松手时的甩动速度 */
     let trail: { t: number; x: number; y: number }[] = []
     const local = (e: { clientX: number; clientY: number }) => {
@@ -1146,6 +1156,7 @@ function usePanZoom(camera: React.MutableRefObject<CampCamera | null>) {
         vel = { x: 0, y: 0 }
         dragging = flinging
         moved = 0
+        start = local(e)
         trail = []
         show()
       }
@@ -1158,10 +1169,12 @@ function usePanZoom(camera: React.MutableRefObject<CampCamera | null>) {
       if (pts.size === 1) {
         moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y)
         // 挪动超过几个点才算拖，否则当成点地点；一旦算拖，先前挪的那几个点也补上，画面不会“顿一下”才跟手
-        if (!dragging && moved > 6) { dragging = true; f.setPointerCapture(e.pointerId) }
+        // 全岛视角下手指竖着划交给浏览器滚页面，地图只认横着拖，上下不动
+        const sideways = e.pointerType === 'touch' && !zoomed
+        if (!dragging && moved > 6 && !(sideways && Math.abs(p.x - start.x) <= Math.abs(p.y - start.y))) { dragging = true; f.setPointerCapture(e.pointerId) }
         if (dragging) {
-          raw = { k: raw.k, x: raw.x + p.x - prev.x, y: raw.y + p.y - prev.y }
-          trail.push({ t: e.timeStamp, x: p.x, y: p.y })
+          raw = { k: raw.k, x: raw.x + p.x - prev.x, y: raw.y + (sideways ? 0 : p.y - prev.y) }
+          trail.push({ t: e.timeStamp, x: p.x, y: sideways ? start.y : p.y })
           if (trail.length > 6) trail.shift()
           show()
         }
@@ -1195,18 +1208,24 @@ function usePanZoom(camera: React.MutableRefObject<CampCamera | null>) {
       }
       animate()
     }
+    // 浏览器接手去滚页面了：地图不带惯性，直接归位
+    const cancel = (e: PointerEvent) => { trail = []; up(e) }
+    // 两根手指落在地图上一定是捏合，别让浏览器当成滚动页面抢走
+    const pinch = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault() }
     // 拖完松手时浏览器还会补一个点击，吃掉它，免得误开地点面板
     const click = (e: MouseEvent) => {
       if (dragging) { e.stopPropagation(); e.preventDefault(); dragging = false }
     }
+    // 滚轮默认滚动页面；按住 Ctrl（触控板捏合也是发这个）才缩放地图
     const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
       e.preventDefault()
       stop()
       target = null
       const p = local(e)
       const [fw, fh] = size()
       anchor = p
-      raw = zoomAt(settled(), raw.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), p.x, p.y, fw, fh, max(), wd)
+      raw = zoomAt(settled(), raw.k * Math.exp(-e.deltaY * 0.01), p.x, p.y, fw, fh, max(), wd)
       show()
     }
     // 双击：以手指底下为中心拉近一档；已经拉到头了就回到全岛
@@ -1221,7 +1240,9 @@ function usePanZoom(camera: React.MutableRefObject<CampCamera | null>) {
     f.addEventListener('pointerdown', down)
     f.addEventListener('pointermove', move)
     f.addEventListener('pointerup', up)
-    f.addEventListener('pointercancel', up)
+    f.addEventListener('pointercancel', cancel)
+    f.addEventListener('touchstart', pinch, { passive: false })
+    f.addEventListener('touchmove', pinch, { passive: false })
     f.addEventListener('click', click, true)
     f.addEventListener('wheel', wheel, { passive: false })
     f.addEventListener('dblclick', dbl)
@@ -1232,7 +1253,9 @@ function usePanZoom(camera: React.MutableRefObject<CampCamera | null>) {
       f.removeEventListener('pointerdown', down)
       f.removeEventListener('pointermove', move)
       f.removeEventListener('pointerup', up)
-      f.removeEventListener('pointercancel', up)
+      f.removeEventListener('pointercancel', cancel)
+      f.removeEventListener('touchstart', pinch)
+      f.removeEventListener('touchmove', pinch)
       f.removeEventListener('click', click, true)
       f.removeEventListener('wheel', wheel)
       f.removeEventListener('dblclick', dbl)

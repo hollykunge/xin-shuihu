@@ -64,7 +64,27 @@ Python 依赖：Pillow、numpy、scipy。
 - `splash`：启动图，导出到 `public/splash.webp`（脚本加载前就要显示，`index.html` 用绝对路径引用）。
 - 检查：`python review.py <拼图.png> --solo key ...`，深底、浅底各看一遍，外加 40/26/17 像素的小样。
 
-## 山寨全景：浮世绘版（`ukiyoe/`，现用）
+## 山寨全景：水墨淡彩版（`camp5/`，现用）
+
+和好汉卡同一套画风：宣纸底、浓淡墨线、淡赭淡青，大片留白和云雾；建筑是单独画的透明底小图，一座座摆到空岛上，不再从整画里切。
+
+- `items.py`：提示词。`base-a` 照上一版空山 `ukiyoe3/empty4.png` 的地形重画并简化，`base-g` 在它上面加墨色、云雾和草色，`big-u0` 以它为画风参考画得更高大，`ring-5`、`ringb-7` 再按原著改成群山环抱一片平地、四周港汊芦苇（`ringb-7` 是定稿底图）；`b-*` 是每座建筑。
+  提示词里瓦顶和茅草顶不能写在同一句，否则屋顶会混着长。
+- `python gen.py [key 或前缀* ...]`：本地 ComfyUI + Qwen Image 2.1 出图到 `out/`，`--force` 重做，`--seed N --tag x` 另存一版来挑。
+  聚义厅用的是 seed 2，山田、桃树是 seed 3，其余 seed 7；重出这三张要带上对应的 seed。
+- `python build.py --check <out.jpg>`：拼一张全部建成的样子。`python build.py`：写 `src/assets/camp5/`（底图、图层、描边、可点范围）。
+  每座房子摆在哪、多大，改 `PLACE`；船的位置改 `BOATS`，再把打印出来的坐标抄进 `src/campfx.tsx`。
+- `python thumbs.py`：用同一批小图导出营造页和说明卡的 `bd-*.webp`、`ic-stele.webp`。
+- `python sheet.py <out.jpg> [key ...]`：把建筑小图拼成一张看。
+- 方位照《水浒传》：图的下方是南。金沙滩 → 半山断金亭 → 山前一、二、三关 → 山口寨门 → 平地上的聚义厅；东、西、北三关和四旱寨、四水寨各归其位，酒店在水泊对岸。
+  `src/places.test.ts` 会核对这些方位，挪房子后跑一遍测试。底图上方另接了一截天空（`build.py` 的 `SKY`），好在主峰顶上立旗杆。
+- 山顶的旗：平时用 `pole.webp`（空旗杆），六关八寨立齐、好汉满 24 位后剧情「替天行道」触发，换成 `flag.webp`。旗上的字由 `build.py` 写上去。
+- `python grid.py <图> <左.jpg> <右.jpg>`：给底图打坐标网格，量位置用。
+- 夜景不另画，游戏里盖一层淡月色（`index.css` 的 `.night`）。
+
+上一版浮世绘全景在 `ukiyoe3/`，已停用。
+
+## 山寨全景：浮世绘版（`ukiyoe/`，已停用）
 
 游戏里夏天白天那一套全景（`src/assets/camp/`，其余季节和夜景都回落到它）现在是木版套色的浮世绘画风，画风参考是坤哥定稿的 `ukiyoe/ref-style.png`。
 `spec.py` 的 `UKIYOE_STYLE` 就是这套画风；`run.py` 给所有用它的图自动附上 `ref-style.png`，并要求图上不出任何文字。

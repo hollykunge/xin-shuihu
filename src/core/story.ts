@@ -1,7 +1,7 @@
 // 叙事：山寨志（里程碑剧情）与来客（带选择的小事件）。
 // 只读写存档，不依赖界面；机器人和节奏测试不调用这里，所以不影响数值节奏。
 import { addExp, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, popCap, say } from './camp'
-import { CLASSES, FAME, HEROES, SPECS } from './data'
+import { BUILDINGS, CLASSES, FAME, HEROES, SPECS } from './data'
 import type { GameState, HeroDef, Res } from './types'
 
 export interface Beat {
@@ -12,6 +12,16 @@ export interface Beat {
   art: string
   when: (s: GameState) => boolean
 }
+
+/** 升杏黄旗要有多少位好汉 */
+export const FLAG_HEROES = 24
+
+/** 六关八寨立齐、好汉坐满大半交椅，才配得上那四个字（第七十一回：排定座次，山顶立起「替天行道」杏黄旗） */
+const flagReady = (s: GameState) =>
+  s.buildings.hall > 0 && (['pass', 'stockade', 'naval'] as const).every((id) => s.buildings[id] >= BUILDINGS[id].max) && s.heroes.length >= FLAG_HEROES
+
+/** 山顶的旗升起来了没有：记进山寨志就算升了，往后不会再降 */
+export const flagRaised = (s: GameState) => s.chronicle.includes('flag')
 
 export const BEATS: Beat[] = [
   {
@@ -93,6 +103,11 @@ export const BEATS: Beat[] = [
     id: 'altar', title: '诏书', art: 'altar',
     when: (s) => !!s.mapsCleared.altar,
     text: '打下祝家庄的第七天，山下酒店来报：东京来了一位太尉，带着御酒和诏书，要见寨主。\n\n诏书写得很好看：赦免前罪，许以官职，命你率众改过自新，为国效力。\n\n你回到山上的时候天快黑了。孩子们在寨墙下追着跑，田里的麦子刚抽穗，铁匠铺的炉火映红了半条街。\n\n朝廷的官好不好当，你说了不算。但这座寨子里的人今晚吃什么、明天种什么，你说了算。\n\n你把诏书收进匣子，没说接，也没说不接。',
+  },
+  {
+    id: 'flag', title: '替天行道', art: 'flag',
+    when: flagReady,
+    text: '六关八寨都立起来了。那天夜里摆了酒，众好汉按次序坐下，从厅里一直坐到厅外。\n\n有人提起当初那根空旗杆。满寨的人都不吵了，都看着你。你叫人取来一幅杏黄绢，研了墨，只写了四个字。\n\n天亮时，旗升上了山顶。山下打鱼的、种田的、酒店里歇脚的，抬头都看得见。有个不识字的渔户问写的是什么，旁边的人念给他听：替天行道。',
   },
 ]
 

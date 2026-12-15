@@ -417,10 +417,10 @@ button.wide { width: 100%; margin-top: 10px; }
 /* 没有自己图层的地点（亭子、沙滩、还没盖的地块）点中时描个框 */
 .spot.sel.bare span { border-style: solid; border-color: #f3d58a; box-shadow: 0 0 6px #f3c95a99; }
 .bld i { position: absolute; right: -3px; top: -5px; min-width: 11px; padding: 0 2px; font-style: normal; font-size: 8px; font-weight: 700; line-height: 11px; text-align: center; color: #fbe6d8; background: var(--accent); border: 1px solid #5e1d11; border-radius: 1px; }
-/* 天色：夜景是另画的一整套图，淡入盖在白天上面；没有夜景图时用一层深蓝正片叠底把画面压暗 */
+/* 天色：夜景是另画的一整套图，淡入盖在白天上面；没有夜景图时用一层淡淡的月色蓝正片叠底，墨线和房子仍然看得清 */
 .nightart { position: absolute; inset: 0; z-index: 90; pointer-events: none; transition: opacity 1.2s linear; }
 .nightart .bld { animation: none; }
-.night { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: linear-gradient(#3b4f8c, #42558a 55%, #34467c); mix-blend-mode: multiply; transition: opacity 1.2s linear; }
+.night { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: linear-gradient(#6f83ad, #8494b8 55%, #73859f); mix-blend-mode: multiply; transition: opacity 1.2s linear; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
 
 .bthumb { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }

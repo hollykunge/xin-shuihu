@@ -1,52 +1,49 @@
-// 让山寨全景“活”起来的小动静：湖面粼光、飘过的云影、飞鸟、炊烟、烽火、太阳的光晕、山门外摇晃的船。
+// 让山寨全景“活”起来的小动静：湖面水纹、飘过的薄雾、飞鸟、炊烟、烽火、山门外摇晃的船。
 // 全部是叠在画上的 CSS 动画，坐标都是全景的百分比，跟着画面一起拖动缩放；只动 transform 和 opacity，不卡。
 import type { CSSProperties } from 'react'
+import { CAMP_LAYER } from './art'
 
-/** 湖面上闪光的地方：从底图里挑出四周都是开阔水面的点（art-src 里按颜色抽的），[横 %, 竖 %] */
-const GLINTS: [number, number][] = [
-  [21.5, 82.0], [3.9, 40.6], [68.4, 94.5], [95.7, 46.9], [52.0, 94.5], [9.4, 63.3], [22.3, 95.3], [85.9, 75.0], [93.4, 56.2], [18.4, 85.9], [6.6, 43.8],
-  [76.6, 88.3], [87.9, 71.9], [10.5, 37.5], [78.9, 85.2], [93.4, 34.4], [79.3, 76.6], [87.9, 64.1], [70.3, 86.7], [14.1, 71.9], [86.7, 58.6], [19.1, 77.3],
-  [90.2, 40.6], [12.9, 30.5], [9.8, 56.2], [91.0, 53.1], [26.2, 89.1], [90.2, 30.5], [14.8, 79.7], [9.0, 47.7], [6.6, 28.1], [87.9, 67.2], [39.1, 95.3],
-  [24.6, 85.2], [0.8, 56.2], [10.9, 53.1], [1.2, 59.4], [8.6, 82.0], [97.3, 43.0], [69.1, 89.8], [29.3, 92.2], [80.9, 91.4], [30.9, 95.3], [79.7, 80.5],
+/** 湖面上漾起水纹的地方：岛四周的淡墨水面，[横 %, 竖 %] */
+const RIPPLES: [number, number][] = [
+  [10.3, 48.5], [7.8, 75.0], [11.2, 70.5], [14.6, 89.1], [18.6, 97.9], [25.4, 94.4], [30.3, 96.6], [40.0, 97.0], [51.8, 96.6], [61.5, 97.9], [70.3, 96.6], [79.1, 93.5], [83.0, 85.5], [86.9, 76.7], [89.8, 62.6], [92.8, 66.1], [89.4, 46.7], [2.9, 59.1], [5.9, 64.4], [2.9, 83.8], [85.9, 91.7], [16.6, 92.6],
 ]
 
 /** 冒炊烟的地方：哪座建筑建成了，就从它屋顶冒烟。[建筑图层, 横 %, 竖 %] */
 const SMOKE: [string, number, number][] = [
-  ['kitchen', 62.6, 13.9],
-  ['forge', 31.2, 31.6],
-  ['brewery', 73.2, 42.2],
-  ['hut1', 24.4, 57.8],
-  ['hut4', 45.4, 75.0],
+  ['kitchen', 66.5, 37.9],
+  ['forge', 28.7, 64.6],
+  ['brewery', 76.6, 68.3],
+  ['hut1', 36.7, 42.9],
+  ['hut4', 37.5, 78.7],
 ]
 
 /** 山门两座烽火台上的火：白天微微跳，天黑后亮成一团光 */
-const FIRES: [number, number][] = [[41.9, 72.8], [56.7, 72.8]]
+const FIRES: [number, number][] = [[47.0, 45.9], [54.1, 45.9]]
 
-/** 山门图层里的船（像素框，图层原图 1373×413），单独裁出来让它们在水上轻轻摇 */
-export const GATE_SIZE = [1373, 413] as const
-export const GATE_BOATS: [number, number, number, number][] = [
-  [0, 344, 82, 42],
-  [846, 314, 82, 38],
-  [1012, 228, 80, 38],
-  [1054, 56, 186, 140],
-  [1232, 0, 141, 134],
+/** 寨门建成后停在水上的船：[图, 左 %, 上 %, 宽 %]，由 art-src/camp5/build.py 的 BOATS 打印出来 */
+const BOATS: [string, number, number, number][] = [
+  ['boat', 86.87, 61.06, 2.05],
+  ['boat', 8.45, 68.09, 2.25],
+  ['boat', 55.13, 87.16, 2.05],
+  ['skiff', 32.67, 94.63, 3.03],
+  ['skiff', 13.53, 50.04, 2.25],
+  ['skiff', 69.53, 95.13, 2.73],
 ]
 
 const pct = (n: number) => `${n}%`
 
-/** 叠在建筑下面的：湖面粼光、太阳光晕 */
+/** 叠在建筑下面的：湖面水纹 */
 export function CampWater() {
   return (
     <div className="life under" aria-hidden>
-      <i className="sun" style={{ left: '87.4%', top: '5.4%' }} />
-      {GLINTS.map(([x, y], i) => (
-        <i key={i} className="glint" style={{ left: pct(x), top: pct(y), '--d': `${(i * 0.73) % 6}s`, '--t': `${4 + (i % 5) * 0.7}s` } as CSSProperties} />
+      {RIPPLES.map(([x, y], i) => (
+        <i key={i} className="ripple" style={{ left: pct(x), top: pct(y), '--d': `${(i * 0.73) % 6}s`, '--t': `${5 + (i % 5) * 0.7}s` } as CSSProperties} />
       ))}
     </div>
   )
 }
 
-/** 叠在建筑上面的：炊烟、烽火、云影、飞鸟 */
+/** 叠在建筑上面的：炊烟、烽火、薄雾、飞鸟 */
 export function CampAir({ layers }: { layers: string[] }) {
   return (
     <div className="life over" aria-hidden>
@@ -58,8 +55,8 @@ export function CampAir({ layers }: { layers: string[] }) {
       {layers.includes('gate') && FIRES.map(([x, y], i) => (
         <i key={i} className="fire" style={{ left: pct(x), top: pct(y), '--d': `${i * 0.37}s` } as CSSProperties} />
       ))}
-      <i className="cloudshade a" />
-      <i className="cloudshade b" />
+      <i className="mist a" />
+      <i className="mist b" />
       <span className="birds">
         <svg viewBox="0 0 60 20"><path d="M2 8 q4 -5 8 0 q4 -5 8 0 M24 14 q3 -4 6 0 q3 -4 6 0 M40 5 q3.5 -4.5 7 0 q3.5 -4.5 7 0" /></svg>
       </span>
@@ -67,19 +64,19 @@ export function CampAir({ layers }: { layers: string[] }) {
   )
 }
 
-/** 山门图层：寨门和栈桥照原样画，船裁出来单独摇 */
-export function GateBoats({ src }: { src: string }) {
-  const [W, H] = GATE_SIZE
+/** 山门外停着的船，在水上轻轻摇 */
+export function CampBoats() {
   return (
     <>
-      {GATE_BOATS.map(([x, y, w, h], i) => (
-        <span
+      {BOATS.map(([img, x, y, w], i) => (
+        <img
           key={i}
           className="boat"
-          style={{ left: pct((x / W) * 100), top: pct((y / H) * 100), width: pct((w / W) * 100), height: pct((h / H) * 100), '--d': `${i * 0.9}s`, '--t': `${3.2 + (i % 3) * 0.6}s` } as CSSProperties}
-        >
-          <img src={src} alt="" draggable={false} style={{ width: pct((W / w) * 100), left: pct((-x / w) * 100), top: pct((-y / h) * 100) }} />
-        </span>
+          src={CAMP_LAYER[img]}
+          alt=""
+          draggable={false}
+          style={{ left: pct(x), top: pct(y), width: pct(w), '--d': `${i * 0.9}s`, '--t': `${3.2 + (i % 3) * 0.6}s` } as CSSProperties}
+        />
       ))}
     </>
   )
