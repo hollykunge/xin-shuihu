@@ -26,9 +26,9 @@ export const flagRaised = (s: GameState) => s.chronicle.includes('flag')
 
 export const BEATS: Beat[] = [
   {
-    id: 'seize', title: '火并', art: 'camp',
+    id: 'seize', title: '立寨', art: 'camp',
     when: (s) => s.seized,
-    text: '王伦的草厅烧了一夜。天亮时，几个喽啰跪在灰堆前，不知道该给谁磕头。\n\n你没让他们磕。你说，愿意留下的，往后有饭一起吃；想下山的，每人领一贯钱走。\n\n走了一大半。剩下的人看着你，像在等一句话。你说：先把屋子盖起来。',
+    text: '草厅是你和杜迁两个人搭的，搭了三天，歪的。\n\n你读了十几年书，没考中，倒在这水泊里做了强人。杜迁说，哥哥是读书人，这寨主该你来坐。你没有推。\n\n夜里你睡不着，一个人在厅前站着。八百里水泊，四面都是芦苇。你想，守着这一处，够吃够用，也就是了。\n\n那时候你还不知道，往后要上山来的，都是些什么人。',
   },
   {
     id: 'hut', title: '第一间草房', art: 'hut',
@@ -63,12 +63,12 @@ export const BEATS: Beat[] = [
   {
     id: 'hall', title: '聚义厅', art: 'hall',
     when: (s) => s.buildings.hall >= 1,
-    text: '厅立起来了，就在王伦那座草厅的旧址上。有人说该竖一面大旗，写上几个字，叫天下人都知道梁山泊是做什么的。写什么，吵了半宿。\n\n最后你说，先空着。等这寨子配得上那几个字的时候，再写。',
+    text: '厅立起来了，就在头一座草厅的旧址上。有人说该竖一面大旗，写上几个字，叫天下人都知道梁山泊是做什么的。写什么，吵了半宿。\n\n最后你说，先空着。等这寨子配得上那几个字的时候，再写。',
   },
   {
     id: 'hero', title: '入伙', art: 'hall',
     when: (s) => s.heroes.length >= 1,
-    text: '第一位好汉上山那天，你按江湖规矩摆了酒。\n\n他没碰酒碗，先看了看聚义厅，又看了看厅前的流民。"王伦在的时候，我来过一回，"他说，"他嫌我本事大，拿五十两银子打发我下山。"\n\n你让人把酒满上。这回他喝了。',
+    text: '头一回有人上山入伙那天，你按江湖规矩摆了酒。\n\n酒过三巡，你看着他使了一路枪棒，嘴上叫好，心里却在掂量：这人的本事比我大。\n\n杜迁在旁边给你满上酒，低声说了一句："哥哥，山寨要兴旺，总得有比咱们强的人。"\n\n你把酒喝了，没有答话。',
   },
   {
     id: 'forge', title: '炉火', art: 'forge',
@@ -289,7 +289,7 @@ ${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spe
 const ARC_VISITOR = 'arc:'
 
 /** 主线的一幕也走来客那张卡：随寨、归附、擒将的只有一个按钮；走投无路来投的可以不收 */
-function arcVisitor(a: Arc): Visitor {
+function arcVisitor(a: Arc, s: GameState): Visitor {
   const names = a.heroes.map((id) => HEROES.find((d) => d.id === id)?.name ?? id)
   const heat = a.heat ?? a.heroes.reduce((n, id) => n + (WANTED[id]?.heat ?? 0), 0)
   const hint = [names.length ? `${names.join('、')}上山` : '', heat ? `风声 +${heat}` : ''].filter(Boolean).join('　')
@@ -299,7 +299,7 @@ function arcVisitor(a: Arc): Visitor {
     art: a.heroes[0] ? HERO_VISITOR + a.heroes[0] : 'hero:gongsunsheng',
     when: () => true,
     text: a.text,
-    options: [
+    options: a.choices ? a.choices(s).map((c) => ({ label: c.label, hint: c.hint, cost: c.cost, run: c.run })) : [
       { label: a.ok ?? '收下', ...(hint ? { hint } : {}), run: (s) => { acceptArc(s, a); return a.after } },
       ...(a.optional ? [{ label: '眼下不收', run: (s: GameState) => { declineArc(s, a); return '你叫人送了些盘缠，请他们在山下酒店先住下。过些日子，他们还会再来问。' } }] : []),
     ],
@@ -369,7 +369,7 @@ export function storyTick(s: GameState, dt: number) {
 export function currentVisitor(s: GameState): Visitor | null {
   if (s.visitor?.startsWith(ARC_VISITOR)) {
     const a = ARCS.find((x) => ARC_VISITOR + x.id === s.visitor)
-    return a ? arcVisitor(a) : null
+    return a ? arcVisitor(a, s) : null
   }
   if (s.visitor?.startsWith(HERO_VISITOR)) {
     const d = HEROES.find((x) => HERO_VISITOR + x.id === s.visitor)

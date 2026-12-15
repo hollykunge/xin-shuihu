@@ -1,8 +1,8 @@
 // 风声与官兵剿寨。带案的好汉上山、打下州府、和官军动手，都会走漏风声；风声紧了，官兵就来。
 // 只在游戏开着的时候走（heatTick 和 storyTick 一样由界面每秒调用），离线时风声不涨，官兵也不来。
 import { simulateBattle, type BattleResult, type UnitInit } from './battle'
-import { addExp, canAfford, formatRes, gain, has, heroStats, isAway, pay, party, say } from './camp'
-import { HEAT, JOB_ORDER, MONSTERS, RAID_FORCE, RAID_TIERS } from './data'
+import { addExp, canAfford, formatRes, gain, has, heroStats, isAway, pay, party, say, sway } from './camp'
+import { HEAT, LOYALTY, JOB_ORDER, MONSTERS, RAID_FORCE, RAID_TIERS } from './data'
 import { allyUnits, battleOptions, foeUnits, rateOdds } from './explore'
 import { makeRng } from './rng'
 import { done } from './saga'
@@ -232,6 +232,7 @@ export function fightRaid(s: GameState): RaidResult | null {
     const share = Math.ceil((exp * (has(s, 'court') ? 1.2 : 1)) / team.length)
     const ups = team.filter((h) => addExp(h, share) > 0).map((h) => h.name)
     s.repelled++
+    sway(s.heroes, LOYALTY.repel)
     s.heat = Math.max(0, s.heat - HEAT.winDrop)
     text = `打退了${name}。得到${formatRes(loot)}，守寨的每人历练 +${share}。${ups.length ? `${ups.join('、')}升级了。` : ''}`
     if (c) {
@@ -247,6 +248,7 @@ export function fightRaid(s: GameState): RaidResult | null {
     pay(s, gone)
     s.buildings.hut -= loss.huts
     losePeople(s, loss.people)
+    sway(s.heroes, -LOYALTY.sacked)
     s.heat = Math.max(0, s.heat - HEAT.loseDrop)
     const bits = [formatRes(gone) && `抢走${formatRes(gone)}`, loss.huts && `烧了 ${loss.huts} 间草房`, loss.people && `走了 ${loss.people} 个流民`].filter(Boolean)
     text = `${team.length ? `没守住，${name}上了山` : `寨里没人守，${name}上了山`}。${bits.length ? `${bits.join('，')}。` : ''}`

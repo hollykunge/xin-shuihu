@@ -10,7 +10,7 @@ import {
   isAway, party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
 } from './core/camp'
 import {
-  BALANCE, BUILDINGS, HEAT, RAID_TIERS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
+  BALANCE, BUILDINGS, HEAT, LOYALTY, RAID_TIERS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
   MAPS, MAP_ORDER, MONSTERS, REALMS, RELIC_ORDER, RES_NAME, RES_ORDER, SPECS, traitDesc,
 } from './core/data'
 import {
@@ -19,6 +19,7 @@ import {
 } from './core/explore'
 import type { RoadOption } from './core/events'
 import { bribe, bribeCost, canBribe, defenders, fightRaid, forts, heatLevel, heatTick, pendingCampaign, raidInfo, raidKeyMissing, raidLoss, scoutRaid, warnSeconds } from './core/raid'
+import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './core/loyalty'
 import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, openErrands, startErrand } from './core/saga'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
@@ -74,7 +75,7 @@ export default function App() {
 
   useEffect(() => {
     installTouchFeel()
-    const t = setInterval(() => act((g) => { tick(g, 1); storyTick(g, 1); heatTick(g, 1) }, true), 1000)
+    const t = setInterval(() => act((g) => { if (g.coup) return; tick(g, 1); storyTick(g, 1); heatTick(g, 1); loyaltyTick(g, 1) }, true), 1000)
     const sv = setInterval(save, 5000)
     const onHide = () => save()
     document.addEventListener('visibilitychange', onHide)
@@ -145,6 +146,11 @@ export default function App() {
       {beat && !battle && !visiting && (
         <StoryCard key={beat.id} art={beat.art} kicker="山寨志" title={beat.title} text={beat.text}>
           <button className="accent big" onClick={() => act(dismissStory)}>继续</button>
+        </StoryCard>
+      )}
+      {s.coup && (
+        <StoryCard art="camp" kicker="水浒传 · 第十九回" title="火并" text={`${s.coup}把桌子只一脚，踢在一边，从衣襟底下掣出一把明晃晃的刀来。\n\n"量你是个落第穷儒，胸中又没文学，怎做得山寨之主！"\n\n杜迁、宋万、朱贵都叫人拦住了，没有一个上前。你想叫"我的心腹都在哪里"，声音没有出来。\n\n书里的王伦，就死在这一刀上：容不得人的寨主，交椅是坐不长的。`}>
+          <button className="accent big" onClick={() => act(wake)}>惊醒<small>回到出事之前</small></button>
         </StoryCard>
       )}
       {heatOpen && <HeatSheet s={s} onClose={() => setHeatOpen(false)} />}
@@ -285,10 +291,14 @@ function Council({ s }: { s: GameState }) {
   const [picking, setPicking] = useState<string | null>(null)
   const lines = agenda(s)
   const open = openErrands(s)
-  if (!lines.length && !open.length && !s.errands.length) return null
+  const sore = uneasy(s)
+  const hot = s.heroes.find((h) => h.id === s.unrest?.hero)
+  if (!lines.length && !open.length && !s.errands.length && !sore.length) return null
   return (
     <section className="council">
       <h4>议事</h4>
+      {hot && s.unrest && <p className="bad">{hot.name}在厅上按着刀（人心 {Math.round(hot.loyalty)}）。{clock(Math.max(1, s.unrest.left))}之内不安抚，就要火并。</p>}
+      {sore.filter((h) => h !== hot).length > 0 && <p className="warn">{sore.filter((h) => h !== hot).map((h) => `${h.name}（${Math.round(h.loyalty)}）`).join('、')}心里不服。到好汉里赏赐，或者带着打几场胜仗。</p>}
       {lines.map((t) => <p key={t}>{t}</p>)}
       {s.errands.map((r) => (
         <div key={r.id} className="errand going">
@@ -560,7 +570,7 @@ function CampTab({ s, onVisit, onChronicle, onRaid, onGo }: { s: GameState; onVi
             <button className="big" onClick={() => act(gatherWood)}>砍柴</button>
             {!s.seized && (
               <button className="big accent" disabled={!canAfford(s, SEIZE_COST)} onClick={() => act(seizeCamp)}>
-                火并王伦<small>{formatRes(SEIZE_COST)}</small>
+                插旗立寨<small>{formatRes(SEIZE_COST)}</small>
               </button>
             )}
           </div>
@@ -733,6 +743,7 @@ function HeroTileFace({ s, h }: { s: GameState; h: Hero }) {
       <span className="nm">{h.name}<small>{d?.nick ?? '江湖好汉'}</small></span>
       {h.inParty && <i className="seal">出战</i>}
       {isAway(s, h) && <i className="seal away">下山</i>}
+      {h.loyalty < LOYALTY.uneasy && <i className="seal sore">{mood(h)}</i>}
       {canBreakthrough(s, h) && <i className="seal up">可升座</i>}
     </>
   )
@@ -740,7 +751,7 @@ function HeroTileFace({ s, h }: { s: GameState; h: Hero }) {
 
 /** 好汉头像：从全身立绘上截出头肩；没画立绘的用职业立绘 */
 function Face({ id }: { id: string }) {
-  const src = HERO_PORTRAIT[id] ?? CLASS_PORTRAIT[id]
+  const src = HERO_PORTRAIT[id] ?? CLASS_PORTRAIT[id] ?? CLASS_PORTRAIT[HEROES.find((d) => d.id === id)?.cls ?? '']
   return <span className={`face${src ? '' : ' blank'}`} style={src ? { backgroundImage: `url(${src})` } : undefined} />
 }
 
@@ -890,6 +901,12 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
           <span>{away ? '下山' : h.inParty ? '出战' : '歇着'}</span>
         </button>
       </div>
+      <button className={`hb-rank hb-heart${h.loyalty < LOYALTY.uneasy ? " low" : ""}`} disabled={!canGift(s, h)} onClick={() => { if (act((g) => gift(g, h.id))) haptic.thud() }} aria-label={`人心 ${Math.round(h.loyalty)}，${mood(h)}。赏赐一回 ${formatRes(giftCost(h))}`}>
+        <b>人心</b>
+        <span>{Math.round(h.loyalty)} · {mood(h)}</span>
+        <i className="bar"><i style={{ width: `${h.loyalty}%` }} /></i>
+        <em>{h.loyalty >= 100 ? '死心塌地' : `赏赐 ${formatRes(giftCost(h))}`}</em>
+      </button>
       <button className={`hb-rank${picking === 'rank' ? ' on' : ''}`} onClick={() => setPicking(picking === 'rank' ? null : 'rank')}>
         <b>{REALMS[h.realm]}</b>
         <span>{h.level} 级</span>
@@ -1956,7 +1973,8 @@ function VisitorOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
         <button key={i} className={i === 0 ? 'accent' : ''} disabled={!canChoose(s, o)} onClick={() => {
           // 开着这张卡的时候，等着的人可能已经换了（主线的一幕排到了前头）：那就先合上
           const r = act((g) => (currentVisitor(g)?.id === shown.id ? chooseVisitor(g, i) : null))
-          if (r === null) onClose()
+          // 空话就是没有下文（比如这一句话招来了火并）
+          if (!r) onClose()
           else setResult(r)
         }}>
           {o.label}

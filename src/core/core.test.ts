@@ -44,7 +44,7 @@ function bring(s: GameState, ...ids: string[]) {
 }
 
 function hero(cls: ClassId, level: number, weapon?: string, armor?: string, realm = 0): UnitInit {
-  const h: Hero = { id: 0, name: CLASSES[cls].name, cls, level, realm, exp: 0, hp: 0, inParty: true, weapon, armor }
+  const h: Hero = { id: 0, name: CLASSES[cls].name, cls, level, realm, exp: 0, hp: 0, inParty: true, loyalty: 65, weapon, armor }
   return { name: h.name, row: CLASSES[cls].row, stats: heroStats(h), skill: heroSkill(h) }
 }
 const foes = (ids: string[]): UnitInit[] =>
@@ -168,7 +168,7 @@ describe('好汉与装备', () => {
   })
 
   it('升级提升属性，经验按曲线扣除', () => {
-    const h: Hero = { id: 1, name: 'x', cls: 'sword', level: 1, realm: 0, exp: 0, hp: 70, inParty: true }
+    const h: Hero = { id: 1, name: 'x', cls: 'sword', level: 1, realm: 0, exp: 0, hp: 70, inParty: true, loyalty: 65 }
     expect(addExp(h, expNeed(1) + 3)).toBe(1)
     expect(h.level).toBe(2)
     expect(h.exp).toBe(3)
@@ -210,7 +210,7 @@ describe('点将', () => {
 
 describe('属性、名望与专精', () => {
   it('无名好汉是常人，战斗数值就是职业的底子；名册好汉照属性算', () => {
-    const plain: Hero = { id: 1, name: '石敢', cls: 'sword', level: 1, realm: 0, exp: 0, hp: 0, inParty: true }
+    const plain: Hero = { id: 1, name: '石敢', cls: 'sword', level: 1, realm: 0, exp: 0, hp: 0, inParty: true, loyalty: 65 }
     expect(heroStats(plain)).toEqual(CLASSES.sword.base)
     const lin: Hero = { ...plain, name: '林冲', who: 'linchong' }
     expect(heroStats(lin).atk).toBeGreaterThan(CLASSES.sword.base.atk) // 力量 90

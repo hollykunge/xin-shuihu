@@ -212,6 +212,8 @@ export interface Hero {
   armor?: string
   relic?: string
   inParty: boolean
+  /** 人心：对寨主服不服，0~100（见 loyalty.ts） */
+  loyalty: number
   /** 人不在山上（公孙胜回乡探母）：不能出战、不能守寨，等人去请 */
   away?: boolean
 }
@@ -295,6 +297,10 @@ export interface GameState {
   marches: Record<string, number>
   /** 下一路有名有姓的官兵是第几路 */
   campaign: number
+  /** 有人坐不住了：是谁、还有多少秒就动手；snap 是他开始坐不住那一刻的存档，火并之后从这里醒过来 */
+  unrest: { hero: number; left: number; snap: string } | null
+  /** 火并了：动手的人的名字。此时游戏停在这里，只能「惊醒」 */
+  coup: string | null
   /** 下一位好汉闻名来投的倒计时（秒，名望越高走得越快） */
   fameTimer: number
   /** 玩家自己题的旗字（一到两个字），写在主城左上角的圆旗上；没题过就是空 */

@@ -327,7 +327,10 @@ export const HEROES: HeroDef[] = [
   H('chaijin', '柴进', '小旋风', '天贵星', 'talisman', 'treasury', [62, 50, 55, 70, 88], '后周柴世宗的嫡派子孙，仗义疏财，江湖上落难的好汉都投他庄上。'),
   H('liying', '李应', '扑天雕', '天富星', 'sword', 'treasury', [72, 72, 70, 65, 50], '李家庄庄主，善使一条浑铁点钢枪，背藏飞刀五口。'),
   // ---- 四店 ----
-  H('zhugui', '朱贵', '旱地忽律', '地囚星', 'sword', 'inn', [66, 60, 62, 65, 25], '王伦时就在山下开酒店，专一探听往来客商，接引好汉上山。'),
+  H('zhugui', '朱贵', '旱地忽律', '地囚星', 'sword', 'inn', [66, 60, 62, 65, 25], '梁山泊立寨时就在山下开酒店，专一探听往来客商，接引好汉上山。'),
+  H('duqian', '杜迁', '摸着天', '地妖星', 'body', 'infantry', [120, 62, 45, 40, 22], '身材长大，最早跟着王伦上梁山落草的弟兄。本事平常，胜在跟得久。'),
+  H('songwan', '宋万', '云里金刚', '地魔星', 'body', 'infantry', [125, 64, 42, 38, 22], '和杜迁一般高大，梁山泊的第三把交椅。武艺也只平常。'),
+  H('chaogai', '晁盖', '托塔天王', '东溪村保正', 'sword', 'infantry', [110, 88, 62, 60, 85], '郓城县东溪村的保正，独自把青石宝塔从西溪村托过溪来。仗义疏财，专爱结识天下好汉。'),
   H('gudasao', '顾大嫂', '母大虫', '地阴星', 'body', 'inn', [115, 70, 55, 45, 35], '登州城外开酒店，三五十人近她不得。', true),
   H('sunxin', '孙新', '小尉迟', '地数星', 'sword', 'inn', [70, 72, 68, 45, 25], '顾大嫂的丈夫，学得哥哥孙立的鞭枪，和浑家一起开酒店。'),
   H('sunerniang', '孙二娘', '母夜叉', '地壮星', 'sword', 'inn', [68, 62, 70, 55, 40], '十字坡开酒店的老板娘，来历最好别问。', true),
@@ -480,6 +483,9 @@ export const TRAITS: Record<string, TraitDef> = {
   huangfuduan: T('相马', 'haste', 0.1),
   andaoquan: T('起死回生', 'revive', 0.4),
   tanglong: T('打甲', 'bulwark', 0.12),
+  duqian: T('摸着天', 'tough', 0.08),
+  songwan: T('云里金刚', 'bulwark', 0.06),
+  chaogai: T('托塔', 'crit', 0.15),
   lingzhen: T('子母炮', 'cannon', 0.8),
   liyun: T('硬功', 'tough', 0.15),
   caozheng: T('宰牲', 'forage', 0.2),
@@ -755,9 +761,41 @@ export const MAPS: Record<string, MapDef> = {
 /** 出征的去处，照原著的先后：三打祝家庄、高唐州、三山聚义打青州 */
 export const MAP_ORDER = ['altar', 'valley', 'backhill']
 
+/** 人心：每位好汉对寨主服不服（0~100），规则见 loyalty.ts */
+export const LOYALTY = {
+  /** 无名好汉、老存档里的人 */
+  plain: 65,
+  /** 低于这个数就是「不服」，议事里会提醒 */
+  uneasy: 30,
+  /** 低于这个数就坐不住了：再不安抚，过 fuse 秒就火并 */
+  mutiny: 20,
+  fuse: 300,
+  /** 名望到了这个数的好汉心气高，闲着就往下落：每 drift 秒落 1 */
+  proud: 60,
+  drift: 120,
+  /** 赏赐一回涨多少、要多少钱帛（再加他名望的一半） */
+  gift: 15,
+  giftCost: 10,
+  /** 一趟出征平安回来，出战的人涨；头一回打下一处、打退官兵，全山都涨 */
+  trip: 3,
+  conquest: 5,
+  repel: 4,
+  rank: 10,
+  /** 全军覆没出战的人落；没守住山寨、把来投的人送走，全山都落 */
+  wipe: 6,
+  sacked: 6,
+  turnedAway: 5,
+  /** 上山时各人的人心；没写的照名望算，名望越大越不服 */
+  start: {
+    duqian: 90, songwan: 90, zhugui: 85, linchong: 30, chaogai: 40,
+    wuyong: 45, gongsunsheng: 45, liutang: 45, ruanxiaoer: 50, ruanxiaowu: 50, ruanxiaoqi: 50, baisheng: 70,
+    husanniang: 35, liying: 35, xuning: 30, lingzhen: 45, huyanzhuo: 40, chaijin: 65,
+  } as Record<string, number>,
+}
+
 /** 主线里有份的好汉：这些人不会「闻名来投」，也花钱请不来，只照回目上山（见 saga.ts） */
 export const SAGA_HEROES = new Set([
-  'linchong', 'zhugui', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi', 'baisheng',
+  'duqian', 'songwan', 'chaogai', 'linchong', 'zhugui', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi', 'baisheng',
   'yangxiong', 'shixiu', 'xiezhen', 'xiebao', 'sunxin', 'gudasao', 'yuehe', 'shiqian', 'husanniang', 'liying',
   'chaijin', 'tanglong', 'xuning', 'lingzhen', 'luzhishen', 'yangzhi', 'wusong', 'huyanzhuo', 'sunerniang', 'zhangqing', 'caozheng',
 ])

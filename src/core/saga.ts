@@ -1,9 +1,11 @@
 // 主线：好汉什么时候出现、怎么上山，照原著的回目来。
 // 六种上山的路数：随寨（开局就在）、打下一处归附、阵前擒将、路上撞见（见 events.ts 的 join）、派人去请（差事）、走投无路来投。
 // 还没做出地图的那些回目（清风寨、江州、大名府……）里的好汉不在这里，暂时仍旧「闻名来投」。
-import { addHeat, isAway, joinHero, party, say } from './camp'
+import { addHeat, gain, isAway, joinHero, party, say, sway } from './camp'
+import { LOYALTY } from './data'
+import { coup } from './loyalty'
 import { HEROES, MAPS, SAGA_HEROES, WANTED } from './data'
-import type { GameState, Hero } from './types'
+import type { GameState, Hero, Res } from './types'
 
 /** 这件事办过了没有（上山的一幕、差事、打退的官兵都记在 saga 里） */
 export const done = (s: GameState, id: string) => s.saga[id] !== undefined
@@ -26,29 +28,107 @@ export interface Arc {
   heat?: number
   /** 别的后果 */
   run?: (s: GameState) => void
+  /** 这一幕不止收与不收：各条路自己写后果（要自己调 acceptArc / declineArc），返回结局的话 */
+  choices?: (s: GameState) => ArcChoice[]
 }
+
+export interface ArcChoice {
+  label: string
+  hint?: string
+  cost?: Res
+  run: () => string
+}
+
+const arc = (id: string) => ARCS.find((a) => a.id === id)!
 
 /** 不收的人过多久再来问一回（秒） */
 export const ARC_RETRY = 600
 
 export const ARCS: Arc[] = [
   {
-    id: 'linchong', title: '豹子头林冲', heroes: ['linchong'], heat: 0, ok: '请林教头坐下',
+    id: 'lizhai', title: '白衣秀士', heroes: ['duqian', 'songwan'], heat: 0, ok: '排定座次',
     when: (s) => s.seized,
-    text: '火并那一夜，头一个拔刀的不是你，是林冲。\n\n他原是东京八十万禁军教头，叫高太尉害得家破人亡，刺配沧州，雪夜里上的梁山。王伦嫌他本事大，一直不肯容他。\n\n天亮时，他把王伦那把交椅扶正了，自己却不坐，回头看着你。',
-    after: '"今日林冲不为自己，"他说，"只要山寨有个肯容人的主。"\n\n你坐了那把交椅。林冲在下首坐了。',
+    text: '寨子立起来了。跟你一同上山的杜迁坐了第二把交椅；没过几日，又来了个一般高大的汉子宋万，坐了第三把。\n\n两个人的武艺都只平常，你的更不必说。可三个人一条心，守着这八百里水泊，打家劫舍，也够过活了。',
+    after: '杜迁说："哥哥是读书人，凡事哥哥拿主意。"\n\n那时候，山上还没有一个本事比你大的人。',
   },
   {
-    id: 'zhugui', title: '旱地忽律朱贵', heroes: ['zhugui'], heat: 0, ok: '留他照旧看店',
+    id: 'zhugui', title: '旱地忽律朱贵', heroes: ['zhugui'], heat: 0, ok: '叫他看店',
     when: (s) => s.buildings.array > 0,
-    text: '山下酒店重新挑起了酒旗。掌柜的还是朱贵，王伦在的时候他就在这里，专一探听往来客商。\n\n他把账本和一张鹊画弓摆在柜上。"寨主换了，店还是这家店。要我走，我这就走。"',
-    after: '朱贵把弓挂回了墙上。往后有好汉来投，还是他那一枝响箭，船就从芦苇里划出来。',
+    text: '山下酒店挑起了酒旗。你叫沂州来的朱贵做掌柜，专一探听往来客商：有财帛的，报上山来；孤单客人，就在店里用蒙汗药麻翻。\n\n他把账本和一张鹊画弓摆在柜上。"有好汉来投，我放一枝响箭，船就从芦苇里划出来。"',
+    after: '朱贵把弓挂在了墙上。往后上山的人，都要先从他店里过。',
   },
   {
-    id: 'qixing', title: '七星聚义', heroes: ['wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi'], heat: 35, ok: '排定座次',
+    id: 'linchong', title: '豹子头林冲', heroes: ['linchong'],
+    when: (s) => done(s, 'zhugui') && s.time - s.saga.zhugui >= 90,
+    text: '朱贵从酒店送上来一个人，带着沧州柴大官人的荐书：东京八十万禁军教头，豹子头林冲。他叫高太尉害得家破人亡，刺配沧州，雪夜里杀了人，走投无路。\n\n你看了书信，又看了看这个人。杜迁、宋万的本事你是知道的，两个加在一起，也敌不过他一条枪。\n\n留下他，往后这山寨是谁说了算？',
+    after: '',
+    choices: (s) => [
+      {
+        label: '留下，坐第四把交椅', hint: '林冲上山　人心 45',
+        run: () => {
+          acceptArc(s, arc('linchong'))
+          here(s, 'linchong')!.loyalty = 45
+          return '你叫人收拾了一间房，当晚摆酒。\n\n林冲端着碗，半天说了一句："林冲是个粗人，蒙头领不弃，往后愿效死力。"\n\n话是这么说。你看得出来，他还在看你是个什么样的人。'
+        },
+      },
+      {
+        label: '要他纳投名状', hint: '林冲上山　人心 25　得一担财物',
+        run: () => {
+          acceptArc(s, arc('linchong'))
+          here(s, 'linchong')!.loyalty = 25
+          gain(s, { stone: 20 })
+          return '"既要入伙，三日内下山杀一个人，把头献上来，这叫投名状。"\n\n头两日没有人过。第三日来了个挑担的大汉，脸上老大一块青记，和林冲在山下斗了四五十合，不分胜败。那人叫杨志。你留他，他不肯，要回东京去谋复职。\n\n担子留下了。林冲也留下了，只是从那天起，他看你的眼神是冷的。'
+        },
+      },
+      {
+        label: '送五十两银子，请他另投别处', cost: { stone: 5 }, hint: '全山人心 −5　他过些日子还会再来',
+        run: () => {
+          declineArc(s, arc('linchong'))
+          return '"小寨粮食缺少，屋宇不整，恐日后误了足下。"\n\n林冲没有接银子。朱贵、杜迁、宋万三个都来劝：柴大官人面上须不好看。你只推说再想想。\n\n厅上的人都看着你，没人作声。'
+        },
+      },
+    ],
+  },
+  {
+    id: 'qixing', title: '晁盖七人来投', heroes: ['chaogai', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi'], heat: 35,
     when: (s) => s.buildings.hall > 0,
-    text: '聚义厅立起来那天，跟你一起在黄泥冈上取了生辰纲的弟兄们都到齐了：教书的吴用，会法术的公孙胜，赤发鬼刘唐，石碣村打鱼的阮家三兄弟。\n\n十万贯金珠宝贝是蔡太师的寿礼。事发了，白胜叫官府拿进了济州大牢，供出了你们，这才一路逃上梁山。\n\n吴用说："济州府不会善罢甘休。"',
-    after: '众人按次序坐下。厅上一共八把交椅，还空着许多。\n\n官府已经知道生辰纲的人上了梁山。',
+    text: '济州来了七个人，为头的是东溪村的晁保正，后面跟着教书的吴用、会法术的公孙胜、赤发鬼刘唐、石碣村打鱼的阮家三兄弟。\n\n他们在黄泥冈上劫了蔡太师十万贯生辰纲，事发了，济州府正在拿人。\n\n筵席上，七个人说起路上的事，林冲听得眼睛发亮。你越听越心惊：这一伙人的本事和名头，哪一个都在你之上。\n\n酒吃到一半，该你说话了。',
+    after: '',
+    choices: (s) => {
+      const lin = here(s, 'linchong')
+      const half = { stone: Math.floor(s.res.stone * 0.3) + 10, grain: Math.floor(s.res.grain * 0.3) }
+      const seven = () => arc('qixing').heroes.map((id) => here(s, id)!)
+      return [
+        {
+          label: '留下，重排座次', hint: '七人上山　风声 +35　他们未必服你',
+          run: () => {
+            acceptArc(s, arc('qixing'))
+            if (lin) sway([lin], 10)
+            return '你请晁盖坐了第二把交椅，吴用第三，其余依次排下去。\n\n杜迁、宋万往下挪了好几位，都没说什么。林冲看了你一眼，这一回眼神里有些别的东西。\n\n官府已经知道生辰纲的人上了梁山。'
+          },
+        },
+        {
+          label: '留下，分钱粮给他们安家', cost: half, hint: '七人上山　风声 +35　人心各 +20',
+          run: () => {
+            acceptArc(s, arc('qixing'))
+            sway(seven(), 20)
+            if (lin) sway([lin], 15)
+            return '你叫人开了库房，钱粮分作两份，一份给新来的弟兄安家。\n\n晁盖起身，端端正正拜了一拜。"王头领如此相待，晁盖这七条性命，从今日起就是山寨的。"\n\n吴用摇着扇子，看了你很久。\n\n官府已经知道生辰纲的人上了梁山。'
+          },
+        },
+        {
+          label: '捧出银子，送他们下山', hint: lin ? '书里你就是这么做的' : '全山人心 −5　他们过些日子还会再来',
+          run: () => {
+            if (lin) {
+              coup(s, lin)
+              return ''
+            }
+            declineArc(s, arc('qixing'))
+            return '"非是敝山不纳众位豪杰，奈缘粮少房稀，恐日后误了足下。"\n\n晁盖没有接银子，说了声打扰，带着人下山去了。他们没有走远，就住在朱贵的店里。'
+          },
+        },
+      ]
+    },
   },
   {
     id: 'baisheng', title: '白日鼠白胜', heroes: ['baisheng'], heat: 5, ok: '叫他坐下',
@@ -151,8 +231,10 @@ export function acceptArc(s: GameState, a: Arc) {
   mark(s, a.id)
 }
 
+/** 不收：容不得人，山上的人都看在眼里 */
 export function declineArc(s: GameState, a: Arc) {
   mark(s, `no:${a.id}`)
+  sway(s.heroes, -LOYALTY.turnedAway)
 }
 
 // ---------- 地图的由头和破法 ----------
@@ -290,7 +372,7 @@ export function agenda(s: GameState): string[] {
   }
   if (out.length) return out
   const steps: [boolean, string][] = [
-    [s.buildings.hall < 1, '把聚义厅立起来，弟兄们才有地方坐。'],
+    [s.buildings.hall < 1, '把聚义厅立起来，山寨才像个山寨。'],
     [s.buildings.gate < 1, '修起山门和渡船，才下得了山。'],
     [!s.mapsCleared.altar, '祝家庄扣着时迁，扬言要踏平梁山泊。'],
     [!s.mapsCleared.valley, '柴进陷在高唐州的死牢里。'],

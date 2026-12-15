@@ -1,7 +1,7 @@
 // 出征：迷雾格子地图、干粮消耗、遭遇战、战利品。
 import { simulateBattle, type BattleOptions, type BattleResult, type UnitInit } from './battle'
-import { activeBonds, addExp, addHeat, bondBonus, joinHero, bondText, gain, gearTraits, has, heroAttrs, heroDef, heroSkill, heroStats, heroTrait, ownsRelic, party, restAll, say, formatRes } from './camp'
-import { BALANCE, CLASSES, HEAT, HEROES, ITEMS, MAPS, MONSTERS, SPECS } from './data'
+import { activeBonds, addExp, addHeat, bondBonus, joinHero, sway, bondText, gain, gearTraits, has, heroAttrs, heroDef, heroSkill, heroStats, heroTrait, ownsRelic, party, restAll, say, formatRes } from './camp'
+import { BALANCE, CLASSES, HEAT, HEROES, ITEMS, LOYALTY, MAPS, MONSTERS, SPECS } from './data'
 import { ROAD_EVENTS, type Outcome, type RoadEvent, type RoadOption } from './events'
 import { makeRng, type Rng } from './rng'
 import { keyMissing, mapOpen, MAP_KEYS } from './saga'
@@ -238,6 +238,8 @@ export interface MoveResult {
 
 function wipe(s: GameState, text: string) {
   s.expedition = null
+  // 跟着你吃了败仗，出战的人心里都有话
+  sway(party(s), -LOYALTY.wipe)
   restAll(s)
   say(s, text)
 }
@@ -406,6 +408,7 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
     if (!s.mapsCleared[map.id]) {
       s.mapsCleared[map.id] = true
       say(s, map.clearText)
+      sway(s.heroes, LOYALTY.conquest)
       const heat = HEAT.map[map.id] ?? 0
       if (heat) {
         addHeat(s, heat)
@@ -573,6 +576,7 @@ export function returnHome(s: GameState): Res | null {
   // 宝物贴身带着，半路撤退也丢不了
   for (const id of e.relics ?? []) s.items[id] = 1
   s.expedition = null
+  sway(party(s), LOYALTY.trip)
   restAll(s)
   const got = [formatRes(loot), ...(e.relics ?? []).map((id) => ITEMS[id].name)].filter(Boolean).join('、')
   say(s, full

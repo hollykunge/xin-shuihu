@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { canRecruitHero, heroesInReach, isAway, maxHeroes, migrateSave, newGame, party, recruit, seatsTaken, seizeCamp, tick, toggleParty } from './camp'
-import { HEROES, MAPS, MONSTERS, SAGA_HEROES } from './data'
+import { HEROES, LOYALTY, MAPS, MONSTERS, SAGA_HEROES } from './data'
 import { ROAD_EVENTS } from './events'
 import { chooseRoad, mapFoes, mapUnlocked, move, scout, startExpedition } from './explore'
 import { CAMPAIGNS, defenders, fightRaid, heatTick, pendingCampaign, raidInfo, scoutRaid } from './raid'
 import { agenda, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
+import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './loyalty'
 import { chooseVisitor, currentVisitor, storyTick } from './story'
 import type { GameState } from './types'
 
@@ -47,8 +48,9 @@ function upTo(arc: string): GameState {
     if (s.visitor?.startsWith('arc:')) chooseVisitor(s, 0)
     if (done(s, arc)) return s
     if (s.visitor || nextArc(s)) continue
-    if (done(s, 'linchong')) s.buildings.array = 1
-    if (done(s, 'zhugui')) s.buildings.hall = 1
+    tick(s, 100) // 林冲不是当天到的
+    if (done(s, 'lizhai')) s.buildings.array = 1
+    if (done(s, 'linchong')) s.buildings.hall = 1
     if (done(s, 'qixing')) s.buildings.gate = 1
     if (done(s, 'yangxiong')) s.marches.altar = 1
     if (done(s, 'dengzhou')) s.mapsCleared.altar = true
@@ -86,26 +88,69 @@ describe('主线的名单', () => {
 })
 
 describe('上山', () => {
-  it('火并那夜林冲坐下；酒店重开朱贵照旧看店；聚义厅立起七星到齐，官府听到风声', () => {
+  it('立寨时杜迁宋万排座次，朱贵看店；过些日子林冲带着荐书上山', () => {
     const s = start()
-    expect(nextArc(s)?.id).toBe('linchong')
+    expect(nextArc(s)?.id).toBe('lizhai')
     storyTick(s, 1)
-    const v = currentVisitor(s)!
-    expect(v.title).toBe('豹子头林冲')
-    expect(v.options).toHaveLength(1) // 随寨的推不掉
-    expect(chooseVisitor(s, 0)).toContain('林冲')
-    expect(s.heroes.map((h) => h.who)).toEqual(['linchong'])
-    expect(s.heat).toBe(0)
-    play(s)
-    expect(s.visitor).toBeNull()
+    expect(currentVisitor(s)!.options).toHaveLength(1) // 随寨的推不掉
+    chooseVisitor(s, 0)
+    expect(s.heroes.map((h) => h.who)).toEqual(['duqian', 'songwan'])
+    expect(s.heroes[0].loyalty).toBe(90)
     s.buildings.array = 1
     play(s)
     expect(has(s, 'zhugui')).toBe(true)
-    s.buildings.hall = 1
+    // 林冲不是当天到的
     play(s)
-    for (const id of ['wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi']) expect(has(s, id), id).toBe(true)
-    expect(s.heat).toBe(35)
-    expect(party(s)).toHaveLength(4)
+    expect(s.visitor).toBeNull()
+    tick(s, 90)
+    storyTick(s, 1)
+    expect(s.visitor).toBe('arc:linchong')
+    expect(currentVisitor(s)!.options.map((o) => o.label)).toEqual(['留下，坐第四把交椅', '要他纳投名状', '送五十两银子，请他另投别处'])
+  })
+
+  it('林冲三条路：痛快留下人心高些；要投名状得一担财物、他心里记着；送客全山寒心，他还会再来', () => {
+    const at = () => { const s = upTo('zhugui'); tick(s, 90); storyTick(s, 1); return s }
+    const a = at()
+    expect(chooseVisitor(a, 0)).toContain('效死力')
+    expect(hero(a, 'linchong').loyalty).toBe(45)
+    const b = at()
+    const stone = b.res.stone
+    expect(chooseVisitor(b, 1)).toContain('杨志')
+    expect(hero(b, 'linchong').loyalty).toBe(25)
+    expect(b.res.stone).toBe(stone + 20)
+    const c = at()
+    const before = c.heroes.map((h) => h.loyalty)
+    chooseVisitor(c, 2)
+    expect(has(c, 'linchong')).toBe(false)
+    expect(c.heroes.map((h) => h.loyalty)).toEqual(before.map((n) => n - 5))
+    expect(nextArc(c)).toBeNull()
+    tick(c, 601)
+    expect(nextArc(c)?.id).toBe('linchong')
+  })
+
+  it('晁盖七人：留下风声 +35；分钱粮人心高；林冲在山上还要送客，就是书里那个下场', () => {
+    const at = () => { const s = upTo('linchong'); s.buildings.hall = 1; storyTick(s, 1); expect(s.visitor).toBe('arc:qixing'); return s }
+    const a = at()
+    chooseVisitor(a, 0)
+    for (const id of ['chaogai', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi']) expect(has(a, id), id).toBe(true)
+    expect(a.heat).toBe(55) // 林冲的案底 20，生辰纲 35
+    expect(hero(a, 'chaogai').loyalty).toBe(40)
+    expect(hero(a, 'linchong').loyalty).toBe(55)
+    expect(party(a)).toHaveLength(4)
+    const b = at()
+    const stone = b.res.stone
+    chooseVisitor(b, 1)
+    expect(b.res.stone).toBeLessThan(stone * 0.71)
+    expect(hero(b, 'chaogai').loyalty).toBe(60)
+    const c = at()
+    chooseVisitor(c, 2)
+    expect(c.coup).toBe('林冲')
+    expect(has(c, 'chaogai')).toBe(false)
+    // 惊醒：回到开口之前，那七个人还在席上等你说话
+    expect(wake(c)).toBe(true)
+    expect(c.coup).toBeNull()
+    expect(c.visitor).toBe('arc:qixing')
+    expect(done(c, 'qixing')).toBe(false)
   })
 
   it('队伍在山下时不上演；人已经在山上的不会再来一个', () => {
@@ -347,11 +392,79 @@ describe('和别的来客', () => {
     const s = start()
     s.visitor = 'refugee'
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:linchong')
+    expect(s.visitor).toBe('arc:lizhai')
     expect(s.visitorSeen.refugee).toBeUndefined()
     // 正演着的一幕不会被下一幕顶掉
     s.buildings.array = 1
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:linchong')
+    expect(s.visitor).toBe('arc:lizhai')
+  })
+})
+
+describe('人心', () => {
+  it('心气高的好汉闲着就往下落，出战的和名望低的不落；赏赐花钱帛，名头越大越贵', () => {
+    const s = upTo('linchong')
+    const lin = hero(s, 'linchong')
+    const du = hero(s, 'duqian')
+    lin.inParty = false
+    loyaltyTick(s, LOYALTY.drift * 5)
+    expect(Math.round(lin.loyalty)).toBe(40)
+    expect(du.loyalty).toBe(90)
+    lin.inParty = true
+    loyaltyTick(s, LOYALTY.drift * 5)
+    expect(Math.round(lin.loyalty)).toBe(40)
+    expect(giftCost(lin).stone!).toBeGreaterThan(giftCost(du).stone!)
+    const stone = s.res.stone
+    expect(gift(s, lin.id)).toBe(true)
+    expect(Math.round(lin.loyalty)).toBe(55)
+    expect(s.res.stone).toBe(stone - giftCost(lin).stone!)
+    s.res.stone = 0
+    expect(canGift(s, lin)).toBe(false)
+    expect(mood(lin)).toBe('安分')
+  })
+
+  it('人心落到底有人按刀：数完日子就火并；中间安抚住了就没事', () => {
+    const s = upTo('linchong')
+    const lin = hero(s, 'linchong')
+    lin.loyalty = 19
+    loyaltyTick(s, 1)
+    expect(s.unrest).toMatchObject({ hero: lin.id, left: LOYALTY.fuse })
+    expect(uneasy(s)).toEqual([lin])
+    expect(mood(lin)).toBe('按刀')
+    gift(s, lin.id)
+    loyaltyTick(s, 1)
+    expect(s.unrest).toBeNull()
+    lin.loyalty = 10
+    loyaltyTick(s, 1)
+    s.res.wood = 4321 // 按刀之后做的事，火并了都不算数
+    loyaltyTick(s, LOYALTY.fuse)
+    expect(s.coup).toBe('林冲')
+    // 火并了就停在这里
+    loyaltyTick(s, 999)
+    expect(wake(s)).toBe(true)
+    expect(s.coup).toBeNull()
+    expect(s.unrest).toBeNull()
+    expect(s.res.wood).not.toBe(4321)
+    expect(hero(s, 'linchong').loyalty).toBe(LOYALTY.uneasy + 5)
+    expect(wake(s)).toBe(false)
+  })
+
+  it('跟着打胜仗涨，吃败仗、守不住山寨落；人不在山上的动不了手；老存档里的人从中间算起', () => {
+    const s = upTo('leave')
+    const g = hero(s, 'gongsunsheng')
+    g.loyalty = 5
+    loyaltyTick(s, 10)
+    expect(s.unrest).toBeNull()
+    const old = upTo('linchong') as GameState & Record<string, unknown>
+    for (const h of old.heroes) delete (h as unknown as Record<string, unknown>).loyalty
+    for (const k of ['unrest', 'coup']) delete old[k]
+    migrateSave(old)
+    expect(old.heroes.every((h) => h.loyalty === LOYALTY.plain)).toBe(true)
+    expect(old.coup).toBeNull()
+    const t = upTo('qixing')
+    const before = hero(t, 'chaogai').loyalty
+    heatTick(t, 400)
+    expect(fightRaid(t)!.win).toBe(true)
+    expect(hero(t, 'chaogai').loyalty).toBe(before + LOYALTY.repel)
   })
 })

@@ -7,6 +7,7 @@ import {
 } from './camp'
 import { BALANCE, CLASSES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER } from './data'
 import { cellAt, chooseRoad, currentRoad, findStart, key, mapFoes, mapUnlocked, move, returnHome, roadBlocked, roadChance, roadVisible, startExpedition, tileAt } from './explore'
+import { canGift, gift, loyaltyTick, wake } from './loyalty'
 import { fightRaid, heatTick } from './raid'
 import { makeRng } from './rng'
 import { acceptArc, errandBlocked, errandCrew, nextArc, openErrands, sagaTick, startErrand } from './saga'
@@ -19,6 +20,8 @@ export interface BotReport {
   wipes: number
   /** 有名有姓的官兵来了几回、各自胜负 */
   raids: string[]
+  /** 闹到火并的次数 */
+  coups: number
   seconds: number
   finished: boolean
   state: GameState
@@ -229,6 +232,7 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
   let expeditions = 0
   let wipes = 0
   const raids: string[] = []
+  let coups = 0
   const lastMap = MAP_ORDER[MAP_ORDER.length - 1]
 
   while (elapsed < maxSeconds && !s.mapsCleared[lastMap]) {
@@ -244,6 +248,10 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
     if (s.jobs.woodcutter < 2) gatherWood(s)
     followSaga(s)
     heatTick(s, 1)
+    // 人心：不服的人有钱就赏；真闹到火并，醒过来接着玩，记一笔
+    loyaltyTick(s, 1)
+    if (s.coup) { coups++; wake(s) }
+    for (const h of s.heroes) if (h.loyalty < 40 && canGift(s, h)) gift(s, h.id)
     if (s.raid && s.raid.eta <= 0) {
       pickParty(s)
       const who = s.raid.who
@@ -286,9 +294,10 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
     if (r.wiped) wipes++
     tick(s, r.seconds)
     heatTick(s, r.seconds)
+    loyaltyTick(s, r.seconds)
     elapsed += r.seconds
     for (const id of MAP_ORDER) if (s.mapsCleared[id]) mark(`打通${MAPS[id].name}`)
   }
 
-  return { milestones, expeditions, wipes, raids, seconds: Math.round(s.time), finished: !!s.mapsCleared[lastMap], state: s }
+  return { milestones, expeditions, wipes, raids, coups, seconds: Math.round(s.time), finished: !!s.mapsCleared[lastMap], state: s }
 }

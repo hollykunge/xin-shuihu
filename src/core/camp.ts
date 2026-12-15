@@ -1,5 +1,5 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BONDS, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
+import { BALANCE, BONDS, LOYALTY, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
 import type { Attrs, BondDef, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats, TraitDef } from './types'
 
 export const SAVE_VERSION = 4
@@ -22,7 +22,7 @@ export function newGame(seed = 1): GameState {
     items: {},
     mapsCleared: {},
     expedition: null,
-    log: ['政和年间，奸臣当道。你吃了官司，一路逃进梁山泊。寨主王伦收留了你，却只拨给你一间柴房，叫你每日上山砍柴。'],
+    log: ['政和年间，奸臣当道。你叫王伦，是个落第的秀才，人称白衣秀士。考不中，又吃了官司，同杜迁两个一路逃进了梁山泊。眼下只有一间草棚，一把柴刀。'],
     lastSaved: 0,
     chronicle: [],
     storyQueue: [],
@@ -40,6 +40,8 @@ export function newGame(seed = 1): GameState {
     errands: [],
     marches: {},
     campaign: 0,
+    unrest: null,
+    coup: null,
     fameTimer: FAME.firstHeroSeconds,
   }
 }
@@ -74,14 +76,14 @@ export function gatherWood(s: GameState) {
   s.res.wood += BALANCE.manualWood
 }
 
-/** 火并要用的柴：堆在王伦的草厅后头，三更举火为号 */
+/** 立寨要用的柴：砍够了，才搭得起头一座草厅 */
 export const SEIZE_COST: Res = { wood: 5 }
 
 export function seizeCamp(s: GameState): boolean {
   if (s.seized || !canAfford(s, SEIZE_COST)) return false
   pay(s, SEIZE_COST)
   s.seized = true
-  say(s, '三更举火。王伦提着刀从草厅里冲出来，没走出三步。山寨烧了大半，剩下的人都看着你。')
+  say(s, '草厅搭起来了，门前插了一面旗。水泊里的渔户远远看着，不知道这伙人能撑几天。')
   return true
 }
 
@@ -109,6 +111,9 @@ export function migrateSave(s: GameState & { lampLit?: boolean }) {
   s.errands ??= []
   s.marches ??= {}
   s.campaign ??= 0
+  s.unrest ??= null
+  s.coup ??= null
+  for (const h of s.heroes) h.loyalty ??= LOYALTY.plain
   if (s.version === 3) {
     const swap = (id: string) => (id === 'backhill' ? 'altar' : id === 'altar' ? 'backhill' : id)
     s.mapsCleared = Object.fromEntries(Object.entries(s.mapsCleared).map(([k, v]) => [swap(k), v]))
@@ -446,6 +451,7 @@ export function breakthrough(s: GameState, heroId: number): boolean {
   if (!h || !canBreakthrough(s, h)) return false
   pay(s, breakthroughCost(h)!)
   h.realm++
+  sway([h], LOYALTY.rank)
   addExp(h, 0)
   h.hp = heroStats(h).hp
   say(s, `${h.name}积下战功，在聚义厅坐上了${REALMS[h.realm]}的交椅。`)
@@ -493,11 +499,22 @@ export function canRecruitHero(s: GameState, id: string): boolean {
   return !!d && s.buildings.hall > 0 && seatsTaken(s) < maxHeroes(s) && heroesInReach(s).includes(d) && canAfford(s, heroCost(s, d))
 }
 
+/** 上山时的人心：点了名的照表；别的名册好汉名望越大越不服；无名好汉是冲着寨子来的 */
+export function startLoyalty(d: HeroDef | null): number {
+  if (!d) return LOYALTY.plain
+  return LOYALTY.start[d.id] ?? Math.round(Math.min(70, Math.max(35, 78 - d.fame * 0.5)))
+}
+
+/** 人心涨落（n 为负就是落），封在 0~100 */
+export function sway(heroes: Hero[], n: number) {
+  for (const h of heroes) h.loyalty = Math.min(100, Math.max(0, h.loyalty + n))
+}
+
 /** 好汉上山入伙（不管花费），返回新好汉。身上带案的会走漏风声；wanted 为假时不算（主线里的一幕自己算风声） */
 export function joinHero(s: GameState, d: HeroDef | null, cls: ClassId, wanted = true): Hero {
   const used = new Set(s.heroes.map((h) => h.name))
   const name = d?.name ?? HERO_NAMES.find((n) => !used.has(n)) ?? `好汉${s.nextHeroId}`
-  const hero: Hero = { id: s.nextHeroId++, name, who: d?.id, cls: d?.cls ?? cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false }
+  const hero: Hero = { id: s.nextHeroId++, name, who: d?.id, cls: d?.cls ?? cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false, loyalty: startLoyalty(d) }
   hero.hp = heroStats(hero).hp
   hero.inParty = party(s).length < BALANCE.partySize
   s.heroes.push(hero)
