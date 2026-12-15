@@ -90,7 +90,8 @@ export interface Stats {
   spd: number
 }
 
-export type Slot = 'weapon' | 'armor'
+/** relic 是随身带的：坐骑、符牌一类，只有出征掉的宝物才有 */
+export type Slot = 'weapon' | 'armor' | 'relic'
 export interface ItemDef {
   id: string
   name: string
@@ -101,6 +102,13 @@ export interface ItemDef {
   realm?: number
   /** 寨里要有这项专精的好汉才能打造 */
   spec?: SpecId
+  /** 有名字的宝物：天下只此一件，打造不出来，只能出征时得到。以下几项只有宝物才有 */
+  named?: true
+  /** 宝物自带的本事，和好汉的绝技是同一套，带着的人两样都有 */
+  trait?: TraitDef
+  /** 书里的原主（好汉 id）。物归原主，数值加成多五成 */
+  owner?: string
+  lore?: string
 }
 
 export interface MonsterDef {
@@ -153,6 +161,12 @@ export interface MapDef {
   /** 首领所在字符 */
   boss: string
   chest: Res
+  /** 奇遇里的钱粮、历练按这个倍数给，越难走的地方越多 */
+  tier: number
+  /** 这里能得到的宝物。第一件是头目的，打赢他必得；其余靠开箱、奇遇和再打头目碰运气 */
+  treasure: string[]
+  /** 奇遇里惹上官府时来的官军：easy 是寻常一队，hard 是硬仗 */
+  patrol: { easy: string[]; hard: string[] }
   requires?: string
   /** 首次击败首领时的剧情文字 */
   clearText: string
@@ -196,6 +210,7 @@ export interface Hero {
   hp: number
   weapon?: string
   armor?: string
+  relic?: string
   inParty: boolean
 }
 
@@ -210,6 +225,14 @@ export interface Expedition {
   ration: number
   loot: Res
   steps: number
+  /** 这一趟各处换成了什么（key 为 "x,y"）。老存档没有，就照地图原样 */
+  tiles?: Record<string, string>
+  /** 正等着拿主意的奇遇 id；没拿主意之前走不动 */
+  event?: string
+  /** 这一趟碰见过的奇遇，一趟里不重样 */
+  met?: string[]
+  /** 这一趟得到的宝物，回了寨才算数。鸣金撤退丢不了，全军覆没就没了 */
+  relics?: string[]
 }
 
 export interface GameState {

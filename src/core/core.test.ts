@@ -3,10 +3,13 @@ import { simulateBattle, type UnitInit } from './battle'
 import {
   addExp, assign, breakthrough, build, buildingCost, canBuild, canForge, canRecruitHero, cookRation, equip, expNeed, fame, forge,
   heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, recruit, recruitHero, seizeCamp, swapParty, tick, toggleParty,
-  activeBonds, bondBonus, heroBonds, heroTrait,
+  activeBonds, bondBonus, heroBonds, heroTrait, itemBonus, ownedRelics, ownsRelic,
 } from './camp'
-import { BONDS, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, SPECS, TRAITS, traitDesc } from './data'
-import { atStart, battleStats, findStart, foeUnits, move, returnHome, scout, sight, startExpedition, tileAt } from './explore'
+import { BONDS, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER, SPECS, TRAITS, traitDesc } from './data'
+import { ROAD_EVENTS } from './events'
+import {
+  atStart, battleStats, cellAt, chooseRoad, currentRoad, findStart, foeUnits, move, relicsLeft, returnHome, roadBlocked, roadChance, roadVisible, scout, shuffleTiles, sight, startExpedition, tileAt,
+} from './explore'
 import { makeRng } from './rng'
 import type { ClassId, GameState, Hero, TraitDef, TraitKind } from './types'
 
@@ -20,6 +23,13 @@ function rich(): GameState {
 function buildAll(s: GameState) {
   // 按前置顺序反复尝试，直到全部建成
   for (let i = 0; i < 5; i++) for (const id of BUILDING_ORDER) build(s, id)
+}
+
+/** 出征，但各处的东西照地图原样摆（平时每趟重排），好走写死的路线 */
+function depart(s: GameState, mapId: string, ration: number): boolean {
+  const ok = startExpedition(s, mapId, ration)
+  if (ok) delete s.expedition!.tiles
+  return ok
 }
 
 /** 不问名望、不花钱，直接请名册好汉上山（测试用） */
@@ -404,8 +414,8 @@ describe('出征', () => {
 
   it('出征扣干粮，走路吃干粮，撞墙不动', () => {
     const s = ready()
-    expect(startExpedition(s, 'valley', 10)).toBe(false) // 未通关后山
-    expect(startExpedition(s, 'backhill', 10)).toBe(true)
+    expect(depart(s, 'valley', 10)).toBe(false) // 未通关后山
+    expect(depart(s, 'backhill', 10)).toBe(true)
     expect(s.res.ration).toBe(30)
     expect(move(s, 0, -1).kind).toBe('blocked')
     expect(move(s, 1, 0).kind).toBe('moved')
@@ -417,7 +427,7 @@ describe('出征', () => {
   it('打赢得战利品和经验，回入口带回全部', () => {
     const s = ready()
     for (const h of s.heroes) h.level = 5
-    startExpedition(s, 'backhill', 20)
+    depart(s, 'backhill', 20)
     move(s, 1, 0)
     move(s, 1, 0)
     const r = move(s, 1, 0)
@@ -440,7 +450,7 @@ describe('出征', () => {
 
   it('半路回山只带回一半', () => {
     const s = ready()
-    startExpedition(s, 'backhill', 5)
+    depart(s, 'backhill', 5)
     s.expedition!.loot = { iron: 11 }
     move(s, 1, 0)
     const iron = s.res.iron
@@ -450,7 +460,7 @@ describe('出征', () => {
 
   it('断粮掉血直至全灭，战利品清空', () => {
     const s = ready()
-    startExpedition(s, 'backhill', 0)
+    depart(s, 'backhill', 0)
     s.expedition!.loot = { iron: 50 }
     const iron = s.res.iron
     let wiped = false
@@ -464,7 +474,7 @@ describe('出征', () => {
   it('强队能打通后山并解锁汜水关', () => {
     const s = ready()
     for (const h of s.heroes) h.level = 8
-    startExpedition(s, 'backhill', 40)
+    depart(s, 'backhill', 40)
     // 沿固定路线走到首领 G(7,7) 的前一格
     const route: [number, number][] = [
       [1, 0], [1, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 0], [1, 0], [0, 1], [0, 1],
@@ -477,7 +487,7 @@ describe('出征', () => {
     expect(s.mapsCleared.backhill).toBe(true)
     returnHome(s)
     cookRation(s, 20)
-    expect(startExpedition(s, 'valley', 20)).toBe(true)
+    expect(depart(s, 'valley', 20)).toBe(true)
   })
 })
 
@@ -738,7 +748,7 @@ describe('绝技与羁绊', () => {
       bring(s, ...ids)
       ids.forEach((_, i) => swapParty(s, s.heroes[4 + i].id, s.heroes[3 - i].id))
       cookRation(s, 40)
-      startExpedition(s, 'backhill', 30)
+      depart(s, 'backhill', 30)
       return s
     }
     const walk = (s: GameState) => { move(s, 1, 0); move(s, 1, 0); return move(s, 1, 0) }
@@ -766,7 +776,7 @@ describe('绝技与羁绊', () => {
     high.level = 5
     expect(low.inParty || high.inParty).toBe(false)
     cookRation(s, 20)
-    startExpedition(s, 'backhill', 20)
+    depart(s, 'backhill', 20)
     move(s, 1, 0); move(s, 1, 0)
     expect(move(s, 1, 0).battle!.win).toBe(true)
     expect(low.exp + low.level).toBeGreaterThan(1)
@@ -779,7 +789,7 @@ describe('绝技与羁绊', () => {
     for (const c of CLASS_ORDER) recruit(s, c)
     s.mapsCleared.backhill = true
     cookRation(s, 20)
-    startExpedition(s, 'valley', 20)
+    depart(s, 'valley', 20)
     const e = s.expedition!
     // 高唐州第一行的 b（10,1）：官军甲士在前，官军弓手在后
     Object.assign(e, { x: 9, y: 1 })
@@ -791,5 +801,279 @@ describe('绝技与羁绊', () => {
     expect(JSON.stringify(s)).toBe(before)
     expect(scout(s, 8, 1)).toBeNull()
     expect(foeUnits(MAPS.valley.legend.E, true).map((u) => !!u.boss)).toEqual([true, false])
+  })
+})
+
+describe('每趟重排', () => {
+  it.each(MAP_ORDER)('%s：路和头目不动，东西的数目不变，入口附近不放东西，弱的在浅处', (id) => {
+    const map = MAPS[id]
+    const count = (at: (x: number, y: number) => string) => {
+      const n: Record<string, number> = {}
+      map.grid.forEach((row, y) => [...row].forEach((_, x) => { const c = at(x, y); n[c] = (n[c] ?? 0) + 1 }))
+      return n
+    }
+    const order = Object.keys(map.legend).filter((c) => c !== map.boss)
+    const start = findStart(map)
+    const layouts = new Set<string>()
+    const depth: number[][] = order.map(() => [])
+    for (let seed = 1; seed <= 200; seed++) {
+      const tiles = shuffleTiles(map, makeRng(seed))
+      layouts.add(JSON.stringify(Object.entries(tiles).sort()))
+      const at = (x: number, y: number) => tiles[`${x},${y}`] ?? tileAt(map, x, y)
+      expect(count(at)).toEqual(count((x, y) => tileAt(map, x, y)))
+      map.grid.forEach((row, y) => [...row].forEach((ch, x) => {
+        if ('#S'.includes(ch) || ch === map.boss) expect(at(x, y)).toBe(ch)
+        const far = Math.abs(x - start.x) + Math.abs(y - start.y)
+        if (far > 0 && far < 2 && ch !== '#') expect(at(x, y)).toBe('.')
+        const i = order.indexOf(at(x, y))
+        if (i >= 0) depth[i].push(far)
+      }))
+    }
+    expect(layouts.size).toBeGreaterThan(190)
+    const mean = (a: number[]) => a.reduce((n, v) => n + v, 0) / a.length
+    expect(mean(depth[0])).toBeLessThan(mean(depth[depth.length - 1]))
+  })
+})
+
+describe('奇遇', () => {
+  /** 站在奇遇跟前，指定碰上哪一件 */
+  function meet(id: string, mapId = 'backhill', ...ids: string[]): GameState {
+    const s = rich()
+    buildAll(s)
+    if (ids.length) bring(s, ...ids)
+    else for (const c of CLASS_ORDER) recruit(s, c)
+    s.mapsCleared = { backhill: true, valley: true }
+    cookRation(s, 40)
+    startExpedition(s, mapId, 30)
+    s.expedition!.event = id
+    s.expedition!.loot = { stone: 100 }
+    return s
+  }
+  const pick = (id: string, label: string) => ROAD_EVENTS.find((v) => v.id === id)!.options.findIndex((o) => o.label === label)
+  /** 换着种子试，直到试成（或试砸） */
+  function until(make: () => GameState, index: number, ok: (s: GameState, text: string) => boolean) {
+    for (let seed = 1; seed < 200; seed++) {
+      const s = make()
+      s.seed = seed
+      const r = chooseRoad(s, index)!
+      if (ok(s, r.text)) return { s, r }
+    }
+    throw new Error('试了两百回都没碰上')
+  }
+
+  it('每件都配齐：最后一条总能选，要试的都写了试砸的后果，点名的好汉在名册上', () => {
+    expect(new Set(ROAD_EVENTS.map((v) => v.id)).size).toBe(ROAD_EVENTS.length)
+    for (const v of ROAD_EVENTS) {
+      expect(v.options.length, v.id).toBeGreaterThanOrEqual(2)
+      const last = v.options[v.options.length - 1]
+      expect([last.cost, last.spec, last.who, last.test, last.win.fight], v.id).toEqual([undefined, undefined, undefined, undefined, undefined])
+      for (const o of v.options) {
+        if (o.test) expect(o.lose, `${v.id}/${o.label}`).toBeDefined()
+        if (o.who) expect(HEROES.some((d) => d.id === o.who), o.who).toBe(true)
+      }
+    }
+    for (const id of MAP_ORDER) {
+      const spots = MAPS[id].grid.join('').split('e').length - 1
+      expect(spots, id).toBeGreaterThanOrEqual(2)
+      expect(ROAD_EVENTS.filter((v) => !v.maps || v.maps.includes(id)).length, id).toBeGreaterThan(spots)
+    }
+  })
+
+  it('踩上奇遇就停下来，没拿主意之前走不动；一趟里不重样', () => {
+    const s = meet('tiger')
+    const e = s.expedition!
+    expect(move(s, 1, 0).kind).toBe('blocked')
+    const r = chooseRoad(s, pick('tiger', '等到日中再过冈'))!
+    expect(r.gains).toBe('')
+    expect(currentRoad(s)).toBeNull()
+    // 四面都放上奇遇，挨个踩
+    const seen = new Set<string>()
+    e.tiles = { '2,1': 'e', '3,1': 'e', '1,2': 'e' }
+    for (const [dx, dy] of [[1, 0], [1, 0], [-1, 0], [-1, 0], [0, 1]]) {
+      const m = move(s, dx, dy)
+      if (m.kind !== 'event') continue
+      seen.add(currentRoad(s)!.id)
+      chooseRoad(s, currentRoad(s)!.options.length - 1)
+    }
+    expect(seen.size).toBe(3)
+  })
+
+  it('点名的好汉在队里才露面，要专精的没人就选不了，东西不够也选不了', () => {
+    const tiger = ROAD_EVENTS.find((v) => v.id === 'tiger')!
+    expect(roadVisible(meet('tiger'), tiger.options[0])).toBe(false)
+    const s = meet('tiger', 'backhill', 'wusong')
+    expect(roadVisible(s, tiger.options[0])).toBe(true)
+    expect(chooseRoad(s, 0)!.gains).toContain('战功 1')
+    const sunken = ROAD_EVENTS.find((v) => v.id === 'sunken')!
+    const dry = meet('sunken')
+    expect(roadBlocked(dry, sunken.options[0])).toContain('水军')
+    expect(chooseRoad(dry, 0)).toBeNull()
+    expect(currentRoad(dry)).not.toBeNull()
+    const wet = meet('sunken', 'backhill', 'zhangshun')
+    expect(chooseRoad(wet, 0)!.text).toContain('张顺')
+    const poor = meet('inn')
+    poor.expedition!.loot = {}
+    expect(roadBlocked(poor, ROAD_EVENTS.find((v) => v.id === 'inn')!.options[1])).toContain('钱帛')
+  })
+
+  it('挑那项属性最高的人去试，属性越高把握越大', () => {
+    const climb = ROAD_EVENTS.find((v) => v.id === 'tiger')!.options.find((o) => o.test)!
+    const common = roadChance(meet('tiger'), climb)
+    const strong = roadChance(meet('tiger', 'backhill', 'luzhishen', 'wuyong'), climb)
+    expect(common).toBe(0.2)
+    expect(strong).toBeCloseTo(0.5 + 19 / 80)
+    const { r } = until(() => meet('tiger', 'backhill', 'luzhishen', 'wuyong'), pick('tiger', '上冈打虎'), (_, t) => t.includes('一扑'))
+    expect(r.text).toContain('鲁智深')
+    expect(r.text).not.toContain('{who}')
+  })
+
+  it('后果照算：花钱按地图倍数，受伤不会倒下，指路看清全图，钱粮按倍数给', () => {
+    const s = meet('fakeLikui', 'altar')
+    const r = chooseRoad(s, pick('fakeLikui', '给他几个钱'))!
+    expect(s.expedition!.loot.stone).toBe(100 - 5 * MAPS.altar.tier)
+    expect(r.gains).toContain('前面的路都清楚了')
+    const map = MAPS.altar
+    expect(Object.keys(s.expedition!.seen).length).toBeGreaterThanOrEqual(map.grid.length * map.grid[0].length)
+    const hurt = until(() => { const x = meet('tiger'); for (const h of x.heroes) h.hp = 1; return x }, pick('tiger', '上冈打虎'), (_, t) => t.includes('枯树'))
+    expect(hurt.s.heroes.every((h) => h.hp === 1)).toBe(true)
+    const letter = meet('letter')
+    chooseRoad(letter, pick('letter', '搜搜身上'))
+    expect(letter.expedition!.loot.stone).toBeGreaterThan(100)
+  })
+
+  it('打起来的奇遇：赢了才有好处，输了全军覆没', () => {
+    const win = meet('convoy')
+    for (const h of win.heroes) h.level = 5
+    const r = chooseRoad(win, 0)!
+    expect(r.battle!.win).toBe(true)
+    expect(r.battle!.events[0]).toMatchObject({ kind: 'note', skill: '插着黄旗的车队' })
+    expect(r.battle!.units.filter((u) => u.side === 1).map((u) => u.name)).toEqual(['官军甲士', '官军弓手'])
+    expect(r.gains).toContain('钱帛')
+    const lose = meet('convoy', 'altar')
+    const iron = lose.res.iron
+    const bad = chooseRoad(lose, 0)!
+    expect(bad.wiped).toBe(true)
+    expect(lose.expedition).toBeNull()
+    expect(lose.res.iron).toBe(iron)
+  })
+})
+
+describe('宝物', () => {
+  function strong(): GameState {
+    const s = rich()
+    buildAll(s)
+    for (const c of CLASS_ORDER) recruit(s, c)
+    for (const h of s.heroes) Object.assign(h, { level: 15, realm: 2 })
+    cookRation(s, 40)
+    return s
+  }
+  /** 站到桃花山头目跟前打他 */
+  function beatBoss(s: GameState) {
+    if (s.res.ration < 20) cookRation(s, 20)
+    depart(s, 'backhill', 10)
+    Object.assign(s.expedition!, { x: 6, y: 7 })
+    return move(s, 1, 0)
+  }
+
+  it('每件都在一张地图上，且只在一张；有图；原主在名册上；打造不出来', () => {
+    const all = MAP_ORDER.flatMap((id) => MAPS[id].treasure)
+    expect([...all].sort()).toEqual([...RELIC_ORDER].sort())
+    for (const id of MAP_ORDER) for (const m of [...MAPS[id].patrol.easy, ...MAPS[id].patrol.hard]) expect(MONSTERS[m], m).toBeDefined()
+    const s = strong()
+    for (const id of RELIC_ORDER) {
+      const it = ITEMS[id]
+      expect(it.named && !!it.lore, id).toBe(true)
+      if (it.owner) expect(HEROES.some((d) => d.id === it.owner), it.owner).toBe(true)
+      expect(canForge(s, id), id).toBe(false)
+    }
+  })
+
+  it('头一回打赢头目必得他那件，回寨入库，之后不会再得同一件', () => {
+    const s = strong()
+    const r = beatBoss(s)
+    expect(r.bossDown).toBe(true)
+    expect(r.relic).toBe('lvchen')
+    expect(ownsRelic(s, 'lvchen')).toBe(false) // 还在路上
+    returnHome(s) // 半路撤退，宝物也丢不了
+    expect(s.items.lvchen).toBe(1)
+    const got = ['lvchen']
+    for (let i = 0; i < 80; i++) {
+      const x = beatBoss(s)
+      if (x.relic) got.push(x.relic)
+      returnHome(s)
+    }
+    expect(new Set(got).size).toBe(got.length)
+    expect([...got].sort()).toEqual([...MAPS.backhill.treasure].sort())
+    expect(relicsLeft(s, 'backhill')).toEqual([])
+    expect(ownedRelics(s).length).toBe(5)
+  })
+
+  it('全军覆没，路上得的宝物就没了，下回还能再得', () => {
+    const s = strong()
+    beatBoss(s)
+    const e = s.expedition!
+    e.ration = 0
+    for (const h of s.heroes) h.hp = 1
+    expect(move(s, -1, 0).wiped).toBe(true)
+    expect(ownsRelic(s, 'lvchen')).toBe(false)
+    expect(beatBoss(s).relic).toBe('lvchen')
+  })
+
+  it('开箱偶尔翻出宝物，但翻不出头目那件', () => {
+    const got = new Set<string>()
+    for (let seed = 1; seed <= 400; seed++) {
+      const s = strong()
+      depart(s, 'backhill', 10)
+      s.expedition!.tiles = { '2,1': 'c' }
+      s.seed = seed * 7919
+      const r = move(s, 1, 0)
+      expect(r.kind).toBe('chest')
+      if (r.relic) got.add(r.relic)
+    }
+    expect(got.size).toBeGreaterThan(1)
+    expect(got.has('lvchen')).toBe(false)
+  })
+
+  it('随身一格能佩能卸；物归原主加成多五成；自带的本事上阵管用', () => {
+    const s = rich()
+    buildAll(s)
+    bring(s, 'linchong', 'huyanzhuo')
+    const [lin, hu] = s.heroes
+    Object.assign(s.items, { baohu: 1, tixue: 1, danshu: 1 })
+    const atk = heroStats(lin).atk
+    expect(equip(s, lin.id, 'weapon', 'baohu')).toBe(true)
+    expect(heroStats(lin).atk).toBe(atk + 39)
+    expect(itemBonus(hu, 'baohu').atk).toBe(26)
+    expect(equip(s, hu.id, 'weapon', 'tixue')).toBe(false)
+    const hp = heroStats(hu).hp
+    expect(equip(s, hu.id, 'relic', 'tixue')).toBe(true)
+    expect(heroStats(hu).hp).toBe(hp + 90)
+    expect(equip(s, hu.id, 'relic', 'danshu')).toBe(true)
+    expect(s.items.tixue).toBe(1)
+    expect(equip(s, hu.id, 'relic', null)).toBe(true)
+    expect(hu.relic).toBeUndefined()
+    // 免死：和绝技各算各的
+    const r = simulateBattle(
+      [{ name: '柴进', row: 'front', stats: { hp: 50, atk: 1, def: 0, spd: 10 }, gear: [ITEMS.danshu.trait!] }],
+      [{ name: '强人', row: 'front', stats: { hp: 9999, atk: 80, def: 0, spd: 10 } }], makeRng(1),
+    )
+    expect(r.events.flatMap((e) => e.hits).find((h) => h.target === 0)).toMatchObject({ hp: 1, stand: true })
+    expect(r.events.some((e) => e.text.includes('「免死」'))).toBe(true)
+  })
+
+  it('路上的本事宝物也管用：报晓鸡省干粮', () => {
+    const s = strong()
+    s.items.jixiao = 1
+    equip(s, s.heroes[0].id, 'relic', 'jixiao')
+    depart(s, 'backhill', 40)
+    for (let i = 0; i < 36; i++) move(s, i % 2 ? -1 : 1, 0)
+    expect(s.expedition!.ration).toBeGreaterThan(4)
+  })
+
+  it('这一趟的重排跟着存档走，读档后还是原来那张图', () => {
+    const s = strong()
+    startExpedition(s, 'backhill', 10)
+    const copy = JSON.parse(JSON.stringify(s)) as GameState
+    MAPS.backhill.grid.forEach((row, y) => [...row].forEach((_, x) => expect(cellAt(copy.expedition!, x, y)).toBe(cellAt(s.expedition!, x, y))))
   })
 })

@@ -5,8 +5,8 @@ import {
   breakthrough, build, canBreakthrough, canBuild, canEquip, canForge, cookRation, equip, forge, gatherWood, heroSkill,
   heroStats, newGame, party, recruit, seizeCamp, tick,
 } from './camp'
-import { BALANCE, CLASSES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS } from './data'
-import { findStart, key, mapUnlocked, move, returnHome, startExpedition, tileAt } from './explore'
+import { BALANCE, CLASSES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER } from './data'
+import { cellAt, chooseRoad, currentRoad, findStart, key, mapUnlocked, move, returnHome, roadBlocked, roadChance, roadVisible, startExpedition, tileAt } from './explore'
 import { makeRng } from './rng'
 import type { BuildingId, ClassId, GameState, JobId, MapDef, Slot } from './types'
 
@@ -56,6 +56,7 @@ function assignWorkers(s: GameState) {
 function gearUp(s: GameState) {
   for (const h of party(s)) {
     for (const slot of ['weapon', 'armor'] as Slot[]) {
+      if (h[slot] && ITEMS[h[slot]!].named) continue // 身上是宝物就不换打造的
       const tiers = ITEM_ORDER.filter((id) => ITEMS[id].slot === slot)
       const have = h[slot] ? tiers.indexOf(h[slot]!) : -1
       for (let t = tiers.length - 1; t > have; t--) {
@@ -67,6 +68,27 @@ function gearUp(s: GameState) {
       }
     }
   }
+}
+
+/** 库里有宝物就给出战的人佩上：比身上的强才换 */
+function wearRelics(s: GameState) {
+  const worth = (id?: string) => {
+    const b = id ? ITEMS[id].bonus : {}
+    return (b.atk ?? 0) * 10 + (b.hp ?? 0) + (b.def ?? 0) * 8 + (b.spd ?? 0) * 12 + (id && ITEMS[id].trait ? 30 : 0)
+  }
+  for (const id of RELIC_ORDER) {
+    if (!s.items[id]) continue
+    const slot = ITEMS[id].slot
+    const h = party(s).filter((x) => worth(x[slot]) < worth(id)).sort((a, b) => worth(a[slot]) - worth(b[slot]))[0]
+    if (h) equip(s, h.id, slot, id)
+  }
+}
+
+/** 奇遇：从上往下挑头一个选得了、不用打、把握过六成的；没有就走最后一条（总能选） */
+function settleRoad(s: GameState) {
+  const v = currentRoad(s)!
+  const i = v.options.findIndex((o) => roadVisible(s, o) && !roadBlocked(s, o) && !o.win.fight && roadChance(s, o) >= 0.6)
+  return chooseRoad(s, i < 0 ? v.options.length - 1 : i)
 }
 
 function path(map: MapDef, from: { x: number; y: number }, to: { x: number; y: number }, blocked: (x: number, y: number) => boolean): [number, number][] | null {
@@ -117,6 +139,10 @@ function runExpedition(s: GameState, mapId: string, ration: number): { seconds: 
       const r = move(s, dx, dy)
       seconds += STEP_SECONDS + (r.battle ? BATTLE_SECONDS : 0)
       if (r.wiped) return false
+      if (s.expedition?.event) {
+        seconds += 8
+        if (settleRoad(s)?.wiped) return false
+      }
     }
     return true
   }
@@ -128,12 +154,13 @@ function runExpedition(s: GameState, mapId: string, ration: number): { seconds: 
     const uncleared = (x: number, y: number) => !e.cleared[key(x, y)]
     // 打不过的怪和首领当作墙绕开
     const blocked = (x: number, y: number) => {
-      const ch = tileAt(map, x, y)
+      const ch = cellAt(e, x, y)
       return uncleared(x, y) && !!map.legend[ch] && (ch === map.boss || oddsOf(ch) < 0.85)
     }
     let best: [number, number][] | null = null
     let bossPath: [number, number][] | null = null
-    map.grid.forEach((row, y) => [...row].forEach((ch, x) => {
+    map.grid.forEach((row, y) => [...row].forEach((_, x) => {
+      const ch = cellAt(e, x, y)
       if (ch === '#' || ch === '.' || ch === 'S' || !uncleared(x, y)) return
       if (ch === 'h' && hpRatio > 0.6) return
       if (map.legend[ch] && hpRatio < 0.5) return
@@ -157,7 +184,7 @@ function runExpedition(s: GameState, mapId: string, ration: number): { seconds: 
   }
 
   const e = s.expedition!
-  const home = path(map, e, start, (x, y) => !e.cleared[key(x, y)] && !!map.legend[tileAt(map, x, y)])
+  const home = path(map, e, start, (x, y) => !e.cleared[key(x, y)] && !!map.legend[cellAt(e, x, y)])
   if (home && !walk(home)) return { seconds, wiped: true }
   returnHome(s)
   return { seconds, wiped: false }
@@ -197,6 +224,7 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
     if (s.buildings.gate < 1 || s.heroes.length < RECRUIT_PLAN.length) continue
 
     for (const h of s.heroes) if (canBreakthrough(s, h) && breakthrough(s, h.id)) mark(`首次升座至名位${h.realm}`)
+    wearRelics(s)
     gearUp(s)
     if (s.res.ration < BALANCE.maxRation && s.res.grain > 100) {
       cookRation(s, Math.min(BALANCE.maxRation - Math.floor(s.res.ration), Math.floor((s.res.grain - 60) / BALANCE.grainPerRation)))

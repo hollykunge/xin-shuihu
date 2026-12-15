@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BattleResult, BattleUnit } from './core/battle'
 import {
-  activeBonds, bondText, heroBonds, heroTrait,
+  activeBonds, bondText, gearTraits, heroBonds, heroTrait, isOwner, itemBonus, ownsRelic,
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild, canEquip,
   canForge, cookRation, equip, expNeed, grainPerRation, heroAttrs,
   heroFame, itemCost, itemSpecReady, jobBoost, nextBuildingName, specNeed, specReady,
@@ -10,10 +10,14 @@ import {
   party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
 } from './core/camp'
 import {
-  BALANCE, BUILDINGS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER,
-  MAPS, MAP_ORDER, MONSTERS, REALMS, RES_NAME, RES_ORDER, SPECS, traitDesc,
+  BALANCE, BUILDINGS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
+  MAPS, MAP_ORDER, MONSTERS, REALMS, RELIC_ORDER, RES_NAME, RES_ORDER, SPECS, traitDesc,
 } from './core/data'
-import { atStart, canStart, key, mapUnlocked, move, returnHome, scout, startExpedition } from './core/explore'
+import {
+  atStart, canStart, cellAt, chooseRoad, currentRoad, key, mapUnlocked, move, returnHome, roadBlocked, roadChance, roadCost, roadFoes, roadHero, roadVisible, scout, startExpedition,
+  type RoadResult,
+} from './core/explore'
+import type { RoadOption } from './core/events'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
@@ -321,6 +325,17 @@ function Section({ title, right, children }: { title: string; right?: React.Reac
 
 const statLine = (st: Partial<Stats>) =>
   [st.hp && `生命 ${st.hp}`, st.atk && `攻击 ${st.atk}`, st.def && `防御 ${st.def}`, st.spd && `身手 ${st.spd}`].filter(Boolean).join('　')
+
+/** 一件兵甲加些什么，写给这位好汉看：数值、宝物自带的本事、是不是物归原主 */
+function ItemNote({ h, id }: { h: Hero; id: string }) {
+  const it = ITEMS[id]
+  return (
+    <>
+      <small>{statLine(itemBonus(h, id))}{isOwner(h, id) && <i className="owner">物归原主</i>}</small>
+      {it.trait && <small>{it.trait.name}：{itemTraitDesc(it.trait)}</small>}
+    </>
+  )
+}
 
 /** 精通这项专精的好汉，举几个名字 */
 const specMasters = (spec: SpecId) => HEROES.filter((d) => d.spec === spec).slice(0, 3).map((d) => d.name).join('、')
@@ -636,13 +651,14 @@ function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRec
 }
 
 type Picking = Slot | 'swap' | 'rank' | 'lore' | null
-const SLOT_NAME: Record<Slot, string> = { weapon: '兵器', armor: '衣甲' }
+const SLOTS: Slot[] = ['weapon', 'armor', 'relic']
+const SLOT_NAME: Record<Slot, string> = { weapon: '兵器', armor: '衣甲', relic: '随身' }
 
-/** 大卡下沿：兵器、衣甲两块木牌（点开挑库里的兵甲），一块令牌（朱漆是出战，旧木是歇着） */
+/** 大卡下沿：兵器、衣甲、随身三块木牌（点开挑库里的兵甲和宝物），一块令牌（朱漆是出战，旧木是歇着） */
 function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; picking: Picking; setPicking: (p: Picking) => void }) {
   const team = party(s)
   const full = team.length >= BALANCE.partySize
-  const inStock = (slot: Slot) => ITEM_ORDER.filter((id) => ITEMS[id].slot === slot && (s.items[id] ?? 0) > 0)
+  const inStock = (slot: Slot) => [...RELIC_ORDER, ...ITEM_ORDER].filter((id) => ITEMS[id].slot === slot && (s.items[id] ?? 0) > 0)
   const wear = (slot: Slot, id: string | null) => {
     if (act((g) => equip(g, h.id, slot, id))) { sfx.forge(); haptic.thud() }
     setPicking(null)
@@ -652,7 +668,7 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
     act((g) => toggleParty(g, h.id))
     setPicking(null)
   }
-  const slot = picking === 'weapon' || picking === 'armor' ? picking : null
+  const slot = SLOTS.find((x) => x === picking) ?? null
   const worn = slot ? h[slot] : undefined
   const stock = slot ? inStock(slot).filter((id) => id !== worn) : []
   const capped = h.level >= levelCap(h)
@@ -676,29 +692,29 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
               <>
                 {worn && (
                   <button onClick={() => wear(slot, null)}>
-                    <img src={ITEM_IMAGE[worn]} alt="" draggable={false} /><b>{ITEMS[worn].name}<small>{statLine(ITEMS[worn].bonus)}</small></b><em>卸下</em>
+                    <img src={ITEM_IMAGE[worn]} alt="" draggable={false} /><b>{ITEMS[worn].name}<ItemNote h={h} id={worn} /></b><em>卸下</em>
                   </button>
                 )}
                 {stock.map((id) => (
                   <button key={id} disabled={!canEquip(h, id)} onClick={() => wear(slot, id)}>
                     <img src={ITEM_IMAGE[id]} alt="" draggable={false} />
-                    <b>{ITEMS[id].name}<small>{statLine(ITEMS[id].bonus)}　库存 {s.items[id]}</small></b>
+                    <b>{ITEMS[id].name}{s.items[id] > 1 && ` ×${s.items[id]}`}<ItemNote h={h} id={id} /></b>
                     <em>{canEquip(h, id) ? (worn ? '换上' : '佩上') : `需${REALMS[ITEMS[id].realm!]}`}</em>
                   </button>
                 ))}
-                {stock.length === 0 && <p>库里没有{worn ? '别的' : ''}{SLOT_NAME[slot]}，到「经营」的军械里打造。</p>}
+                {stock.length === 0 && <p>{slot === 'relic' ? `库里没有${worn ? '别的' : ''}坐骑、符牌。这些东西打造不出来，下山打头目、开箱子、碰奇遇才得得到。` : `库里没有${worn ? '别的' : ''}${SLOT_NAME[slot]}，到「经营」的军械里打造。`}</p>}
               </>
             )}
           </div>
         </div>
       )}
       <div className="row">
-        {(['weapon', 'armor'] as Slot[]).map((slot) => {
+        {SLOTS.map((slot) => {
           const id = h[slot]
           return (
             <button key={slot} className={`hb-gear${picking === slot ? ' on' : ''}`} onClick={() => setPicking(picking === slot ? null : slot)} aria-label={`${SLOT_NAME[slot]}：${id ? ITEMS[id].name : '空着'}`}>
               {id ? <img src={ITEM_IMAGE[id]} alt="" draggable={false} /> : <i className="none">{SLOT_NAME[slot]}</i>}
-              <b>{id ? ITEMS[id].name : '空着'}</b>
+              <b className={id && ITEMS[id].name.length > 4 ? 'long' : ''}>{id ? ITEMS[id].name : '空着'}</b>
               {!id && inStock(slot).some((x) => canEquip(h, x)) && <i className="seal">可佩</i>}
             </button>
           )
@@ -738,6 +754,8 @@ function LoreCard({ s, h }: { s: GameState; h: Hero }) {
         <dd>{skill.desc}每 {skill.cooldown} 次出手用一回。</dd>
         <dt>绝技{trait && <b>{trait.name}</b>}</dt>
         <dd>{trait ? traitDesc(trait) : '无名好汉没有绝技。名册上的好汉各有一手。'}</dd>
+        {gearTraits(h).length > 0 && <dt>宝物</dt>}
+        {gearTraits(h).map((t) => <dd key={t.name}><b>{t.name}</b>{itemTraitDesc(t)}</dd>)}
       </dl>
       {bonds.map((b) => (
         <div key={b.id} className={`bond${on.includes(b) ? ' on' : ''}`}>
@@ -857,6 +875,8 @@ function GateTab({ s }: { s: GameState }) {
   const open = mapUnlocked(s, pick)
   const n = MAP_ORDER.indexOf(pick)
   const kinds = routeKinds(pick)
+  /** 点开看的那件宝物 */
+  const [gem, setGem] = useState<string | null>(null)
   return (
     <div className="u3-gate">
       <div className="chapters">
@@ -899,12 +919,26 @@ function GateTab({ s }: { s: GameState }) {
           {activeBonds(party(s)).length > 0 && <><span>羁绊</span><b>{activeBonds(party(s)).map((b) => b.name).join('、')}</b></>}
           <span>干粮</span><b>携带 {r} / 库存 {Math.floor(s.res.ration)}</b>
         </div>
+        {open && (
+          <div className="gems">
+            <span>宝物<small>{m.treasure.filter((id) => ownsRelic(s, id)).length} / {m.treasure.length}</small></span>
+            {m.treasure.map((id) => {
+              const got = ownsRelic(s, id)
+              return (
+                <button key={id} className={got ? '' : 'unknown'} disabled={!got} onClick={() => setGem(id)} aria-label={got ? ITEMS[id].name : '还没得到的宝物'}>
+                  <img src={ITEM_IMAGE[id]} alt="" draggable={false} />
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {gem && createPortal(<RelicCard id={gem} mapId={pick} onClose={() => setGem(null)} />, document.querySelector('.app') ?? document.body)}
         <input
           type="range" min={0} max={Math.max(maxRation, 1)} value={r} disabled={maxRation === 0}
           style={{ ['--fill' as string]: `${(r / Math.max(maxRation, 1)) * 100}%` }}
           onChange={(e) => { setRation(+e.target.value); haptic.tap() }}
         />
-        <p className="dim note">每走一步吃一份。吃完之后每一步都会掉血。最多带 {BALANCE.maxRation} 份。</p>
+        <p className="dim note">每走一步吃一份，吃完了每一步都掉血。</p>
         {party(s).length === 0 && <p className="bad note">还没有出战的好汉，先去「好汉」里点将。</p>}
         <button className="u3-go" disabled={!canStart(s, pick, r)} onClick={() => act((g) => startExpedition(g, pick, r))}>
           出征<small>消耗 干粮 {r}</small>
@@ -948,7 +982,7 @@ function MarchMap({ s, onStep }: { s: GameState; onStep: (dx: number, dy: number
   const e = s.expedition!
   const map = MAPS[e.mapId]
   const [w, h] = [map.grid[0].length, map.grid.length]
-  const cells = map.grid.flatMap((row, y) => [...row].map((ch, x) => ({ ch, x, y, k: key(x, y) })))
+  const cells = map.grid.flatMap((row, y) => [...row].map((_, x) => ({ ch: cellAt(e, x, y), x, y, k: key(x, y) })))
   const seen = cells.filter((c) => e.seen[c.k])
   const open = new Set(seen.filter((c) => c.ch !== '#').map((c) => c.k))
   // 相邻两个走得通的格子之间连一笔；孤零零的一格点一个点
@@ -986,15 +1020,31 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
   const e = s.expedition!
   const map = MAPS[e.mapId]
   const team = party(s)
-  const [found, setFound] = useState<{ kind: 'chest' | 'spring' | 'event'; text: string } | null>(null)
+  const [found, setFound] = useState<{ kind: 'chest' | 'spring'; text: string } | null>(null)
+  const road = currentRoad(s)
+  /** 奇遇拿定主意之后的结局 */
+  const [told, setTold] = useState<(RoadResult & { art: string }) | null>(null)
+  /** 刚得的宝物，等仗打完、话说完再亮出来 */
+  const [gem, setGem] = useState<string | null>(null)
 
   const go = (dx: number, dy: number) => {
-    if (locked) return
+    if (locked || road || told || gem) return
     const r = act((g) => move(g, dx, dy))
-    const hit = r.kind === 'chest' || r.kind === 'spring' || r.kind === 'event'
-    setFound(hit ? { kind: r.kind as 'chest' | 'spring' | 'event', text: r.text ?? '' } : null)
+    setFound(r.kind === 'chest' || r.kind === 'spring' ? { kind: r.kind, text: r.text ?? '' } : null)
     if (r.kind === 'chest') { sfx.forge(); haptic.thud() }
+    if (r.kind === 'event') haptic.tap()
+    if (r.relic) setGem(r.relic)
     if (r.battle) onBattle({ result: r.battle, mapId: map.id, after: r.wiped ? '全军覆没。战利品尽失。' : r.text })
+  }
+
+  const decide = (i: number) => {
+    const art = `road:${road!.id}`
+    const r = act((g) => chooseRoad(g, i))
+    if (!r) return
+    if (r.relic) setGem(r.relic)
+    // 打起来了：由头在回放里说，得失写在打完的那一句里
+    if (r.battle) onBattle({ result: r.battle, mapId: map.id, after: r.wiped ? '全军覆没。战利品尽失。' : `${r.after ?? ''}${r.gains ? `另外，${r.gains}。` : ''}` })
+    else setTold({ ...r, art })
   }
 
   useEffect(() => {
@@ -1027,7 +1077,7 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
         <h1><i className="cloud l" />探索 · {map.name}<i className="cloud r" /></h1>
         <div className="expinfo">
           <span><ResIcon id="ration" />干粮 <b className={e.ration === 0 ? 'bad' : ''}>{e.ration}</b></span>
-          <span><Icon name="chest" />行囊 <b>{formatRes(e.loot) || '空'}</b></span>
+          <span><Icon name="chest" />行囊 <b>{[formatRes(e.loot), ...(e.relics ?? []).map((id) => ITEMS[id].name)].filter(Boolean).join('、') || '空'}</b></span>
         </div>
       </header>
       <main className="scroll">
@@ -1086,7 +1136,59 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
           <button className="d" aria-label="向南" onClick={() => go(0, 1)}><Icon name="up" style={{ rotate: '180deg' }} /></button>
         </div>
       </footer>
+      {!locked && road && (
+        <StoryCard key={road.id} art={`road:${road.id}`} kicker="奇遇" title={road.title} text={road.text}>
+          {road.options.map((o, i) => roadVisible(s, o) && (
+            <button key={i} className={i === 0 ? 'accent' : ''} disabled={!!roadBlocked(s, o)} onClick={() => decide(i)}>
+              {o.label}
+              {roadNote(s, o) && <small>{roadNote(s, o)}</small>}
+            </button>
+          ))}
+        </StoryCard>
+      )}
+      {!locked && told && (
+        <StoryCard art={told.art} kicker="奇遇" title={told.title} text={told.text} note={told.gains}>
+          <button className="accent big" onClick={() => setTold(null)}>继续</button>
+        </StoryCard>
+      )}
+      {!locked && !told && gem && <RelicCard id={gem} mapId={map.id} onClose={() => setGem(null)} />}
     </>
+  )
+}
+
+const ATTR_NAME = { str: '力量', agi: '敏捷', int: '智力' }
+
+/** 奇遇里一个选择下面的小字：选不了的原因；能选就写谁出面、几成把握、要出什么 */
+function roadNote(s: GameState, o: RoadOption): string {
+  const why = roadBlocked(s, o)
+  if (why) return why
+  const h = roadHero(s, o)
+  const c = roadCost(s, o)
+  const known = s.buildings.scouts > 0
+  const foes = roadFoes(s, o, known ? 24 : 0)
+  return [
+    c.ration && `干粮 −${c.ration}`,
+    c.stone && `钱帛 −${c.stone}`,
+    o.spec && h && `${h.name}出面`,
+    o.test && h && `看${ATTR_NAME[o.test.attr]}：${h.name}去，${oddsWord(roadChance(s, o))[0]}`,
+    foes && `要打一仗：${foes.foes.map((f) => f.name).join('、')}，${known ? oddsWord(foes.odds)[0] : '虚实不明'}`,
+    o.hint,
+  ].filter(Boolean).join('　')
+}
+
+/** 亮出一件宝物：来历、加成、本事、原主 */
+function RelicCard({ id, mapId, onClose }: { id: string; mapId: string; onClose: () => void }) {
+  const it = ITEMS[id]
+  const owner = HEROES.find((d) => d.id === it.owner)
+  const lines = [
+    statLine(it.bonus),
+    it.trait && `${it.trait.name}：${itemTraitDesc(it.trait)}`,
+    owner && `原主${owner.nick}${owner.name}，到了${owner.female ? '她' : '他'}手里加成多五成。`,
+  ].filter(Boolean)
+  return (
+    <StoryCard art={`item:${id}@${mapId}`} kicker={`宝物 · ${SLOT_NAME[it.slot]}`} title={it.name} text={it.lore ?? ''} note={lines.join('\n')}>
+      <button className="accent big" onClick={onClose}>收好</button>
+    </StoryCard>
   )
 }
 
@@ -1643,7 +1745,7 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
 
 // ---------- 剧情与来客 ----------
 
-function StoryCard({ art, kicker, title, text, children }: { art: string; kicker: string; title: string; text: string; children: React.ReactNode }) {
+function StoryCard({ art, kicker, title, text, note, children }: { art: string; kicker: string; title: string; text: string; note?: string; children: React.ReactNode }) {
   const a = storyArt(art)
   return (
     <div className="overlay story">
@@ -1654,6 +1756,7 @@ function StoryCard({ art, kicker, title, text, children }: { art: string; kicker
         <small className="dim">{kicker}</small>
         <h3>{title}</h3>
         {text.split('\n\n').map((p, i) => <p key={i} style={{ animationDelay: `${0.25 + i * 0.35}s` }}>{p}</p>)}
+        {note && <p className="gains" style={{ animationDelay: `${0.4 + text.split('\n\n').length * 0.35}s` }}>{note}</p>}
       </div>
       <footer className="pad">{children}</footer>
     </div>

@@ -695,3 +695,22 @@ button.chapter { border-width: 8px 10px; border-image: var(--u4-card) 40 48 fill
 .pop.miss { color: #f3e7c9; font-size: 19px; }
 .pop.crit { font-size: 24px; color: #ffcf6b; }
 .bcard .pop.crit { font-size: 26px; }
+
+/* ---- 宝物 ---- */
+/* 大卡下沿现在挂三块木牌，窄一些；名字长的折成两行 */
+.hb-acts .row { gap: 5px; }
+.hb-acts .hb-gear { border-left-width: 6px; border-right-width: 6px; }
+.hb-gear b.long { font-size: 12.5px; line-height: 1.15; white-space: normal; text-align: center; }
+.hb-pick .owner { margin-left: 8px; font-style: normal; color: #a8321f; }
+.hb-lore dd > b { margin-right: 6px; font-size: 15px; color: #7e1b12; }
+/* 出征页：这里有哪些宝物，没到手的只见个影子 */
+.gems { display: flex; align-items: center; gap: 4px; margin: 6px 0 2px; }
+.gems > span { flex: none; margin-right: 4px; font-size: 13px; color: var(--dim); }
+.gems > span small { display: block; margin: 0; font-size: 11.5px; }
+.gems button { flex: 1; min-width: 0; max-width: 44px; height: 38px; min-height: 0; margin: 0; padding: 0; background: none; border: none; border-image: none; box-shadow: none; clip-path: none; }
+.gems button img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 1px #0006); }
+.gems button.unknown { opacity: 1; filter: none; }
+.gems button.unknown img { filter: brightness(0); opacity: 0.22; }
+/* 奇遇的得失、宝物的加成：正文底下单独一段 */
+.storytext p.gains { margin-top: 4px; padding-top: 10px; border-top: 1px solid #d6b06a55; font-family: var(--font-kai); font-size: 16px; white-space: pre-line; color: var(--gold); }
+.storyart:has(img)::after { background: #12110f33; }

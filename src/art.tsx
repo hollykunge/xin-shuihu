@@ -87,8 +87,16 @@ export const heroLayers = (key: string): { bg: string; fig: string } | null =>
 /** 好汉卡片背景（该好汉的成名之地），key 为名册 id */
 export const HERO_CARD_BG: Record<string, string> = named(import.meta.glob<string>('./assets/cb-*.webp', { eager: true, import: 'default' }), 'cb-')
 
-/** 剧情配图：返回背景大图和（可选的）前景物件。hero:<id> 是闻名来投的好汉 */
+/** 奇遇卡上面的横幅（art-src/relics 的 ev-*），key 为奇遇 id */
+const ROAD_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/ev-*.webp', { eager: true, import: 'default' }), 'ev-')
+
+/** 剧情配图：返回背景大图和（可选的）前景物件。hero:<id> 是闻名来投的好汉，road:<id> 是奇遇，item:<id>@<地图> 是在那里得的宝物 */
 export function storyArt(key: string): { bg: string; icon?: string } {
+  if (key.startsWith('road:')) return { bg: ROAD_IMAGE[key.slice(5)] ?? camp }
+  if (key.startsWith('item:')) {
+    const [id, map] = key.slice(5).split('@')
+    return { bg: MAP_IMAGE[map] ?? camp, icon: ITEM_IMAGE[id] }
+  }
   if (MAP_IMAGE[key]) return { bg: MAP_IMAGE[key] }
   if (key.startsWith('hero:')) {
     const id = key.slice(5)
@@ -125,6 +133,9 @@ export const SPRITES: Record<string, SpriteDef> = {
   wolf: { src: SG.wolf, size: 38 },
   puppet: { src: SG.puppet, size: 39 },
   ghost: { src: SG.ghost, size: 37 },
+  // 禁军和州里的官军同一身打扮，先用同一张立绘
+  garrison: { src: SG.puppet, size: 40 },
+  archer: { src: SG.ghost, size: 38 },
   cultist: { src: SG.cultist, size: 38 },
   guardian: { src: SG.guardian, size: 45 },
   envoy: { src: SG.envoy, size: 45 },

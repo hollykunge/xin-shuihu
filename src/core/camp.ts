@@ -1,5 +1,5 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BONDS, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME, TRAITS } from './data'
+import { BALANCE, BONDS, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, TRAITS } from './data'
 import type { Attrs, BondDef, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats, TraitDef } from './types'
 
 export const SAVE_VERSION = 3
@@ -280,6 +280,23 @@ export function heroFame(h: Pick<Hero, 'who'>): number {
   return HEROES.find((x) => x.id === h.who)?.fame ?? COMMON.fame
 }
 
+/** 身上佩的、穿的、带的 */
+export function worn(h: Pick<Hero, 'weapon' | 'armor' | 'relic'>): string[] {
+  return [h.weapon, h.armor, h.relic].filter((id): id is string => !!id)
+}
+
+/** 这件东西是不是回到了书里的原主手上 */
+export const isOwner = (h: Pick<Hero, 'who'>, itemId: string): boolean => !!h.who && ITEMS[itemId].owner === h.who
+
+/** 这件东西给这位好汉加多少：宝物归了原主多五成 */
+export function itemBonus(h: Pick<Hero, 'who'>, itemId: string): Partial<Stats> {
+  const b = ITEMS[itemId].bonus
+  if (!isOwner(h, itemId)) return b
+  const out: Partial<Stats> = {}
+  for (const k of Object.keys(b) as (keyof Stats)[]) out[k] = k === 'spd' ? Math.round((b[k] ?? 0) * OWNER_MUL * 10) / 10 : Math.round((b[k] ?? 0) * OWNER_MUL)
+  return out
+}
+
 /** 属性对战斗数值的倍率：50 为 1 倍，每高 10 点多一成 */
 const attrMul = (v: number) => 0.5 + v / 100
 
@@ -299,9 +316,8 @@ export function heroStats(h: Hero): Stats {
     def: (c.base.def * attrMul(a.str) + c.growth.def * lv) * m,
     spd: c.base.spd * (0.75 + a.agi / 200) + c.growth.spd * lv,
   }
-  for (const id of [h.weapon, h.armor]) {
-    if (!id) continue
-    const b = ITEMS[id].bonus
+  for (const id of worn(h)) {
+    const b = itemBonus(h, id)
     st.hp += b.hp ?? 0
     st.atk += b.atk ?? 0
     st.def += b.def ?? 0
@@ -320,6 +336,21 @@ export function heroSkill(h: Hero): SkillDef {
 /** 好汉的绝技：名册好汉各有一条，无名好汉没有 */
 export function heroTrait(h: Pick<Hero, 'who'>): TraitDef | null {
   return (h.who && TRAITS[h.who]) || null
+}
+
+/** 身上宝物带的本事 */
+export function gearTraits(h: Pick<Hero, 'weapon' | 'armor' | 'relic'>): TraitDef[] {
+  return worn(h).flatMap((id) => ITEMS[id].trait ?? [])
+}
+
+/** 这件宝物到手了没有：在库里，或者在谁身上（这一趟路上刚得的不算，回了寨才算） */
+export function ownsRelic(s: GameState, id: string): boolean {
+  return (s.items[id] ?? 0) > 0 || s.heroes.some((h) => worn(h).includes(id))
+}
+
+/** 到手了的宝物，按地图先后 */
+export function ownedRelics(s: GameState): string[] {
+  return RELIC_ORDER.filter((id) => ownsRelic(s, id))
 }
 
 /** 羁绊加的是什么，写成一句话：攻击 +15%，身手 +10% */
@@ -505,7 +536,7 @@ export function itemSpecReady(s: GameState, itemId: string): boolean {
 }
 
 export function canForge(s: GameState, itemId: string): boolean {
-  return s.buildings.forge > 0 && itemSpecReady(s, itemId) && canAfford(s, itemCost(s, itemId))
+  return !ITEMS[itemId].named && s.buildings.forge > 0 && itemSpecReady(s, itemId) && canAfford(s, itemCost(s, itemId))
 }
 
 export function forge(s: GameState, itemId: string): boolean {

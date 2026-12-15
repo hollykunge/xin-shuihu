@@ -13,6 +13,8 @@ export interface UnitInit {
   skill?: SkillDef
   /** 绝技：名册好汉各有一条 */
   trait?: TraitDef
+  /** 身上宝物带的本事，和绝技一同起作用，同类的数值相加 */
+  gear?: TraitDef[]
   /** 头目：有些绝技专克头目，有些对头目打折 */
   boss?: boolean
 }
@@ -64,13 +66,14 @@ export interface BattleResult {
 interface Live extends BattleUnit {
   stats: Stats
   skill?: SkillDef
-  trait?: TraitDef
+  /** 绝技和宝物带的本事放在一处 */
+  traits: TraitDef[]
   boss: boolean
   gauge: number
   cd: number
   guard: number
-  /** 每场只能用一次的绝技（留一口气、救人）用过了没有 */
-  spent: boolean
+  /** 每场只能用一次的绝技（留一口气、救人），用过的记在这里 */
+  spent: Set<TraitKind>
 }
 
 const MAX_ACTIONS = 400
@@ -92,9 +95,9 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
     units.push({
       idx: units.length, side, name: u.name, key: u.key ?? '', row: u.row,
       maxHp: u.stats.hp, hp: Math.min(u.hp ?? u.stats.hp, u.stats.hp),
-      stats: { ...u.stats }, skill: u.skill, trait: u.trait, boss: !!u.boss,
+      stats: { ...u.stats }, skill: u.skill, traits: [...(u.trait ? [u.trait] : []), ...(u.gear ?? [])], boss: !!u.boss,
       // 起手读条略微错开，避免所有人同时出手
-      gauge: rng.next() * 30, cd: 1, guard: 0, spent: false,
+      gauge: rng.next() * 30, cd: 1, guard: 0, spent: new Set(),
     })
   allies.forEach((u) => add(u, 0))
   enemies.forEach((u) => add(u, 1))
@@ -110,8 +113,8 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
   }
   const weakest = (list: Live[]) => list.reduce((a, b) => (b.hp < a.hp ? b : a))
   /** 这个单位有没有这种绝技：有就返回它的数值，没有返回 0 */
-  const has = (u: Live, kind: TraitKind) => (u.trait?.kind === kind ? u.trait.value : 0)
-  const tag = (u: Live) => `${u.name}「${u.trait!.name}」`
+  const has = (u: Live, kind: TraitKind) => u.traits.reduce((n, x) => n + (x.kind === kind ? x.value : 0), 0)
+  const tag = (u: Live, kind: TraitKind) => `${u.name}「${u.traits.find((x) => x.kind === kind)!.name}」`
   let t = 0
 
   // 鼓舞、神速、固守：同队所有人的数值一起加，整场有效
@@ -146,7 +149,7 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
    * 只有带着对应绝技的时候才多抽随机数，所以没有绝技的仗，走向和从前一模一样。
    */
   const damage = (actor: Live, target: Live, power: number, single: boolean): Hit => {
-    const def = target.stats.def * (1 - has(actor, 'pierce'))
+    const def = target.stats.def * (1 - Math.min(1, has(actor, 'pierce')))
     let d = (actor.stats.atk * power - def * 0.5) * (0.9 + rng.next() * 0.2)
     if (target.guard > 0) d *= 0.5
     const dodge = has(target, 'dodge')
@@ -154,7 +157,7 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
     if (target.boss) d *= 1 + has(actor, 'slayer')
     d *= 1 + has(actor, 'berserk') * (1 - actor.hp / actor.maxHp)
     if (target.hp < target.maxHp * WOUNDED) d *= 1 + has(actor, 'execute')
-    d *= 1 - has(target, 'tough')
+    d *= 1 - Math.min(0.6, has(target, 'tough'))
     const hit: Hit = { target: target.idx, amount: 0, hp: 0, dead: false }
     const crit = has(actor, 'crit')
     if (crit && rng.next() < crit) {
@@ -163,8 +166,8 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
     }
     hit.amount = Math.max(1, Math.round(d))
     // 留一口气：每场头一回挨到致命一击，剩 1 点生命
-    if (hit.amount >= target.hp && has(target, 'laststand') && !target.spent) {
-      target.spent = true
+    if (hit.amount >= target.hp && has(target, 'laststand') && !target.spent.has('laststand')) {
+      target.spent.add('laststand')
       hit.amount = target.hp - 1
       hit.stand = true
     }
@@ -177,10 +180,10 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
   /** 一下打完之后的话：伤了多少、躲没躲开、撑没撑住。named 为真时带上挨打的人的名字 */
   const tell = (hit: Hit, named = true): string => {
     const target = units[hit.target]
-    if (hit.dodge) return `被${tag(target)}躲开了。`
+    if (hit.dodge) return `被${tag(target, 'dodge')}躲开了。`
     let s = named ? `${target.name}受到 ${hit.amount} 点伤害。` : `造成 ${hit.amount} 点伤害。`
     if (hit.crit) s = `下手极重，${s}`
-    if (hit.stand) s += `${tag(target)}，咬牙撑住没倒。`
+    if (hit.stand) s += `${tag(target, 'laststand')}，咬牙撑住没倒。`
     return s
   }
 
@@ -202,42 +205,42 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
       if (fallen.hp > 0) continue // 同一次出手里已经被救起来了
       ev.text += `${fallen.name}倒下了。`
       if (actor && fallen.side !== actor.side) killed = true
-      const medic = alive(fallen.side).find((u) => !u.spent && has(u, 'revive'))
+      const medic = alive(fallen.side).find((u) => !u.spent.has('revive') && has(u, 'revive'))
       if (!medic) continue
-      medic.spent = true
+      medic.spent.add('revive')
       fallen.hp = Math.max(1, Math.round(fallen.maxHp * has(medic, 'revive')))
       fallen.gauge = 0
       ev.hits.push({ target: fallen.idx, amount: -fallen.hp, hp: fallen.hp, dead: false })
-      ev.text += `${tag(medic)}，把${fallen.name}救了回来。`
+      ev.text += `${tag(medic, 'revive')}，把${fallen.name}救了回来。`
     }
     if (actor && killed && actor.hp > 0 && has(actor, 'rampage') && foesOf(actor).length) {
       actor.gauge = 100
-      ev.text += `${tag(actor)}，又扑了上去。`
+      ev.text += `${tag(actor, 'rampage')}，又扑了上去。`
     }
     events.push(ev)
   }
 
-  // 开战时发动的绝技，按上场顺序
-  for (const u of units) {
-    if (u.hp <= 0 || !u.trait) continue
+  // 开战时发动的绝技，按上场顺序；宝物带的排在自己的绝技后面
+  for (const u of units) for (const tr of u.traits) {
     const foes = foesOf(u)
-    if (!foes.length) break
-    const note = (text: string) => events.push({ t: 0, actor: u.idx, skill: u.trait!.name, kind: 'note', hits: [], text })
-    if (has(u, 'first')) {
+    if (u.hp <= 0 || !foes.length) break
+    const name = `${u.name}「${tr.name}」`
+    const note = (text: string) => events.push({ t: 0, actor: u.idx, skill: tr.name, kind: 'note', hits: [], text })
+    if (tr.kind === 'first') {
       u.gauge = 100
-      note(`${tag(u)}，抢在了前头。`)
-    } else if (has(u, 'ambush')) {
-      for (const f of foes) f.gauge -= has(u, 'ambush')
-      note(`${tag(u)}，对面阵脚大乱，一时出不了手。`)
-    } else if (has(u, 'snare')) {
+      note(`${name}，抢在了前头。`)
+    } else if (tr.kind === 'ambush') {
+      for (const f of foes) f.gauge -= tr.value
+      note(`${name}，对面阵脚大乱，一时出不了手。`)
+    } else if (tr.kind === 'snare') {
       const pool = foes.filter((f) => !f.boss)
       if (!pool.length) continue
       const target = rng.pick(pool)
-      target.gauge -= has(u, 'snare')
-      note(`${tag(u)}，${target.name}一时动弹不得。`)
-    } else if (has(u, 'cannon')) {
-      const hits = foes.map((f) => damage(u, f, has(u, 'cannon'), false))
-      settle(u, { t: 0, actor: u.idx, skill: u.trait.name, kind: 'aoe', hits, text: `${tag(u)}，还没接阵，对面已经挨了一轮。` })
+      target.gauge -= tr.value
+      note(`${name}，${target.name}一时动弹不得。`)
+    } else if (tr.kind === 'cannon') {
+      const hits = foes.map((f) => damage(u, f, tr.value, false))
+      settle(u, { t: 0, actor: u.idx, skill: tr.name, kind: 'aoe', hits, text: `${name}，还没接阵，对面已经挨了一轮。` })
     }
   }
 
@@ -304,7 +307,7 @@ export function simulateBattle(allies: UnitInit[], enemies: UnitInit[], rng: Rng
       if (others.length) {
         const extra = damage(actor, rng.pick(others), cleave, false)
         ev.hits.push(extra)
-        ev.text += `${tag(actor)}顺势一带，${tell(extra)}`
+        ev.text += `${tag(actor, 'cleave')}顺势一带，${tell(extra)}`
       }
     }
     settle(actor, ev)

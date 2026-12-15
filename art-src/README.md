@@ -159,6 +159,7 @@ Python 依赖：Pillow、numpy、scipy。
   每人姿势都不一样。个别出了小红印或照搬了字的换种子（seed 11/23）。
 - 经营页的按钮 `ui5-*`（分类签是挂在横杆上的小木牌，建造钮是令牌）和出征页的按钮（章节签是一串木牌，出征是放倒的大令牌）、全局的普通按钮（木板，`index.css` 的 `button`）：`python qwen_gen.py "ui5-*"` 出朱漆令牌和木挂牌两张，再跑 `python ui5.py` 压短牌身、调色，得到能按/不能按、选中/没选中共八张。新图要先生成再写进 css，否则开发服务器会记住「图不存在」，碰一下 vite.config.ts 让它重载。
 - 出征页的挂轴 `route5/`：和山寨全景同一套水墨。`route_items.py` 是提示词（三章各一张空山水 `base-*`，去处和头目的地方一处一张透明底 `s-*`），`python gen.py [--seed 7,23] [key…]` 出图，`python build.py` 把挑定的种子导出成 `route-*.webp`、`rt-*.webp`。去处摆在哪写在 `App.tsx` 的 `ROUTE_STOPS`，照画里那条小路量的；换底图要重量。`spec.py` 里的 `route-*` 是旧的浮世绘版，已不用。同一个文件夹还出战斗背景 `bg-*`、敌人 `sg-*`（一律朝左）、走地图的山石树木 `w-*`（导出成 `mk-*.webp`）；`qwen_spec.py` 里的 `bg-*`、`sg-*` 也是旧版，别再用 `apply_qwen.py` 导出，会盖掉新的。
+- 出征掉的宝物和奇遇横幅 `relics/`：`relic_items.py` 是提示词，`python gen.py [--seed 7,23] [id…]` 出图，`python build.py` 把挑定的种子（写在 `SEED`）导出成 `it-<id>.webp`（和铁匠铺的兵甲同一套画法）、`ev-<奇遇 id>.webp`。id 对应 `core/data.ts` 的 RELICS 和 `core/events.ts`。
 - 吴用照 `refs/look-wuyong.png`；鲁智深直接用 `refs/look-luzhishen.png` 成图（apply_qwen.py 的 GIVEN）。
 - 上一版（浓墨线描、站姿相近）的原图在 `out/qwen-ink/`。cls-*（无名四职业）没有对应人物画，仍是那一版。
 - 好汉页小格显示全身（ui3.css `.herotile .face` 用 cover），名册小头像取上身。

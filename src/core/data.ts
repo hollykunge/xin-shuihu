@@ -53,6 +53,10 @@ export const BALANCE = {
   /** 每高一个境界，基础属性与技能威力的加成 */
   realmStatBonus: 0.15,
   realmSkillBonus: 0.2,
+  /** 每开一只箱子，有这么大机会翻出一件宝物 */
+  chestRelic: 0.06,
+  /** 头目的那件宝物已经到手之后，再打赢他，有这么大机会得到这里别的宝物 */
+  bossRelic: 0.3,
   /** 留守的好汉听战报也长见识：等级比出战的人低时，分到出战者每人历练的这个比例 */
   benchExpShare: 0.5,
 }
@@ -452,6 +456,44 @@ export const ITEMS: Record<string, ItemDef> = {
 }
 export const ITEM_ORDER = ['ironSword', 'darkSword', 'demonBlade', 'hookSpear', 'vineArmor', 'darkArmor', 'scaleArmor']
 
+/** 宝物归了书里的原主，数值加成乘这个倍数 */
+export const OWNER_MUL = 1.5
+
+const R = (id: string, name: string, slot: ItemDef['slot'], bonus: ItemDef['bonus'], trait: TraitDef | null, owner: string | null, lore: string): ItemDef =>
+  ({ id, name, slot, bonus, cost: {}, named: true, lore, ...(trait ? { trait } : {}), ...(owner ? { owner } : {}) })
+
+/** 有名字的宝物：天下只此一件。在哪里能得到，见各张地图的 treasure */
+const RELICS: ItemDef[] = [
+  // ---- 桃花山 ----
+  R('lvchen', '走水绿沉枪', 'weapon', { atk: 9 }, T('透甲', 'pierce', 0.2), null, '小霸王周通使的枪。枪杆漆成墨绿，漆里像有水在走。他人不怎么样，枪是好枪。'),
+  R('luopao', '金绣绿罗袍', 'armor', { hp: 40, def: 3 }, null, null, '周通抢亲那晚穿的新郎袍，金线绣得密不透风。桃花村的人看见它，还是要往后退一步。'),
+  R('baima', '卷毛大白马', 'relic', { spd: 1.5 }, null, null, '周通的坐骑，高大，毛是卷的。驮过聘礼，没驮回过新娘。'),
+  R('jiedao', '雪花戒刀', 'weapon', { atk: 8 }, T('夜鸣', 'crit', 0.1), 'wusong', '一个过路头陀留下的两口戒刀，雪花镔铁打的，半夜里会自己响。都说这刀杀的人多了。'),
+  R('jiama', '神行甲马', 'relic', { spd: 0.5 }, T('赶路', 'forage', 0.1), 'daizong', '拴在腿上的两张纸马。旁人用了脚下发轻，到了戴宗腿上，一日能行八百里。'),
+  // ---- 高唐州 ----
+  R('taie', '太阿宝剑', 'weapon', { atk: 16 }, T('断铁', 'pierce', 0.3), null, '高廉背上那口剑。他作法时往前一指，平地便起黑风。剑本身倒没有什么邪气。'),
+  R('tongpai', '聚兽铜牌', 'relic', {}, T('聚兽', 'ambush', 25), null, '高廉拿剑敲三下，阵前就卷出一群怪兽来。后来才知道，那些怪兽都是白纸剪的。'),
+  R('danshu', '丹书铁券', 'relic', { hp: 30 }, T('免死', 'laststand'), 'chaijin', '太祖皇帝赐给柴家的免死牌。在高唐州没能救下柴进，在你们这儿，兴许还管一回用。'),
+  R('songwen', '松文古定剑', 'weapon', { atk: 13 }, T('镇邪', 'dispel', 0.2), 'gongsunsheng', '剑鞘上的纹路像老松的皮。公孙胜下山云游时，背上背的就是它。'),
+  R('yanling', '雁翎锁子甲', 'armor', { hp: 80, def: 8 }, T('赛唐猊', 'tough', 0.1), 'xuning', '徐宁祖传四代的宝贝，又轻又稳，刀箭急不能透。花儿王太尉出三万贯，他没卖。'),
+  R('yangdao', '杨家宝刀', 'weapon', { atk: 15 }, T('杀人不见血', 'execute', 0.3), 'yangzhi', '砍铜剁铁，刀口不卷；吹毛得过；杀人刀上没血。杨志落魄时，在天汉州桥插着草标卖过它。'),
+  // ---- 祝家庄 ----
+  R('tiebang', '栾廷玉铁棒', 'weapon', { atk: 25 }, T('打闷棍', 'stun', 0.15), null, '祝家庄教师的兵器。庄子破了，人不知去向，棒子倒在吊桥边上。'),
+  R('baohu', '白虎堂宝刀', 'weapon', { atk: 26 }, T('旧恨', 'slayer', 0.15), 'linchong', '林冲花一千贯买下的刀。高太尉说想看看，他捧着刀，走进了白虎节堂。'),
+  R('yushizi', '照夜玉狮子', 'relic', { spd: 3 }, T('追风', 'first'), 'duanjingzhu', '金国王子的坐骑，浑身雪白，没一根杂毛，日行千里。段景住从枪竿岭下偷了它来，半路又叫人夺了去。'),
+  R('tixue', '踢雪乌骓', 'relic', { spd: 2, hp: 60 }, null, 'huyanzhuo', '通体墨黑，四蹄雪白。官家赐给呼延灼，叫他骑着来打梁山。'),
+  R('quehua', '泥金鹊画弓', 'weapon', { atk: 20 }, T('穿云', 'snipe'), 'huarong', '弓身涂金，画着喜鹊。拉开了，后排站的是谁都一样。'),
+  R('wuyou', '乌油对嵌甲', 'armor', { hp: 130, def: 12 }, null, 'huyanzhuo', '连环马军将领的铠甲，甲片涂着黑漆，一片嵌着一片。'),
+  R('jixiao', '报晓鸡', 'relic', { spd: 1 }, T('早起赶路', 'forage', 0.15), 'shiqian', '祝家庄恨上梁山，是从时迁偷吃了祝家店里一只鸡开始的。这是另一只。没人敢再吃它。'),
+]
+for (const r of RELICS) ITEMS[r.id] = r
+export const RELIC_ORDER = RELICS.map((r) => r.id)
+
+/** 宝物自带本事的说明：和绝技同一套话，人换成物 */
+export function itemTraitDesc(t: TraitDef): string {
+  return traitDesc(t).replace('带他出征', '带着它出征').replace('有他在场', '带着它上阵')
+}
+
 export const MONSTERS: Record<string, MonsterDef> = {
   rat: { id: 'rat', name: '喽啰', stats: { hp: 35, atk: 9, def: 1, spd: 11 }, exp: 8, loot: { grain: 4 } },
   wolf: { id: 'wolf', name: '强人', stats: { hp: 60, atk: 13, def: 3, spd: 12 }, exp: 14, loot: { core: 1 } },
@@ -470,6 +512,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skill: { name: '妖风', kind: 'aoe', power: 0.9, cooldown: 3, desc: '' },
   },
   husk: { id: 'husk', name: '庄客', stats: { hp: 240, atk: 62, def: 8, spd: 13 }, exp: 40, loot: { core: 1, stone: 6 } },
+  // 祝家庄一带奇遇里碰上的官军，比高唐州的硬得多
+  garrison: { id: 'garrison', name: '禁军甲士', stats: { hp: 460, atk: 50, def: 20, spd: 7 }, exp: 50, loot: { iron: 15, core: 1 } },
+  archer: { id: 'archer', name: '禁军弓手', row: 'back', stats: { hp: 220, atk: 60, def: 7, spd: 13 }, exp: 42, loot: { stone: 8, core: 1 } },
   warden: {
     id: 'warden', name: '挠钩手', stats: { hp: 520, atk: 50, def: 20, spd: 7 }, exp: 55, loot: { iron: 15, core: 1 },
     skill: { name: '挠钩', kind: 'strike', power: 1.8, cooldown: 3, desc: '' },
@@ -493,10 +538,10 @@ export const MAPS: Record<string, MapDef> = {
       '#S..a#c.#',
       '#.##.#.##',
       '#.#..b..#',
-      '#a#.###.#',
+      '#a#e###.#',
       '#.h.#c.b#',
       '###.#.###',
-      '#c.b..dG#',
+      '#ceb..dG#',
       '#########',
     ],
     legend: {
@@ -507,6 +552,9 @@ export const MAPS: Record<string, MapDef> = {
     },
     boss: 'G',
     chest: { stone: 8, iron: 10 },
+    tier: 1,
+    treasure: ['lvchen', 'luopao', 'baima', 'jiedao', 'jiama'],
+    patrol: { easy: ['puppet'], hard: ['puppet', 'ghost'] },
     clearText: '小霸王周通被打下马来，跪地讨饶。你没要他的命，只让他把抢来的粮食一车车送回桃花村。这事传了出去，水泊梁山的名字也跟着传了出去。',
   },
   valley: {
@@ -517,7 +565,7 @@ export const MAPS: Record<string, MapDef> = {
       '#############',
       '#S.a..#c..b.#',
       '#.###.#.###.#',
-      '#.#c..a...#.#',
+      '#.#c..a.e.#.#',
       '#.#.#####.#h#',
       '#b..#c.e#...#',
       '###.#.#.#.###',
@@ -535,6 +583,9 @@ export const MAPS: Record<string, MapDef> = {
     },
     boss: 'E',
     chest: { stone: 15, iron: 20, core: 1 },
+    tier: 2,
+    treasure: ['taie', 'tongpai', 'danshu', 'songwen', 'yanling', 'yangdao'],
+    patrol: { easy: ['puppet', 'ghost'], hard: ['puppet', 'ghost', 'ghost'] },
     clearText: '妖风散了，高廉从城头上摔了下来。牢城后院的枯井里吊上来一个人，奄奄一息，正是柴大官人。',
   },
   altar: {
@@ -545,7 +596,7 @@ export const MAPS: Record<string, MapDef> = {
       '###############',
       '#S..a.#..c#..h#',
       '#.###.#.###.#.#',
-      '#...#.b...a.#.#',
+      '#.e.#.b...a.#.#',
       '###.#####.###.#',
       '#c..d..e#..b..#',
       '#.#####.#.###.#',
@@ -564,15 +615,10 @@ export const MAPS: Record<string, MapDef> = {
     },
     boss: 'K',
     chest: { stone: 30, iron: 30, core: 2 },
+    tier: 4,
+    treasure: ['tiebang', 'baohu', 'yushizi', 'tixue', 'quehua', 'wuyou', 'jixiao'],
+    patrol: { easy: ['garrison', 'archer'], hard: ['garrison', 'garrison', 'archer', 'archer'] },
     clearText: '栾廷玉的铁棒落了地。吊桥放了下来，庄客们扔了枪，跪了一地。',
   },
 }
 export const MAP_ORDER = ['backhill', 'valley', 'altar']
-
-/** 奇遇事件的文案池（纯氛围，随机抽取） */
-export const EVENT_TEXTS = [
-  '路边一具尸首，脸上刺着金印，怀里揣着半封家书：“儿在牢城一切安好，勿念。”',
-  '破庙墙上，有人用炭写着：花石纲过处，鸡犬不留。',
-  '树上贴着海捕文书，画影图形，赏钱一千贯。画得不太像，你看了好一会儿才认出画的是自己。',
-  '一片好田长满了野草。乡民说，这地被高太尉家的庄子圈了去，原主人告到州里，再没回来。',
-]
