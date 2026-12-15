@@ -425,6 +425,16 @@ export function toggleParty(s: GameState, heroId: number): boolean {
   return true
 }
 
+/** 出战的人满了时换将：让 outId 歇着，inId 顶上 */
+export function swapParty(s: GameState, inId: number, outId: number): boolean {
+  const a = s.heroes.find((x) => x.id === inId)
+  const b = s.heroes.find((x) => x.id === outId)
+  if (!a || !b || s.expedition || a.inParty || !b.inParty) return false
+  b.inParty = false
+  a.inParty = true
+  return true
+}
+
 /** 加经验并处理升级，返回升了几级。到达名位上限后经验攒满即止，等待升座。 */
 export function addExp(h: Hero, exp: number): number {
   h.exp += exp

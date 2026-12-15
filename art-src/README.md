@@ -157,6 +157,7 @@ Python 依赖：Pillow、numpy、scipy。
 - `refs/zhihu/<id>.png`：知乎专栏 p/711479057 里每位好汉的人物画（60 张，按文中人名对上），只当长相、衣着、姿势参考，不进游戏。
 - `qwen_spec.py` 末尾 `_card_ref`：照参考图的长相、身形、衣着、兵器和动作姿势画，画风改成水墨线描淡彩、宣纸远山底，不要题字印章。
   每人姿势都不一样。个别出了小红印或照搬了字的换种子（seed 11/23）。
+- 经营页的按钮 `ui5-*`（分类签是挂在横杆上的小木牌，建造钮是令牌）和出征页的按钮（章节签是一串木牌，出征是放倒的大令牌）：`python qwen_gen.py "ui5-*"` 出朱漆令牌和木挂牌两张，再跑 `python ui5.py` 压短牌身、调色，得到能按/不能按、选中/没选中共六张。新图要先生成再写进 css，否则开发服务器会记住「图不存在」，碰一下 vite.config.ts 让它重载。
 - 吴用照 `refs/look-wuyong.png`；鲁智深直接用 `refs/look-luzhishen.png` 成图（apply_qwen.py 的 GIVEN）。
 - 上一版（浓墨线描、站姿相近）的原图在 `out/qwen-ink/`。cls-*（无名四职业）没有对应人物画，仍是那一版。
 - 好汉页小格显示全身（ui3.css `.herotile .face` 用 cover），名册小头像取上身。

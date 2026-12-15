@@ -528,15 +528,6 @@ button.wide { width: 100%; margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { .floater, .res b.bump, .dialog, .dialog-bg { animation-duration: 0.01s; } }
 
 /* 兵甲栏：点开选择面板，不用系统下拉框 */
-.gearslot { flex: 1; flex-direction: row; justify-content: flex-start; gap: 8px; min-height: 48px; padding: 4px 8px; text-align: left; }
-.gearslot img, .gearslot .empty { width: 36px; height: 36px; flex-shrink: 0; object-fit: contain; border-radius: 0; background: #1c2436; border: 1.5px solid #d6b06a; }
-.gearslot .empty, .pick .empty { display: flex; align-items: center; justify-content: center; color: #8a7350; }
-.gearslot .empty .icon, .pick .empty .icon { width: 60%; height: 60%; }
-.gearslot span { display: flex; flex-direction: column; font-size: 13px; min-width: 0; }
-.gearslot span small { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pick { width: 100%; flex-direction: row; justify-content: flex-start; gap: 10px; margin-bottom: 8px; padding: 6px 10px; text-align: left; }
-.pick img, .pick .empty { width: 40px; height: 40px; flex-shrink: 0; object-fit: contain; }
-.pick span { display: flex; flex-direction: column; font-size: 14px; }
 .sheet h4 { margin: 0 0 12px; font-size: 16px; letter-spacing: 0.3em; color: var(--ink); text-align: center; }
 
 
@@ -644,9 +635,6 @@ button.raise small { margin: 0; font-size: 12px; font-weight: 700; letter-spacin
 .hd-stats span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
 .hd-stats .icon { width: 15px; height: 15px; color: #7e1b12; --icon-cut: var(--paper); }
 .hd-stats b { margin-left: auto; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.hd-gear { display: flex; gap: 8px; margin: 8px 0; }
-.hd-gear .gearslot img, .hd-gear .gearslot .empty { width: 46px; height: 46px; }
-.hd-btns button { min-height: 48px; }
 .hdetail .spec { font-size: 12px; }
 
 /* ---------- 出征：锁、路线站点、虚线小路 ---------- */

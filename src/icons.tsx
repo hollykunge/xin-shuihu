@@ -169,8 +169,6 @@ const ICONS = {
   ),
   /** 返回：一支朝左的箭 */
   back: <path d="M20 12H6.5M11.5 5.5L4.5 12l7 6.5" strokeWidth="2.8" />,
-  /** 升级、建造：粗粗一支朝上的箭 */
-  raise: <path d="M12 3.2l7.6 8.3h-4.6v9.3H9v-9.3H4.4z" {...S} />,
   plus: <path d="M12 4.5v15M4.5 12h15" strokeWidth="2.6" />,
   minus: <path d="M4.5 12h15" strokeWidth="2.6" />,
   /** 派人加减：毛笔写的加减号（位图 ui4-plus/minus，没有图时退回这两笔） */

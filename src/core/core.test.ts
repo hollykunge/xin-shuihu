@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { simulateBattle, type UnitInit } from './battle'
 import {
   addExp, assign, breakthrough, build, buildingCost, canBuild, canForge, canRecruitHero, cookRation, equip, expNeed, fame, forge,
-  heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, recruit, recruitHero, seizeCamp, tick,
+  heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, recruit, recruitHero, seizeCamp, swapParty, tick, toggleParty,
 } from './camp'
 import { BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, SPECS } from './data'
 import { atStart, findStart, move, returnHome, startExpedition, tileAt } from './explore'
@@ -173,6 +173,24 @@ describe('好汉与装备', () => {
     expect(s.items.ironSword).toBe(0)
     equip(s, h.id, 'weapon', null)
     expect(s.items.ironSword).toBe(1)
+  })
+})
+
+describe('点将', () => {
+  it('出战最多四人；满了要换下一位才能顶上，出征途中不能换', () => {
+    const s = newGame(1)
+    const hs = HEROES.slice(0, 5).map((d) => joinHero(s, d, d.cls))
+    expect(party(s).length).toBe(4)
+    expect(hs[4].inParty).toBe(false)
+    expect(toggleParty(s, hs[4].id)).toBe(false)
+    expect(swapParty(s, hs[4].id, hs[0].id)).toBe(true)
+    expect(party(s).map((h) => h.id)).toEqual([hs[1], hs[2], hs[3], hs[4]].map((h) => h.id))
+    // 已经在出战的不能再顶上，歇着的也不能被换下
+    expect(swapParty(s, hs[1].id, hs[2].id)).toBe(false)
+    expect(swapParty(s, hs[0].id, hs[0].id)).toBe(false)
+    expect(toggleParty(s, hs[1].id)).toBe(true)
+    expect(toggleParty(s, hs[0].id)).toBe(true)
+    expect(party(s).length).toBe(4)
   })
 })
 

@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BattleResult } from './core/battle'
 import {
-  assign, build, buildingCost, buildingVisible, canAfford, canBuild,
-  canForge, cookRation, grainPerRation, heroAttrs,
+  assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild, canEquip,
+  canForge, cookRation, equip, expNeed, grainPerRation, heroAttrs,
   heroFame, itemCost, itemSpecReady, jobBoost, nextBuildingName, specNeed, specReady,
-  forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked,
-  party, popCap, rates, SEIZE_COST, seizeCamp, tick,
+  forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked, levelCap,
+  party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
 } from './core/camp'
 import {
   BALANCE, BUILDINGS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER,
@@ -14,7 +14,7 @@ import {
 } from './core/data'
 import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition } from './core/explore'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
-import type { BuildingId, GameState, Hero, JobId, Res, SpecId, Stats } from './core/types'
+import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
   buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, MAP_TINT, ROUTE_IMAGE, Sprite, spriteOf, storyArt,
   tileTexture,
@@ -299,7 +299,7 @@ function Log({ s, lines }: { s: GameState; lines: number }) {
   )
 }
 
-/** 一排分类签：选中的那张是朱红底 */
+/** 一排分类签：挂在横杆上的小木牌，选中的那块是朱漆的 */
 function Chips<T extends string>({ items, value, onChange }: { items: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="chips">
@@ -482,7 +482,7 @@ function Cost({ s, cost }: { s: GameState; cost: Res }) {
   )
 }
 
-/** 营造卡（照效果图第二屏）：左边大幅建筑画，名字带「几座」签，两行说明，缺的好汉和花费，右边朱红方钮 */
+/** 营造卡（照效果图第二屏）：左边大幅建筑画，名字带「几座」签，两行说明，缺的好汉和花费，右边一块令牌：盖得起是朱漆的，盖不起是没上漆的旧木头 */
 function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
   const def = BUILDINGS[id]
   const built = s.buildings[id]
@@ -500,8 +500,7 @@ function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
         <Cost s={s} cost={buildingCost(s, id)} />
       </div>
       <button className="u3-raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
-        <Icon name="raise" />
-        <small>{built > 0 ? '扩建' : '建造'}</small>
+        <span>{built > 0 ? '扩建' : '建造'}</span>
       </button>
     </div>
   )
@@ -527,12 +526,12 @@ function HeroesTab({ s }: { s: GameState }) {
             key={x.id} data-hero={x.id} className={`herotile${x.id === open?.id ? ' lifted' : ''}`}
             onClick={(e) => { askTiltPermission(); setOpen({ id: x.id, from: e.currentTarget.getBoundingClientRect() }) }}
           >
-            <HeroTileFace h={x} />
+            <HeroTileFace s={s} h={x} />
           </button>
         ))}
       </div>
       {h && open && createPortal(
-        <HeroBig key={h.id} h={h} from={open.from} onClosed={() => setOpen(null)} />,
+        <HeroBig key={h.id} s={s} h={h} from={open.from} onClosed={() => setOpen(null)} />,
         document.querySelector('.app') ?? document.body,
       )}
     </>
@@ -540,12 +539,14 @@ function HeroesTab({ s }: { s: GameState }) {
 }
 
 /** 小卡的牌面：画像、名字、外号（大卡翻过来的背面也用它） */
-function HeroTileFace({ h }: { h: Hero }) {
+function HeroTileFace({ s, h }: { s: GameState; h: Hero }) {
   const d = heroDef(h)
   return (
     <>
       <Face id={d?.id ?? h.cls} />
       <span className="nm">{h.name}<small>{d?.nick ?? '江湖好汉'}</small></span>
+      {h.inParty && <i className="seal">出战</i>}
+      {canBreakthrough(s, h) && <i className="seal up">可升座</i>}
     </>
   )
 }
@@ -561,12 +562,15 @@ const flipFrom = (a: DOMRect, b: DOMRect) =>
   `perspective(1400px) translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${a.width / b.width}, ${a.height / b.height}) rotateY(180deg)`
 const FLIP_DONE = 'perspective(1400px) translate(0px, 0px) scale(1, 1) rotateY(0deg)'
 
-/** 展开的大卡（模态）：名字、外号、力量、敏捷、智力、能力、声望。背面是小卡的牌面，翻开时先看到它 */
-function HeroBig({ h, from, onClosed }: { h: Hero; from: DOMRect; onClosed: () => void }) {
+/** 展开的大卡（模态）：名字、外号、力量、敏捷、智力、能力、声望。背面是小卡的牌面，翻开时先看到它。
+    卡下沿挂着兵器、衣甲两块木牌和一块出战令牌，再下面一条名位木匾 */
+function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRect; onClosed: () => void }) {
   const bg = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
+  /** 展开的那张单子：挑兵器、挑衣甲，出战满了挑谁换下，或者升座 */
+  const [picking, setPicking] = useState<Picking>(null)
   useTilt(stage)
   useLayoutEffect(() => {
     const el = card.current
@@ -593,7 +597,7 @@ function HeroBig({ h, from, onClosed }: { h: Hero; from: DOMRect; onClosed: () =
     ['blade', '力量', attrs.str], ['feather', '敏捷', attrs.agi], ['chronicle', '智力', attrs.int], ['gate', '声望', heroFame(h)],
   ]
   return (
-    <div ref={bg} className="herobig-bg" onClick={close}>
+    <div ref={bg} className="herobig-bg" onClick={() => (picking ? setPicking(null) : close())}>
       <div ref={card} className="hb-card" role="dialog" aria-modal="true" aria-label={h.name}>
         {/* 三层景深：底图（抹掉人物）在最后，文字牌居中，抠出的人物压在最上面挡住字；晃手机时各层错开 */}
         <div ref={stage} className={`herobig${art ? '' : ' blank'}`}>
@@ -617,8 +621,109 @@ function HeroBig({ h, from, onClosed }: { h: Hero; from: DOMRect; onClosed: () =
           </span>
           {layers && <i className="hb-layer hb-fig" style={{ backgroundImage: `url(${layers.fig})` }} />}
         </div>
-        <div className="hb-back u3-heroes"><span className="herotile"><HeroTileFace h={h} /></span></div>
+        <div className="hb-back u3-heroes"><span className="herotile"><HeroTileFace s={s} h={h} /></span></div>
       </div>
+      <HeroActs s={s} h={h} picking={picking} setPicking={setPicking} />
+    </div>
+  )
+}
+
+type Picking = Slot | 'swap' | 'rank' | null
+const SLOT_NAME: Record<Slot, string> = { weapon: '兵器', armor: '衣甲' }
+
+/** 大卡下沿：兵器、衣甲两块木牌（点开挑库里的兵甲），一块令牌（朱漆是出战，旧木是歇着） */
+function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; picking: Picking; setPicking: (p: Picking) => void }) {
+  const team = party(s)
+  const full = team.length >= BALANCE.partySize
+  const inStock = (slot: Slot) => ITEM_ORDER.filter((id) => ITEMS[id].slot === slot && (s.items[id] ?? 0) > 0)
+  const wear = (slot: Slot, id: string | null) => {
+    if (act((g) => equip(g, h.id, slot, id))) { sfx.forge(); haptic.thud() }
+    setPicking(null)
+  }
+  const duty = () => {
+    if (!h.inParty && full) return setPicking(picking === 'swap' ? null : 'swap')
+    act((g) => toggleParty(g, h.id))
+    setPicking(null)
+  }
+  const slot = picking === 'weapon' || picking === 'armor' ? picking : null
+  const worn = slot ? h[slot] : undefined
+  const stock = slot ? inStock(slot).filter((id) => id !== worn) : []
+  const capped = h.level >= levelCap(h)
+  return (
+    <div className="hb-acts" onClick={(e) => e.stopPropagation()}>
+      {picking === 'rank' && <RankCard s={s} h={h} onDone={() => setPicking(null)} />}
+      {(slot || picking === 'swap') && (
+        <div className="hb-pick">
+          <h3>{!slot ? `出战的 ${BALANCE.partySize} 人满了，换下谁？` : `挑一件${SLOT_NAME[slot]}`}</h3>
+          <div className="list">
+            {!slot ? team.map((x) => (
+              <button key={x.id} onClick={() => { act((g) => swapParty(g, h.id, x.id)); setPicking(null) }}>
+                <Face id={heroDef(x)?.id ?? x.cls} /><b>{x.name}</b><em>换下</em>
+              </button>
+            )) : (
+              <>
+                {worn && (
+                  <button onClick={() => wear(slot, null)}>
+                    <img src={ITEM_IMAGE[worn]} alt="" draggable={false} /><b>{ITEMS[worn].name}<small>{statLine(ITEMS[worn].bonus)}</small></b><em>卸下</em>
+                  </button>
+                )}
+                {stock.map((id) => (
+                  <button key={id} disabled={!canEquip(h, id)} onClick={() => wear(slot, id)}>
+                    <img src={ITEM_IMAGE[id]} alt="" draggable={false} />
+                    <b>{ITEMS[id].name}<small>{statLine(ITEMS[id].bonus)}　库存 {s.items[id]}</small></b>
+                    <em>{canEquip(h, id) ? (worn ? '换上' : '佩上') : `需${REALMS[ITEMS[id].realm!]}`}</em>
+                  </button>
+                ))}
+                {stock.length === 0 && <p>库里没有{worn ? '别的' : ''}{SLOT_NAME[slot]}，到「经营」的军械里打造。</p>}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="row">
+        {(['weapon', 'armor'] as Slot[]).map((slot) => {
+          const id = h[slot]
+          return (
+            <button key={slot} className={`hb-gear${picking === slot ? ' on' : ''}`} onClick={() => setPicking(picking === slot ? null : slot)} aria-label={`${SLOT_NAME[slot]}：${id ? ITEMS[id].name : '空着'}`}>
+              {id ? <img src={ITEM_IMAGE[id]} alt="" draggable={false} /> : <i className="none">{SLOT_NAME[slot]}</i>}
+              <b>{id ? ITEMS[id].name : '空着'}</b>
+              {!id && inStock(slot).some((x) => canEquip(h, x)) && <i className="seal">可佩</i>}
+            </button>
+          )
+        })}
+        <button className={`u3-raise${h.inParty ? '' : ' rest'}`} onClick={duty} aria-pressed={h.inParty} aria-label={h.inParty ? '正在出战，点一下歇着' : '正歇着，点一下出战'}>
+          <span>{h.inParty ? '出战' : '歇着'}</span>
+        </button>
+      </div>
+      <button className={`hb-rank${picking === 'rank' ? ' on' : ''}`} onClick={() => setPicking(picking === 'rank' ? null : 'rank')}>
+        <b>{REALMS[h.realm]}</b>
+        <span>{h.level} 级</span>
+        <i className="bar exp"><i style={{ width: `${Math.min(100, (h.exp / expNeed(h.level)) * 100)}%` }} /></i>
+        <em>{!breakthroughCost(h) ? (capped ? '到顶了' : '') : canBreakthrough(s, h) ? '可升座' : capped ? '待升座' : '升座'}</em>
+      </button>
+      <p className="hint">出战 {team.length} / {BALANCE.partySize}　点令牌{h.inParty ? '歇着' : '出战'}</p>
+    </div>
+  )
+}
+
+/** 升座的单子：坐上下一把交椅有什么好处、要花什么、还差什么 */
+function RankCard({ s, h, onDone }: { s: GameState; h: Hero; onDone: () => void }) {
+  const cost = breakthroughCost(h)
+  if (!cost) return <div className="hb-pick"><h3>{REALMS[h.realm]}</h3><p>已经是聚义厅里最高的交椅，最多升到 {levelCap(h)} 级。</p></div>
+  const next: Hero = { ...h, realm: h.realm + 1 }
+  const [a, b] = [heroStats(h), heroStats(next)]
+  const gear = ITEM_ORDER.filter((id) => ITEMS[id].realm === next.realm).map((id) => ITEMS[id].name)
+  const rows: [string, number, number][] = [['等级上限', levelCap(h), levelCap(next)], ['生命', a.hp, b.hp], ['攻击', a.atk, b.atk], ['防御', a.def, b.def]]
+  return (
+    <div className="hb-pick">
+      <h3>升座：{REALMS[h.realm]} → {REALMS[next.realm]}</h3>
+      <div className="gain">
+        {rows.map(([name, x, y]) => <span key={name}>{name}<b>{x} → {y}</b></span>)}
+      </div>
+      {gear.length > 0 && <p>坐上{REALMS[next.realm]}的交椅，就能用{gear.join('、')}。</p>}
+      {h.level < levelCap(h) && <p className="bad">要先升到 {levelCap(h)} 级，现在 {h.level} 级。下山厮杀长经验。</p>}
+      <Cost s={s} cost={cost} />
+      <button className="u3-go" disabled={!canBreakthrough(s, h)} onClick={() => { if (act((g) => breakthrough(g, h.id))) { sfx.gong(); haptic.thud(); onDone() } }}>升座</button>
     </div>
   )
 }
@@ -643,8 +748,7 @@ function ForgeList({ s }: { s: GameState }) {
               <Cost s={s} cost={itemCost(s, id)} />
             </div>
             <button className="u3-raise" disabled={!canForge(s, id)} onClick={() => act((g) => forge(g, id))} aria-label={`打造${it.name}`}>
-              <Icon name="forge" />
-              <small>打造</small>
+              <span>打造</span>
             </button>
           </div>
         )
