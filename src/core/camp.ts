@@ -1,6 +1,6 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME } from './data'
-import type { Attrs, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats } from './types'
+import { BALANCE, BONDS, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, REALMS, RES_NAME, TRAITS } from './data'
+import type { Attrs, BondDef, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats, TraitDef } from './types'
 
 export const SAVE_VERSION = 3
 
@@ -315,6 +315,40 @@ export function heroSkill(h: Hero): SkillDef {
   const sk = CLASSES[h.cls].skill
   if (sk.kind === 'guard') return sk
   return { ...sk, power: sk.power * (1 + BALANCE.realmSkillBonus * h.realm) }
+}
+
+/** 好汉的绝技：名册好汉各有一条，无名好汉没有 */
+export function heroTrait(h: Pick<Hero, 'who'>): TraitDef | null {
+  return (h.who && TRAITS[h.who]) || null
+}
+
+/** 羁绊加的是什么，写成一句话：攻击 +15%，身手 +10% */
+export function bondText(b: BondDef): string {
+  const part = (name: string, v?: number) => (v ? [`${name} +${Math.round(v * 100)}%`] : [])
+  return [...part('攻击', b.bonus.atk), ...part('防御', b.bonus.def), ...part('身手', b.bonus.spd)].join('，')
+}
+
+/** 这位好汉名下的羁绊（不管眼下凑没凑齐） */
+export function heroBonds(h: Pick<Hero, 'who'>): BondDef[] {
+  return h.who ? BONDS.filter((b) => b.heroes.includes(h.who!)) : []
+}
+
+/** 这几个人一同出战，凑齐了哪些羁绊 */
+export function activeBonds(team: Pick<Hero, 'who'>[]): BondDef[] {
+  const here = new Set(team.map((h) => h.who))
+  return BONDS.filter((b) => b.heroes.filter((id) => here.has(id)).length >= b.need)
+}
+
+/** 和这几个人一同出战时，这位好汉靠羁绊多出来的攻击、防御、身手（比例，几条羁绊相加） */
+export function bondBonus(h: Pick<Hero, 'who'>, team: Pick<Hero, 'who'>[]): { atk: number; def: number; spd: number } {
+  const out = { atk: 0, def: 0, spd: 0 }
+  for (const b of activeBonds(team)) {
+    if (!h.who || !b.heroes.includes(h.who)) continue
+    out.atk += b.bonus.atk ?? 0
+    out.def += b.bonus.def ?? 0
+    out.spd += b.bonus.spd ?? 0
+  }
+  return out
 }
 
 export function levelCap(h: Hero): number {

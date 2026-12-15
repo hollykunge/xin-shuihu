@@ -40,26 +40,26 @@ export const CAMP_NIGHT = Object.fromEntries(SEASON_LIST.map((k) => [k, undefine
 export const CAMP_ASPECT = 2048 / 1134
 export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar }
 
-// 墙和地面各有几种变体，按坐标挑一张，避免整片重复
-const tiles = import.meta.glob<string>('./assets/tile-*.webp', { eager: true, import: 'default' })
-const pick = (kind: string) => Object.keys(tiles).filter((k) => k.includes(`tile-${kind}-`)).sort().map((k) => tiles[k])
-const FLOORS = pick('floor')
-const WALLS = pick('wall')
-export function tileTexture(wall: boolean, x: number, y: number): string {
-  const list = wall ? WALLS : FLOORS
-  return list[(x * 7 + y * 13 + x * y) % list.length]
-}
-/** 每张地图给贴图加一层色调 */
-export const MAP_TINT: Record<string, string> = {
-  backhill: 'hue-rotate(40deg) saturate(1.3)',
-  valley: 'hue-rotate(-70deg) saturate(1.5) brightness(0.95)',
-  altar: 'sepia(0.5) saturate(1.4) brightness(1.05)',
-}
-
 const named = (files: Record<string, string>, prefix: string) =>
   Object.fromEntries(Object.entries(files).map(([k, v]) => [k.slice(k.lastIndexOf(prefix) + prefix.length, -5), v]))
-/** 出征页的竖版路线底图（照效果图第四屏新画的 route-*），key 为地图 id */
+/** 出征页的竖版路线底图（route-*，水墨空山水，art-src/route5），key 为地图 id */
 export const ROUTE_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/route-*.webp', { eager: true, import: 'default' }), 'route-')
+/** 路线图上一处处去处的小图：营地、箱子、小庙，头目的地方每章一张（boss-<地图>）；起程的旗台、村落借山寨全景的 */
+export const ROUTE_SPRITE: Record<string, string> = {
+  ...named(import.meta.glob<string>('./assets/rt-*.webp', { eager: true, import: 'default' }), 'rt-'),
+  gate: CAMP_LAYER.banner, spring: CAMP_LAYER.hut2,
+}
+/** 走地图时挡路的山石树木（mk-*），每章几种，按坐标挑一张，同一处永远是同一张 */
+const WALL_SPRITE: Record<string, string> = named(import.meta.glob<string>('./assets/mk-*.webp', { eager: true, import: 'default' }), 'mk-')
+const WALL_KINDS: Record<string, string[]> = {
+  backhill: ['hill1', 'peach', 'hill2', 'peach', 'rock'],
+  valley: ['reed', 'willow', 'rock', 'reed', 'hill1'],
+  altar: ['poplar', 'pine', 'poplar', 'hill2', 'rock'],
+}
+export function wallSprite(mapId: string, x: number, y: number): string {
+  const list = WALL_KINDS[mapId]
+  return WALL_SPRITE[list[(x * 7 + y * 13 + x * y) % list.length]]
+}
 /** 建筑图，key 为建筑 id */
 export const BUILDING_IMAGE: Record<string, string> = named(import.meta.glob<string>('./assets/bd-*.webp', { eager: true, import: 'default' }), 'bd-')
 /** 还没画图标的建筑先借同类建筑的图 */
@@ -92,7 +92,7 @@ export function storyArt(key: string): { bg: string; icon?: string } {
   if (MAP_IMAGE[key]) return { bg: MAP_IMAGE[key] }
   if (key.startsWith('hero:')) {
     const id = key.slice(5)
-    return { bg: HERO_CARD_BG[id] ?? camp, icon: spriteOf(id)?.src }
+    return { bg: HERO_CARD_BG[id] ?? camp, icon: HERO_FIGURE[id] ?? spriteOf(id)?.src }
   }
   return { bg: camp, icon: BUILDING_IMAGE[key] ?? LANDMARK_IMAGE[key] }
 }
@@ -126,12 +126,12 @@ export const SPRITES: Record<string, SpriteDef> = {
   puppet: { src: SG.puppet, size: 39 },
   ghost: { src: SG.ghost, size: 37 },
   cultist: { src: SG.cultist, size: 38 },
-  guardian: { src: SG.guardian, size: 46 },
-  envoy: { src: SG.envoy, size: 48 },
+  guardian: { src: SG.guardian, size: 45 },
+  envoy: { src: SG.envoy, size: 45 },
   husk: { src: SG.husk, size: 37 },
-  warden: { src: SG.warden, size: 41 },
+  warden: { src: SG.warden, size: 37 },
   acolyte: { src: SG.acolyte, size: 35 },
-  keeper: { src: SG.keeper, size: 54 },
+  keeper: { src: SG.keeper, size: 46 },
 }
 
 /** 立绘：名册里还没画立绘的好汉，先用他职业的立绘 */

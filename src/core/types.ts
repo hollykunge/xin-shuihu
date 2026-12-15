@@ -40,6 +40,38 @@ export interface SkillDef {
   desc: string
 }
 
+/**
+ * 绝技的种类。战斗里用的：开战时发动（ambush 乱敌、snare 制住一人、cannon 先打一轮、first 抢先），
+ * 挑人（snipe 不分前后排），加伤（slayer 克头目、berserk 越伤越狠、execute 打伤重的、pierce 破防、crit 重手、
+ * stun 打懵、cleave 顺带一个、rampage 杀人再动），保命（dodge 闪避、tough 减伤、laststand 留一口气），
+ * 帮人（revive 救人、dispel 破法、inspire 全队攻击、haste 全队身手、bulwark 全队防御）。
+ * 出征路上用的：loot 多拿战利品、exp 多长历练、forage 省干粮、sight 看得远。
+ */
+export type TraitKind =
+  | 'ambush' | 'snare' | 'cannon' | 'first' | 'snipe'
+  | 'slayer' | 'berserk' | 'execute' | 'pierce' | 'crit' | 'stun' | 'cleave' | 'rampage'
+  | 'dodge' | 'tough' | 'laststand' | 'revive' | 'dispel' | 'inspire' | 'haste' | 'bulwark'
+  | 'loot' | 'exp' | 'forage' | 'sight'
+
+/** 绝技：名册好汉每人一条。value 的意思随种类而定（多半是比例），不用数值的种类填 1 */
+export interface TraitDef {
+  name: string
+  kind: TraitKind
+  value: number
+}
+
+/** 羁绊：名单里的好汉有 need 位一同出战，这几位的战斗数值各加一截 */
+export interface BondDef {
+  id: string
+  name: string
+  heroes: string[]
+  need: number
+  /** 加成比例，0.15 即 +15% */
+  bonus: Partial<Record<'atk' | 'def' | 'spd', number>>
+  /** 出处：这几个人在书里是怎么凑到一起的 */
+  desc: string
+}
+
 export interface ClassDef {
   id: ClassId
   name: string
@@ -75,6 +107,8 @@ export interface MonsterDef {
   id: string
   name: string
   stats: Stats
+  /** 站位，不填是前排。后排的敌人要等前排倒了才打得着 */
+  row?: Row
   skill?: SkillDef
   exp: number
   loot: Res

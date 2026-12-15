@@ -1,7 +1,7 @@
 // 叙事：山寨志（里程碑剧情）与来客（带选择的小事件）。
 // 只读写存档，不依赖界面；机器人和节奏测试不调用这里，所以不影响数值节奏。
 import { addExp, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, popCap, say } from './camp'
-import { BUILDINGS, CLASSES, FAME, HEROES, SPECS } from './data'
+import { BUILDINGS, CLASSES, FAME, HEROES, SPECS, TRAITS, traitDesc } from './data'
 import type { GameState, HeroDef, Res } from './types'
 
 export interface Beat {
@@ -265,7 +265,7 @@ function heroVisitor(d: HeroDef): Visitor {
 
 ${ta}在山下酒店里坐了半日，听人说了不少梁山泊的事，这才放了响箭。"久闻寨主大名，特来入伙。"
 
-${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spec.post}。`,
+${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spec.post}。${TRAITS[d.id] ? `\n\n绝技「${TRAITS[d.id].name}」：${traitDesc(TRAITS[d.id])}` : ''}`,
     options: [
       {
         label: '请上山入伙', hint: '不花钱，要有空着的交椅',

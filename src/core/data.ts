@@ -1,5 +1,6 @@
 // 全部配置表。调数值只改这个文件，不动引擎代码。
 import type {
+  BondDef,
   BuildingDef,
   BuildingId,
   ClassDef,
@@ -13,6 +14,7 @@ import type {
   Res,
   ResId,
   SpecId,
+  TraitDef,
 } from './types'
 
 export const RES_NAME: Record<ResId, string> = {
@@ -51,6 +53,8 @@ export const BALANCE = {
   /** 每高一个境界，基础属性与技能威力的加成 */
   realmStatBonus: 0.15,
   realmSkillBonus: 0.2,
+  /** 留守的好汉听战报也长见识：等级比出战的人低时，分到出战者每人历练的这个比例 */
+  benchExpShare: 0.5,
 }
 
 /** 名位：聚义厅里的交椅。每个名位有等级上限，积够战功才能升座 */
@@ -116,7 +120,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   granary: B('granary', '钱粮库', 'command', '掌管钱粮。农夫的粮草产出 +20%。', { wood: 60, grain: 30 }, { requires: 'field', spec: 'treasury' }),
   guardpost: B('guardpost', '中军帐', 'command', '守护中军。出征时后排好汉防御 +40%。', { wood: 60, iron: 20, stone: 20 }, { requires: 'hall', spec: 'guard' }),
   relay: B('relay', '神行驿', 'command', '总探声息。出征时看得更远：迷雾多揭开一圈。', { wood: 40, grain: 30, stone: 20 }, { requires: 'gate', spec: 'runner' }),
-  scouts: B('scouts', '探子房', 'command', '走报机密、打探军情。出征开箱、奇遇的收获 +50%。', { wood: 50, stone: 20 }, { requires: 'gate', spec: 'scout' }),
+  scouts: B('scouts', '探子房', 'command', '走报机密、打探军情。出征时探得出前头的敌人有几成把握打赢；开箱、奇遇的收获 +50%。', { wood: 50, stone: 20 }, { requires: 'gate', spec: 'scout' }),
 
   // ---- 掌管监造诸事 ----
   scribe: B('scribe', '文书房', 'works', '行文走檄、调兵遣将。檄文传遍江湖，名望 +20%。', { wood: 30, stone: 15 }, { requires: 'hall', spec: 'writ' }),
@@ -301,6 +305,139 @@ export const HEROES: HeroDef[] = [
   H('yubaosi', '郁保四', '险道神', '地健星', 'body', 'banner', [140, 85, 40, 30, 15], '身长一丈，腰阔数围，凌州人，惯在曾头市一带劫马。'),
 ]
 
+const T = (name: string, kind: TraitDef['kind'], value = 1): TraitDef => ({ name, kind, value })
+
+/**
+ * 绝技：名册好汉每人一条，键是好汉 id。无名好汉没有绝技。
+ * 数值的意思随种类而定，见 traitDesc；调强弱只改这里的数。
+ */
+export const TRAITS: Record<string, TraitDef> = {
+  // ---- 马军 ----
+  linchong: T('蛇矛', 'slayer', 0.3),
+  guansheng: T('青龙偃月刀', 'cleave', 0.6),
+  qinming: T('狼牙棒', 'stun', 0.3),
+  huyanzhuo: T('连环甲', 'tough', 0.25),
+  dongping: T('双枪', 'crit', 0.3),
+  huarong: T('神射', 'snipe'),
+  xuning: T('钩镰枪法', 'pierce', 0.7),
+  yangzhi: T('杨家刀法', 'execute', 0.5),
+  husanniang: T('红锦套索', 'snare', 130),
+  // ---- 步军 ----
+  luzhishen: T('水磨禅杖', 'stun', 0.35),
+  wusong: T('醉打', 'berserk', 0.8),
+  likui: T('杀得性起', 'rampage'),
+  liutang: T('朴刀', 'crit', 0.2),
+  yanqing: T('相扑', 'dodge', 0.3),
+  shixiu: T('舍命', 'laststand'),
+  yangxiong: T('行刑刀', 'execute', 0.4),
+  xiezhen: T('浑铁钢叉', 'pierce', 0.4),
+  xiebao: T('药箭', 'crit', 0.2),
+  leiheng: T('跳涧', 'dodge', 0.2),
+  // ---- 水军 ----
+  lijun: T('水军都统', 'inspire', 0.1),
+  zhangshun: T('伏水', 'dodge', 0.3),
+  zhangheng: T('板刀面', 'execute', 0.6),
+  ruanxiaoer: T('铁骨', 'tough', 0.2),
+  ruanxiaowu: T('搏命', 'crit', 0.25),
+  ruanxiaoqi: T('一腔热血', 'laststand'),
+  // ---- 军师、钱粮 ----
+  wuyong: T('智取', 'ambush', 60),
+  gongsunsheng: T('五雷正法', 'dispel', 0.5),
+  zhuwu: T('阵法', 'bulwark', 0.15),
+  chaijin: T('仗义疏财', 'loot', 0.3),
+  liying: T('飞刀', 'first'),
+  // ---- 四店 ----
+  zhugui: T('响箭', 'sight', 1),
+  gudasao: T('泼辣', 'tough', 0.2),
+  sunxin: T('鞭枪', 'crit', 0.2),
+  sunerniang: T('蒙汗药', 'snare', 150),
+  zhangqing: T('种菜', 'forage', 0.2),
+  lili: T('麻药', 'snare', 120),
+  // ---- 神行、哨探 ----
+  daizong: T('神行法', 'forage', 0.3),
+  shiqian: T('顺手牵羊', 'loot', 0.5),
+  yuehe: T('一口好曲', 'inspire', 0.08),
+  duanjingzhu: T('盗马', 'haste', 0.08),
+  baisheng: T('蒙汗酒', 'snare', 100),
+  // ---- 守护中军 ----
+  lvfang: T('方天画戟', 'cleave', 0.4),
+  guosheng: T('寒戟', 'pierce', 0.35),
+  // ---- 掌管监造诸事 ----
+  xiaorang: T('假书信', 'ambush', 35),
+  peixuan: T('赏罚分明', 'exp', 0.2),
+  caifu: T('一刀了账', 'execute', 0.35),
+  jiangjing: T('神算', 'loot', 0.25),
+  mengkang: T('身长力大', 'tough', 0.15),
+  jindajian: T('关防文书', 'loot', 0.15),
+  houjian: T('飞针走线', 'bulwark', 0.12),
+  huangfuduan: T('相马', 'haste', 0.1),
+  andaoquan: T('起死回生', 'revive', 0.4),
+  tanglong: T('打甲', 'bulwark', 0.12),
+  lingzhen: T('子母炮', 'cannon', 0.8),
+  liyun: T('硬功', 'tough', 0.15),
+  caozheng: T('宰牲', 'forage', 0.2),
+  songqing: T('排筵', 'forage', 0.25),
+  zhufu: T('笑里藏药', 'snare', 110),
+  taozongwang: T('铁锹', 'tough', 0.2),
+  yubaosi: T('帅字旗', 'inspire', 0.1),
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`
+
+/** 绝技的说明，照种类和数值写出来，改了数值说明跟着变 */
+export function traitDesc(t: TraitDef): string {
+  const v = t.value
+  switch (t.kind) {
+    case 'ambush': return `开战时打敌人一个措手不及，敌人全体头一次出手推迟 ${v}%。`
+    case 'snare': return `开战时制住一名敌人（头目除外），叫他错过 ${Math.round(v / 10) / 10} 次出手。`
+    case 'cannon': return `开战时先打敌人全体一轮，伤害为攻击的 ${pct(v)}。`
+    case 'first': return '开战时抢先出手。'
+    case 'snipe': return '出手不分前后排，专打伤得最重的敌人。'
+    case 'slayer': return `对头目的伤害 +${pct(v)}。`
+    case 'berserk': return `自己伤得越重下手越狠，伤害最多 +${pct(v)}。`
+    case 'execute': return `对生命不足三成半的敌人，伤害 +${pct(v)}。`
+    case 'pierce': return `出手无视敌人 ${pct(v)} 的防御。`
+    case 'crit': return `有 ${pct(v)} 的机会打出双倍伤害。`
+    case 'stun': return `单打一名敌人时有 ${pct(v)} 的机会把他打懵，让他重新蓄势（对头目机会减半）。`
+    case 'cleave': return `普通攻击顺势再砍一名敌人，伤害为攻击的 ${pct(v)}。`
+    case 'rampage': return '每杀一个敌人，立刻再出手一次。'
+    case 'dodge': return `有 ${pct(v)} 的机会躲开单打自己的攻击。`
+    case 'tough': return `受到的伤害 −${pct(v)}。`
+    case 'laststand': return '每场仗头一回挨到致命一击，留一口气不倒。'
+    case 'revive': return `每场仗救回头一位倒下的同伴，恢复 ${pct(v)} 生命。`
+    case 'dispel': return `有他在场，敌人技能的威力 −${pct(v)}。`
+    case 'inspire': return `同队好汉攻击 +${pct(v)}。`
+    case 'haste': return `同队好汉身手 +${pct(v)}。`
+    case 'bulwark': return `同队好汉防御 +${pct(v)}。`
+    case 'loot': return `带他出征，战利品和开箱所得 +${pct(v)}（战功除外）。`
+    case 'exp': return `带他出征，全队历练 +${pct(v)}。`
+    case 'forage': return `带他出征，每走一步有 ${pct(v)} 的机会不吃干粮。`
+    case 'sight': return `带他出征，迷雾多揭开 ${v} 圈。`
+  }
+}
+
+/**
+ * 羁绊：书里本来就在一处的好汉，一同出战时各添几分本事。
+ * 名单里有 need 位在出战的队伍里就生效，加成只给名单里的人。
+ */
+export const BONDS: BondDef[] = [
+  { id: 'ruan', name: '阮氏三雄', heroes: ['ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi'], need: 2, bonus: { atk: 0.15, spd: 0.1 }, desc: '石碣村打鱼的三兄弟，一条船上长大。' },
+  { id: 'xie', name: '解氏兄弟', heroes: ['xiezhen', 'xiebao'], need: 2, bonus: { atk: 0.15 }, desc: '登州山下的猎户，一同下的牢，一同反的狱。' },
+  { id: 'zhang', name: '浔阳江上', heroes: ['zhangheng', 'zhangshun'], need: 2, bonus: { spd: 0.15 }, desc: '张家兄弟，一个摆渡，一个卖鱼，都在水上讨生活。' },
+  { id: 'cross', name: '十字坡', heroes: ['sunerniang', 'zhangqing'], need: 2, bonus: { atk: 0.1, def: 0.1 }, desc: '十字坡酒店的两口子，一个下药，一个剥人。' },
+  { id: 'dengzhou', name: '登州酒店', heroes: ['gudasao', 'sunxin'], need: 2, bonus: { atk: 0.1, def: 0.1 }, desc: '登州东门外开店的两口子，为救解家兄弟劫了牢。' },
+  { id: 'shadow', name: '对影山', heroes: ['lvfang', 'guosheng'], need: 2, bonus: { atk: 0.1, def: 0.15 }, desc: '两枝画戟在对影山斗了十几日，戟上的绒绦缠作一团。' },
+  { id: 'erlong', name: '二龙山', heroes: ['luzhishen', 'wusong', 'yangzhi'], need: 2, bonus: { atk: 0.12, def: 0.1 }, desc: '和尚、行者、青面兽，一同在二龙山宝珠寺落草。' },
+  { id: 'boar', name: '野猪林', heroes: ['linchong', 'luzhishen'], need: 2, bonus: { def: 0.2 }, desc: '野猪林里一条禅杖飞来，隔开了落向林冲头上的水火棍。' },
+  { id: 'birthday', name: '智取生辰纲', heroes: ['wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi', 'baisheng'], need: 3, bonus: { atk: 0.1, spd: 0.1 }, desc: '黄泥冈上七个贩枣子的客人，和一个挑酒的汉子。' },
+  { id: 'cuiping', name: '翠屏山', heroes: ['yangxiong', 'shixiu'], need: 2, bonus: { atk: 0.15 }, desc: '蓟州街头结拜的兄弟，翠屏山上一同了断了家事。' },
+  { id: 'zhu', name: '朱家兄弟', heroes: ['zhugui', 'zhufu'], need: 2, bonus: { def: 0.15, spd: 0.1 }, desc: '沂水县朱家两兄弟，都是开酒店的。' },
+  { id: 'jiangzhou', name: '江州牢城', heroes: ['daizong', 'likui'], need: 2, bonus: { atk: 0.1, spd: 0.1 }, desc: '戴院长手下的小牢子，天不怕地不怕，只听院长的。' },
+  { id: 'forgery', name: '圣手玉臂', heroes: ['xiaorang', 'jindajian'], need: 2, bonus: { atk: 0.15 }, desc: '一个写字，一个刻印，合起来能造出蔡太师的家书。' },
+  { id: 'cousin', name: '表兄弟', heroes: ['xuning', 'tanglong'], need: 2, bonus: { atk: 0.12, def: 0.1 }, desc: '汤隆是徐宁的姑舅兄弟，知道那副雁翎甲藏在哪根梁上。' },
+  { id: 'tigers', name: '五虎将', heroes: ['guansheng', 'linchong', 'qinming', 'huyanzhuo', 'dongping'], need: 3, bonus: { atk: 0.15, spd: 0.05 }, desc: '马军五虎将：大刀、豹子头、霹雳火、双鞭、双枪将。' },
+]
+
 /** 名册之外的无名好汉 */
 export const HERO_NAMES = ['石敢', '陈九', '柳七', '牛二', '半夏', '沈默', '老周', '小满', '裴青', '冯河', '阿福', '闻山']
 
@@ -319,7 +456,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   rat: { id: 'rat', name: '喽啰', stats: { hp: 35, atk: 9, def: 1, spd: 11 }, exp: 8, loot: { grain: 4 } },
   wolf: { id: 'wolf', name: '强人', stats: { hp: 60, atk: 13, def: 3, spd: 12 }, exp: 14, loot: { core: 1 } },
   puppet: { id: 'puppet', name: '官军甲士', stats: { hp: 110, atk: 12, def: 8, spd: 6 }, exp: 14, loot: { iron: 8 } },
-  ghost: { id: 'ghost', name: '官军弓手', stats: { hp: 70, atk: 20, def: 2, spd: 13 }, exp: 18, loot: { stone: 4, core: 1 } },
+  ghost: { id: 'ghost', name: '官军弓手', row: 'back', stats: { hp: 70, atk: 20, def: 2, spd: 13 }, exp: 18, loot: { stone: 4, core: 1 } },
   cultist: {
     id: 'cultist', name: '神兵', stats: { hp: 95, atk: 18, def: 5, spd: 10 }, exp: 24, loot: { stone: 6, core: 1 },
     skill: { name: '符水', kind: 'heal', power: 1.5, cooldown: 3, desc: '' },
@@ -338,7 +475,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skill: { name: '挠钩', kind: 'strike', power: 1.8, cooldown: 3, desc: '' },
   },
   acolyte: {
-    id: 'acolyte', name: '鼓手', stats: { hp: 200, atk: 40, def: 6, spd: 11 }, exp: 45, loot: { stone: 10 },
+    id: 'acolyte', name: '鼓手', row: 'back', stats: { hp: 200, atk: 40, def: 6, spd: 11 }, exp: 45, loot: { stone: 10 },
     skill: { name: '擂鼓', kind: 'heal', power: 2.5, cooldown: 2, desc: '' },
   },
   keeper: {

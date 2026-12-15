@@ -3,11 +3,12 @@ import { simulateBattle, type UnitInit } from './battle'
 import {
   addExp, assign, breakthrough, build, buildingCost, canBuild, canForge, canRecruitHero, cookRation, equip, expNeed, fame, forge,
   heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, recruit, recruitHero, seizeCamp, swapParty, tick, toggleParty,
+  activeBonds, bondBonus, heroBonds, heroTrait,
 } from './camp'
-import { BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, SPECS } from './data'
-import { atStart, findStart, move, returnHome, startExpedition, tileAt } from './explore'
+import { BONDS, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, SPECS, TRAITS, traitDesc } from './data'
+import { atStart, battleStats, findStart, foeUnits, move, returnHome, scout, sight, startExpedition, tileAt } from './explore'
 import { makeRng } from './rng'
-import type { ClassId, GameState, Hero } from './types'
+import type { ClassId, GameState, Hero, TraitDef, TraitKind } from './types'
 
 function rich(): GameState {
   const s = newGame(42)
@@ -588,5 +589,207 @@ describe('存档', () => {
     expect(old.seized).toBe(true)
     expect(old.lampLit).toBeUndefined()
     expect(old.chronicle).toEqual(['seize', 'hut'])
+  })
+})
+
+describe('绝技与羁绊', () => {
+  const trait = (kind: TraitKind, value = 1): TraitDef => ({ name: '试', kind, value })
+  const unit = (name: string, hp: number, atk: number, more: Partial<UnitInit> = {}): UnitInit =>
+    ({ name, row: 'front', stats: { hp, atk, def: 0, spd: 10 }, ...more })
+  /** 回放里单打一人的出手（普通攻击、单体技能），按先后 */
+  const singles = (r: ReturnType<typeof simulateBattle>) => r.events.filter((e) => e.kind === 'attack' || e.kind === 'strike')
+
+  it('名册好汉每人一条绝技，说明都写得出来；无名好汉没有', () => {
+    for (const d of HEROES) {
+      expect(TRAITS[d.id], d.name).toBeTruthy()
+      expect(traitDesc(TRAITS[d.id]).length, d.name).toBeGreaterThan(4)
+    }
+    expect(Object.keys(TRAITS).filter((id) => !HEROES.some((d) => d.id === id))).toEqual([])
+    expect(heroTrait({ who: 'linchong' })?.name).toBe('蛇矛')
+    expect(heroTrait({})).toBeNull()
+  })
+
+  it('羁绊名单里都是名册上的人，凑得齐', () => {
+    for (const b of BONDS) {
+      expect(b.heroes.every((id) => HEROES.some((d) => d.id === id)), b.name).toBe(true)
+      expect(b.need, b.name).toBeGreaterThanOrEqual(2)
+      expect(b.need, b.name).toBeLessThanOrEqual(Math.min(b.heroes.length, 4))
+    }
+    expect(new Set(BONDS.map((b) => b.id)).size).toBe(BONDS.length)
+  })
+
+  it('后排的敌人要等前排倒了才打得着；神射不管这个', () => {
+    const foe = [unit('甲士', 200, 1), unit('弓手', 60, 1, { row: 'back' })]
+    const plain = simulateBattle([unit('好汉', 500, 30, { skill: CLASSES.sword.skill })], foe, makeRng(3))
+    let frontDown = false
+    for (const e of singles(plain).filter((e) => e.actor === 0)) {
+      if (!frontDown) expect(e.hits[0].target).toBe(1)
+      if (e.hits.some((h) => h.target === 1 && h.dead)) frontDown = true
+    }
+    expect(frontDown).toBe(true)
+    const archer = simulateBattle([unit('花荣', 500, 30, { trait: trait('snipe') })], foe, makeRng(3))
+    expect(singles(archer).find((e) => e.actor === 0)!.hits[0].target).toBe(2)
+  })
+
+  it('闪避只躲单打，群攻躲不开', () => {
+    const nimble = unit('张顺', 300, 10, { trait: trait('dodge', 1) })
+    const poke = simulateBattle([nimble], [unit('喽啰', 100, 20)], makeRng(2))
+    expect(poke.win).toBe(true)
+    expect(poke.allyHp[0]).toBe(300)
+    expect(poke.events.some((e) => e.hits.some((h) => h.dodge))).toBe(true)
+    const storm = simulateBattle([nimble], [unit('妖人', 100, 20, { skill: { name: '妖风', kind: 'aoe', power: 1, cooldown: 1, desc: '' } })], makeRng(2))
+    expect(storm.allyHp[0]).toBeLessThan(300)
+  })
+
+  it('留一口气：每场只撑一回', () => {
+    const r = simulateBattle([unit('石秀', 50, 1, { trait: trait('laststand') })], [unit('强人', 9999, 80)], makeRng(1))
+    const taken = r.events.flatMap((e) => e.hits).filter((h) => h.target === 0)
+    expect(taken[0]).toMatchObject({ hp: 1, dead: false, stand: true })
+    expect(taken[1]).toMatchObject({ hp: 0, dead: true })
+    expect(r.win).toBe(false)
+  })
+
+  it('起死回生：每场救回头一位倒下的同伴', () => {
+    const r = simulateBattle(
+      [unit('喽啰兵', 10, 1), unit('安道全', 5000, 1, { row: 'back', trait: trait('revive', 0.4) })],
+      [unit('强人', 9999, 50)], makeRng(1),
+    )
+    const onFirst = r.events.flatMap((e) => e.hits).filter((h) => h.target === 0)
+    expect(onFirst[0].dead).toBe(true)
+    expect(onFirst[1]).toMatchObject({ amount: -4, hp: 4, dead: false })
+    expect(onFirst.filter((h) => h.amount < 0).length).toBe(1)
+  })
+
+  it('克头目、破防、越伤越狠、打伤重的：同一颗种子下伤害照比例变', () => {
+    const first = (ally: UnitInit, foe: UnitInit) => singles(simulateBattle([ally], [foe], makeRng(5))).find((e) => e.actor === 0)!.hits[0].amount
+    const base = first(unit('甲', 999, 100), unit('头目', 9999, 1, { boss: true }))
+    expect(first(unit('甲', 999, 100, { trait: trait('slayer', 0.3) }), unit('头目', 9999, 1, { boss: true })) / base).toBeCloseTo(1.3, 1)
+    expect(first(unit('甲', 999, 100, { trait: trait('slayer', 0.3) }), unit('小卒', 9999, 1)) / base).toBeCloseTo(1, 1)
+    const armored = { ...unit('铁甲', 9999, 1), stats: { hp: 9999, atk: 1, def: 100, spd: 10 } }
+    expect(first(unit('甲', 999, 100), armored) / base).toBeCloseTo(0.5, 1)
+    expect(first(unit('甲', 999, 100, { trait: trait('pierce', 1) }), armored) / base).toBeCloseTo(1, 1)
+    // 只剩一成血：加伤约为 0.8 × 九成
+    expect(first(unit('甲', 999, 100, { hp: 100, trait: trait('berserk', 0.8) }), unit('小卒', 9999, 1)) / base).toBeCloseTo(1.72, 1)
+    expect(first(unit('甲', 999, 100, { trait: trait('execute', 0.5) }), unit('伤兵', 9999, 1, { hp: 3000 })) / base).toBeCloseTo(1.5, 1)
+    expect(first(unit('甲', 999, 100), unit('硬汉', 9999, 1, { trait: trait('tough', 0.25) })) / base).toBeCloseTo(0.75, 1)
+  })
+
+  it('杀得性起：杀了人立刻再出手；顺势一带：普通攻击多打一个', () => {
+    const mob = [unit('喽啰甲', 5, 1), unit('喽啰乙', 5, 1), unit('喽啰丙', 5, 1)]
+    const r = simulateBattle([unit('李逵', 999, 50, { trait: trait('rampage') })], mob, makeRng(8))
+    const mine = r.events.map((e, i) => (e.actor === 0 ? i : -1)).filter((i) => i >= 0)
+    expect(mine.length).toBe(3)
+    expect(mine[2] - mine[0]).toBe(2) // 三刀连着砍，中间没人插得进来
+    const sweep = simulateBattle([unit('关胜', 999, 50, { trait: trait('cleave', 0.6) })], mob, makeRng(8))
+    expect(singles(sweep).find((e) => e.actor === 0)!.hits.length).toBe(2)
+  })
+
+  it('开战时发动的：乱敌、制人、抢先、先打一轮', () => {
+    const foe = () => [unit('强人', 9999, 1), unit('头目', 9999, 1, { boss: true })]
+    const acts = (r: ReturnType<typeof simulateBattle>) => r.events.filter((e) => e.kind !== 'note').slice(0, 2).map((e) => e.actor)
+    // 敌人全体推迟两个回合：头两次出手都是自己人
+    const slowed = simulateBattle([unit('吴用', 999, 1, { trait: trait('ambush', 200) })], foe(), makeRng(6))
+    expect(acts(slowed)).toEqual([0, 0])
+    expect(slowed.events[0]).toMatchObject({ kind: 'note', actor: 0 })
+    // 制人不动头目
+    const drugged = simulateBattle([unit('孙二娘', 999, 1, { trait: trait('snare', 150) })], foe(), makeRng(6))
+    expect(drugged.events[0].text).toContain('强人')
+    expect(simulateBattle([unit('孙二娘', 999, 1, { trait: trait('snare', 150) })], [unit('头目', 99, 1, { boss: true })], makeRng(6)).events[0].kind).not.toBe('note')
+    // 抢先
+    const quick = simulateBattle([{ ...unit('李应', 999, 1, { trait: trait('first') }), stats: { hp: 999, atk: 1, def: 0, spd: 1 } }], foe(), makeRng(6))
+    expect(acts(quick)[0]).toBe(0)
+    // 先打一轮：两个敌人各挨一下
+    const boom = simulateBattle([unit('凌振', 999, 100, { trait: trait('cannon', 0.8) })], foe(), makeRng(6))
+    expect(boom.events[0]).toMatchObject({ kind: 'aoe', actor: 0 })
+    expect(boom.events[0].hits.map((h) => h.target)).toEqual([1, 2])
+  })
+
+  it('破法、鼓舞：对面的技能打折，同队的攻击上涨', () => {
+    const witch = () => [unit('妖人', 9999, 100, { skill: { name: '妖风', kind: 'aoe', power: 1, cooldown: 1, desc: '' } })]
+    const gust = (allies: UnitInit[]) => simulateBattle(allies, witch(), makeRng(4)).events.find((e) => e.kind === 'aoe')!.hits[0].amount
+    expect(gust([unit('甲', 9999, 1), unit('公孙胜', 9999, 1, { trait: trait('dispel', 0.5) })]) / gust([unit('甲', 9999, 1), unit('乙', 9999, 1)])).toBeCloseTo(0.5, 1)
+    const poke = (allies: UnitInit[]) => singles(simulateBattle(allies, [unit('桩子', 99999, 1)], makeRng(4))).find((e) => e.actor === 0)!.hits[0].amount
+    expect(poke([unit('甲', 999, 100), unit('郁保四', 999, 1, { trait: trait('inspire', 0.1) })]) / poke([unit('甲', 999, 100), unit('乙', 999, 1)])).toBeCloseTo(1.1, 1)
+  })
+
+  it('羁绊：凑够人数才生效，只加名单里的人，出征时算进战斗数值', () => {
+    const s = rich()
+    buildAll(s)
+    bring(s, 'linchong', 'luzhishen', 'wusong', 'huarong')
+    const [lin, lu, wu, hua] = s.heroes
+    expect(activeBonds([lin]).length).toBe(0)
+    expect(activeBonds([lin, lu]).map((b) => b.id)).toEqual(['boar'])
+    expect(activeBonds(s.heroes).map((b) => b.id).sort()).toEqual(['boar', 'erlong'])
+    expect(bondBonus(lin, s.heroes)).toEqual({ atk: 0, def: 0.2, spd: 0 })
+    expect(bondBonus(lu, s.heroes).atk).toBeCloseTo(0.12)
+    expect(bondBonus(lu, s.heroes).def).toBeCloseTo(0.3)
+    expect(bondBonus(hua, s.heroes)).toEqual({ atk: 0, def: 0, spd: 0 })
+    expect(heroBonds(wu).map((b) => b.id)).toEqual(['erlong'])
+    expect(battleStats(s, lin, s.heroes).def).toBeGreaterThan(battleStats(s, lin, [lin]).def)
+    expect(battleStats(s, hua, s.heroes)).toEqual(battleStats(s, hua, [hua]))
+  })
+
+  it('路上用的绝技：时迁多拿战利品，朱贵看得远，戴宗省干粮', () => {
+    const run = (...ids: string[]) => {
+      const s = rich()
+      buildAll(s)
+      for (const c of CLASS_ORDER) recruit(s, c)
+      for (const h of s.heroes) h.level = 5
+      bring(s, ...ids)
+      ids.forEach((_, i) => swapParty(s, s.heroes[4 + i].id, s.heroes[3 - i].id))
+      cookRation(s, 40)
+      startExpedition(s, 'backhill', 30)
+      return s
+    }
+    const walk = (s: GameState) => { move(s, 1, 0); move(s, 1, 0); return move(s, 1, 0) }
+    const plain = run()
+    expect(walk(plain).battle!.win).toBe(true)
+    expect(plain.expedition!.loot.grain).toBe(8)
+    expect(sight(plain)).toBe(1)
+    const thief = run('shiqian')
+    expect(walk(thief).battle!.win).toBe(true)
+    expect(thief.expedition!.loot.grain).toBe(12)
+    expect(sight(run('zhugui'))).toBe(2)
+    const runner = run('daizong')
+    for (let i = 0; i < 20; i++) move(runner, i % 2 ? -1 : 1, 0)
+    expect(runner.expedition!.ration).toBeGreaterThan(10)
+    expect(runner.expedition!.ration).toBeLessThan(30)
+  })
+
+  it('留守的好汉等级低就跟着长历练，不低就不长', () => {
+    const s = rich()
+    buildAll(s)
+    for (const c of CLASS_ORDER) recruit(s, c)
+    for (const h of s.heroes) h.level = 5
+    bring(s, 'baisheng', 'zhugui')
+    const [low, high] = s.heroes.slice(4)
+    high.level = 5
+    expect(low.inParty || high.inParty).toBe(false)
+    cookRation(s, 20)
+    startExpedition(s, 'backhill', 20)
+    move(s, 1, 0); move(s, 1, 0)
+    expect(move(s, 1, 0).battle!.win).toBe(true)
+    expect(low.exp + low.level).toBeGreaterThan(1)
+    expect(high.exp).toBe(0)
+  })
+
+  it('探敌情：报出编队、前后排和头目，给一个把握，不动存档', () => {
+    const s = rich()
+    buildAll(s)
+    for (const c of CLASS_ORDER) recruit(s, c)
+    s.mapsCleared.backhill = true
+    cookRation(s, 20)
+    startExpedition(s, 'valley', 20)
+    const e = s.expedition!
+    // 高唐州第一行的 b（10,1）：官军甲士在前，官军弓手在后
+    Object.assign(e, { x: 9, y: 1 })
+    const before = JSON.stringify(s)
+    const sc = scout(s, 10, 1)!
+    expect(sc.foes.map((f) => [f.name, f.back])).toEqual([['官军甲士', false], ['官军弓手', true]])
+    expect(sc.odds).toBeGreaterThanOrEqual(0)
+    expect(sc.odds).toBeLessThanOrEqual(1)
+    expect(JSON.stringify(s)).toBe(before)
+    expect(scout(s, 8, 1)).toBeNull()
+    expect(foeUnits(MAPS.valley.legend.E, true).map((u) => !!u.boss)).toEqual([true, false])
   })
 })

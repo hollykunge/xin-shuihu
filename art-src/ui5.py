@@ -1,4 +1,4 @@
-"""经营页、出征页按钮素材：out/qwen/ui5-token-on（朱漆令牌）、ui5-tag（木挂牌）-> src/assets/ui5-*.webp 六张。
+"""经营页、出征页按钮素材：out/qwen/ui5-token-on（朱漆令牌）、ui5-tag（木挂牌）-> src/assets/ui5-*.webp 八张。
 令牌、挂牌各要两种状态（能按 / 不能按，选中 / 没选中），形状必须一模一样，所以另一种状态用调色做，不重画。
 用法: python ui5.py
 """
@@ -62,3 +62,14 @@ save(tone(tag, 6, 1.12, 0.74), 'ui5-tag-on', 320)
 gl = np.asarray(Image.fromarray(np.clip((g - 0.5) * 255, 0, 255).astype(np.uint8)).resize(token.size, Image.BICUBIC)).astype(np.float32) / 255 + 0.5
 for key, im in (('ui5-order-on', tone(token, None, 0.95, 0.86, 1 + (gl - 1) * 0.6)), ('ui5-order', tone(token, 18, 0.66, 0.62, 1 + (gl - 1) * 2.2))):
     save(im.transpose(Image.ROTATE_90), key, 640)
+
+# 普通按钮的木板：挂牌去掉麻绳和绳孔（取下半块，上下对称拼成整块），网页九宫格拉伸
+sol = np.asarray(tag.getchannel('A')) > 200
+rows = np.nonzero(sol.mean(1) > 0.8)[0]
+top, bot = int(rows[0]), tag.height
+half = tag.crop((0, (top + bot) // 2, tag.width, bot))
+plank = Image.new('RGBA', (tag.width, half.height * 2))
+plank.paste(half.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
+plank.paste(half, (0, half.height))
+save(tone(plank, None, 0.72, 0.9), 'ui5-plank', 320)
+save(tone(plank, 6, 1.12, 0.74), 'ui5-plank-on', 320)

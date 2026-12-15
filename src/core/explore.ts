@@ -1,9 +1,9 @@
 // 出征：迷雾格子地图、干粮消耗、遭遇战、战利品。
-import { simulateBattle, type BattleResult } from './battle'
-import { addExp, gain, has, heroSkill, heroStats, party, restAll, say, formatRes } from './camp'
+import { simulateBattle, type BattleOptions, type BattleResult, type UnitInit } from './battle'
+import { activeBonds, addExp, bondBonus, bondText, gain, has, heroSkill, heroStats, heroTrait, party, restAll, say, formatRes } from './camp'
 import { BALANCE, CLASSES, EVENT_TEXTS, MAPS, MONSTERS } from './data'
 import { makeRng } from './rng'
-import type { GameState, Hero, MapDef, Res, ResId, SkillDef, Stats } from './types'
+import type { GameState, Hero, MapDef, Res, ResId, SkillDef, Stats, TraitKind } from './types'
 
 export const key = (x: number, y: number) => `${x},${y}`
 
@@ -24,9 +24,17 @@ export function mapUnlocked(s: GameState, mapId: string): boolean {
   return s.buildings.gate > 0 && (!req || !!s.mapsCleared[req])
 }
 
-/** 看得见几格：有神行驿多看一圈 */
+/** 出战的人里（还站着的）带着这种路上用的绝技的，数值加起来 */
+export function partyTrait(s: GameState, kind: TraitKind): number {
+  return party(s).reduce((n, h) => {
+    const t = heroTrait(h)
+    return n + (h.hp > 0 && t?.kind === kind ? t.value : 0)
+  }, 0)
+}
+
+/** 看得见几格：有神行驿多看一圈，队里有眼尖的再多看 */
 export function sight(s: GameState): number {
-  return has(s, 'relay') ? 2 : 1
+  return (has(s, 'relay') ? 2 : 1) + partyTrait(s, 'sight')
 }
 
 function reveal(s: GameState) {
@@ -35,15 +43,19 @@ function reveal(s: GameState) {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) e.seen[key(e.x + dx, e.y + dy)] = true
 }
 
-/** 出征时的战斗数值：山寨里各处建筑的加成（帅旗台、袍袄坊、中军帐、马院）只在打仗时算 */
-export function battleStats(s: GameState, h: Hero): Stats {
+/**
+ * 出征时的战斗数值：山寨里各处建筑的加成（帅旗台、袍袄坊、中军帐、马院）只在打仗时算；
+ * team 是一同上阵的人，凑齐了羁绊的再添一截。
+ */
+export function battleStats(s: GameState, h: Hero, team: Hero[] = party(s)): Stats {
   const st = { ...heroStats(h) }
-  if (has(s, 'banner')) st.atk = Math.round(st.atk * 1.08)
-  let def = 1
+  const bond = bondBonus(h, team)
+  st.atk = Math.round(st.atk * (has(s, 'banner') ? 1.08 : 1) * (1 + bond.atk))
+  let def = 1 + bond.def
   if (has(s, 'tailor')) def *= 1.15
   if (has(s, 'guardpost') && CLASSES[h.cls].row === 'back') def *= 1.4
   st.def = Math.round(st.def * def)
-  if (has(s, 'stable')) st.spd = Math.round(st.spd * 1.1 * 10) / 10
+  st.spd = Math.round(st.spd * (has(s, 'stable') ? 1.1 : 1) * (1 + bond.spd) * 10) / 10
   return st
 }
 
@@ -53,8 +65,61 @@ export function battleSkill(s: GameState, h: Hero): SkillDef {
   return has(s, 'council') && sk.kind !== 'guard' ? { ...sk, power: sk.power * 1.15 } : sk
 }
 
-/** 开箱、奇遇的收获倍率：有探子房多五成 */
-const findMul = (s: GameState) => (has(s, 'scouts') ? 1.5 : 1)
+/** 开箱、奇遇的收获倍率：有探子房多五成，队里有手脚快的再多 */
+const findMul = (s: GameState) => (has(s, 'scouts') ? 1.5 : 1) * (1 + partyTrait(s, 'loot'))
+
+/** 上阵的好汉：数值算上建筑和羁绊，带着各自的技能、绝技和眼下的生命 */
+export function allyUnits(s: GameState, fighters: Hero[]): UnitInit[] {
+  return fighters.map((h) => ({
+    name: h.name, key: h.who ?? h.cls, row: CLASSES[h.cls].row,
+    stats: battleStats(s, h, fighters), hp: h.hp, skill: battleSkill(s, h), trait: heroTrait(h) ?? undefined,
+  }))
+}
+
+/** 一格里的敌人编队；boss 为真时，领头的那个是头目 */
+export function foeUnits(group: string[], boss = false): UnitInit[] {
+  return group.map((id, i) => ({
+    name: MONSTERS[id].name, key: id, row: MONSTERS[id].row ?? 'front',
+    stats: MONSTERS[id].stats, skill: MONSTERS[id].skill, boss: boss && i === 0,
+  }))
+}
+
+/** 打仗时山寨给的照应：火器营的号炮，和凑齐了的羁绊（开战时报一声） */
+function battleOptions(s: GameState, fighters: Hero[]): BattleOptions {
+  const notes = activeBonds(fighters).map((b) => {
+    const names = fighters.filter((h) => h.who && b.heroes.includes(h.who)).map((h) => h.name).join('、')
+    return { name: b.name, text: `「${b.name}」${names}同阵，${bondText(b)}。` }
+  })
+  return { ...(has(s, 'firearm') ? { barrage: 0.1, barrageCap: 150 } : {}), ...(notes.length ? { notes } : {}) }
+}
+
+export interface Scouting {
+  /** 这一格里的敌人，按上场顺序 */
+  foes: { id: string; name: string; back: boolean; boss: boolean }[]
+  /** 照眼下的队伍和伤势，打赢的把握 0~1 */
+  odds: number
+}
+
+/** 打之前先掂量：这一格里是谁，照眼下的人手和伤势有几成把握。不动存档，不耗随机数种子 */
+export function scout(s: GameState, x: number, y: number, n = 24): Scouting | null {
+  const e = s.expedition
+  if (!e) return null
+  const map = MAPS[e.mapId]
+  const tile = tileAt(map, x, y)
+  const group = map.legend[tile]
+  if (!group || e.cleared[key(x, y)]) return null
+  const boss = tile === map.boss
+  const fighters = party(s).filter((h) => h.hp > 0)
+  const allies = allyUnits(s, fighters)
+  const enemies = foeUnits(group, boss)
+  const opts = battleOptions(s, fighters)
+  let wins = 0
+  if (allies.length) for (let i = 0; i < n; i++) if (simulateBattle(allies, enemies, makeRng(7000 + i * 131), opts).win) wins++
+  return {
+    foes: enemies.map((u, i) => ({ id: group[i], name: u.name, back: u.row === 'back', boss: !!u.boss })),
+    odds: wins / n,
+  }
+}
 
 export function canStart(s: GameState, mapId: string, ration: number): boolean {
   return (
@@ -120,10 +185,11 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
   e.steps++
   reveal(s)
 
-  // 干粮：有就吃，没有就掉血
+  // 干粮：有就吃，没有就掉血。队里有会省粮的，这一步可能不用吃（没有这样的人就不抽随机数）
   const team = party(s)
   if (e.ration > 0) {
-    e.ration--
+    const forage = partyTrait(s, 'forage')
+    if (!forage || rng.next() >= forage) e.ration--
   } else {
     for (const h of team) if (h.hp > 0) h.hp = Math.max(0, h.hp - Math.ceil(heroStats(h).hp * BALANCE.starveRatio))
     if (team.every((h) => h.hp <= 0)) {
@@ -170,12 +236,10 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
 
   // 遭遇战：只有还站着的人上场
   const fighters = team.filter((h) => h.hp > 0)
-  const battle = simulateBattle(
-    fighters.map((h) => ({ name: h.name, key: h.who ?? h.cls, row: CLASSES[h.cls].row, stats: battleStats(s, h), hp: h.hp, skill: battleSkill(s, h) })),
-    group.map((id) => ({ name: MONSTERS[id].name, key: id, row: 'front' as const, stats: MONSTERS[id].stats, skill: MONSTERS[id].skill })),
-    rng,
-    has(s, 'firearm') ? { barrage: 0.1, barrageCap: 150 } : {},
-  )
+  // 路上用的绝技按开打前还站着的人算，打完倒下了也算他出过力
+  const lootMul = 1 + partyTrait(s, 'loot')
+  const expMul = (has(s, 'court') ? 1.2 : 1) * (1 + partyTrait(s, 'exp'))
+  const battle = simulateBattle(allyUnits(s, fighters), foeUnits(group, tile === map.boss), rng, battleOptions(s, fighters))
   fighters.forEach((h, i) => (h.hp = battle.allyHp[i]))
 
   if (!battle.win) {
@@ -190,13 +254,19 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
     exp += MONSTERS[id].exp
     for (const r of Object.keys(MONSTERS[id].loot) as ResId[]) loot[r] = (loot[r] ?? 0) + (MONSTERS[id].loot[r] ?? 0)
   }
+  // 手脚快的多拿一些；战功是一刀一枪挣的，多拿不了
+  if (lootMul > 1) for (const r of Object.keys(loot) as ResId[]) if (r !== 'core') loot[r] = Math.round((loot[r] ?? 0) * lootMul)
   addLoot(s, loot)
   const survivors = fighters.filter((h) => h.hp > 0)
   // 药局：打完一仗，活着的人裹伤回一成半生命
   if (has(s, 'clinic')) for (const h of survivors) h.hp = Math.min(heroStats(h).hp, h.hp + Math.ceil(heroStats(h).hp * 0.15))
   // 军政司：赏罚分明，历练多两成
-  const share = Math.ceil((exp * (has(s, 'court') ? 1.2 : 1)) / survivors.length)
+  const share = Math.ceil((exp * expMul) / survivors.length)
   const ups = survivors.filter((h) => addExp(h, share) > 0).map((h) => h.name)
+  // 留守的好汉听战报也长见识：等级比上阵的人低的，分一半历练，免得后来的人永远跟不上
+  const level = survivors.reduce((n, h) => n + h.level, 0) / survivors.length
+  const benchShare = Math.ceil(share * BALANCE.benchExpShare)
+  for (const h of s.heroes) if (!h.inParty && h.level < level && addExp(h, benchShare) > 0) ups.push(h.name)
   let text = `战胜。得到${formatRes(loot)}，每人历练 +${share}。`
   if (ups.length) text += `${ups.join('、')}升级了。`
   say(s, text)

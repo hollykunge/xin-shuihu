@@ -34,7 +34,7 @@ const RECRUIT_PLAN: ClassId[] = ['sword', 'body', 'pill', 'talisman']
 export function estimate(s: GameState, group: string[], n = 12): number {
   const allies = party(s).map((h) => ({ name: h.name, row: CLASSES[h.cls].row, stats: heroStats(h), skill: heroSkill(h) }))
   if (!allies.length) return 0
-  const foes = group.map((id) => ({ name: id, row: 'front' as const, stats: MONSTERS[id].stats, skill: MONSTERS[id].skill }))
+  const foes = group.map((id) => ({ name: id, row: MONSTERS[id].row ?? ('front' as const), stats: MONSTERS[id].stats, skill: MONSTERS[id].skill }))
   let wins = 0
   for (let i = 0; i < n; i++) if (simulateBattle(allies, foes, makeRng(1000 + i)).win) wins++
   return wins / n

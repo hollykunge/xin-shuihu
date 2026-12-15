@@ -320,11 +320,3 @@ export function ResIcon({ id }: { id: ResId }) {
 
 /** 探索地图上的格子标记：有位图时直接立一个物件，没有时是一枚圆印、里面是自绘图标 */
 export type TileKind = 'me' | 'foe' | 'boss' | 'chest' | 'spring' | 'event' | 'gate'
-const TILE_GLYPH: Record<TileKind, IconName> = { me: 'me', foe: 'foe', boss: 'boss', chest: 'chest', spring: 'spring', event: 'event', gate: 'gatehouse' }
-export function TileMark({ kind, className }: { kind: TileKind; className?: string }) {
-  return (
-    <span className={`ticon t-${kind}${ICON_IMAGE[TILE_GLYPH[kind]] ? ' bm' : ''}${className ? ` ${className}` : ''}`}>
-      <Icon name={TILE_GLYPH[kind]} />
-    </span>
-  )
-}

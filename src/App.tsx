@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { BattleResult } from './core/battle'
+import type { BattleResult, BattleUnit } from './core/battle'
 import {
+  activeBonds, bondText, heroBonds, heroTrait,
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild, canEquip,
   canForge, cookRation, equip, expNeed, grainPerRation, heroAttrs,
   heroFame, itemCost, itemSpecReady, jobBoost, nextBuildingName, specNeed, specReady,
@@ -10,14 +11,13 @@ import {
 } from './core/camp'
 import {
   BALANCE, BUILDINGS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER,
-  MAPS, MAP_ORDER, REALMS, RES_NAME, RES_ORDER, SPECS,
+  MAPS, MAP_ORDER, MONSTERS, REALMS, RES_NAME, RES_ORDER, SPECS, traitDesc,
 } from './core/data'
-import { atStart, canStart, key, mapUnlocked, move, returnHome, startExpedition } from './core/explore'
+import { atStart, canStart, key, mapUnlocked, move, returnHome, scout, startExpedition } from './core/explore'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, MAP_TINT, ROUTE_IMAGE, Sprite, spriteOf, storyArt,
-  tileTexture,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, ROUTE_IMAGE, ROUTE_SPRITE, Sprite, spriteOf, storyArt, wallSprite,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
 } from './art'
@@ -33,7 +33,7 @@ import { sfx, unlockAudio } from './feel/sound'
 import { useSheetDrag } from './feel/sheet'
 import { askTiltPermission, useTilt } from './feel/tilt'
 import { installTouchFeel } from './feel/touch'
-import { Icon, type IconName, ResIcon, TileMark, type TileKind } from './icons'
+import { Icon, type IconName, ResIcon, type TileKind } from './icons'
 
 type Tab = 'camp' | 'build' | 'heroes' | 'gate'
 /** 跳转目标：forge 是「经营」页里的军械签 */
@@ -518,8 +518,15 @@ function HeroesTab({ s }: { s: GameState }) {
   const [open, setOpen] = useState<{ id: number; from: DOMRect } | null>(null)
   if (s.heroes.length === 0) return <p className="dim note">聚义厅里还没有好汉。</p>
   const h = open && s.heroes.find((x) => x.id === open.id)
+  const bonds = activeBonds(party(s))
   return (
     <>
+      {bonds.length > 0 && (
+        <p className="bondline">
+          <b>羁绊</b>
+          {bonds.map((b) => <span key={b.id}>{b.name}<small>{bondText(b)}</small></span>)}
+        </p>
+      )}
       <div className="herogrid u3-heroes">
         {s.heroes.map((x) => (
           <button
@@ -628,7 +635,7 @@ function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRec
   )
 }
 
-type Picking = Slot | 'swap' | 'rank' | null
+type Picking = Slot | 'swap' | 'rank' | 'lore' | null
 const SLOT_NAME: Record<Slot, string> = { weapon: '兵器', armor: '衣甲' }
 
 /** 大卡下沿：兵器、衣甲两块木牌（点开挑库里的兵甲），一块令牌（朱漆是出战，旧木是歇着） */
@@ -649,9 +656,14 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
   const worn = slot ? h[slot] : undefined
   const stock = slot ? inStock(slot).filter((id) => id !== worn) : []
   const capped = h.level >= levelCap(h)
+  const trait = heroTrait(h)
+  const skill = CLASSES[h.cls].skill
+  const bonds = heroBonds(h)
+  const bondsOn = activeBonds(team).filter((b) => bonds.includes(b)).length
   return (
     <div className="hb-acts" onClick={(e) => e.stopPropagation()}>
       {picking === 'rank' && <RankCard s={s} h={h} onDone={() => setPicking(null)} />}
+      {picking === 'lore' && <LoreCard s={s} h={h} />}
       {(slot || picking === 'swap') && (
         <div className="hb-pick">
           <h3>{!slot ? `出战的 ${BALANCE.partySize} 人满了，换下谁？` : `挑一件${SLOT_NAME[slot]}`}</h3>
@@ -701,7 +713,45 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
         <i className="bar exp"><i style={{ width: `${Math.min(100, (h.exp / expNeed(h.level)) * 100)}%` }} /></i>
         <em>{!breakthroughCost(h) ? (capped ? '到顶了' : '') : canBreakthrough(s, h) ? '可升座' : capped ? '待升座' : '升座'}</em>
       </button>
+      {/* 本事木匾：绝技（无名好汉是职业技能）和一句说明；点开看技能、绝技、羁绊 */}
+      <button className={`hb-rank hb-art${picking === 'lore' ? ' on' : ''}`} onClick={() => setPicking(picking === 'lore' ? null : 'lore')}>
+        <b>{trait ? trait.name : skill.name}</b>
+        <span className="desc">{trait ? traitDesc(trait) : skill.desc}</span>
+        <em>{bonds.length ? `羁绊 ${bondsOn}/${bonds.length}` : '本事'}</em>
+      </button>
       <p className="hint">出战 {team.length} / {BALANCE.partySize}　点令牌{h.inParty ? '歇着' : '出战'}</p>
+    </div>
+  )
+}
+
+/** 本事的单子：职业技能、绝技，和这位好汉名下的羁绊（凑齐了没有、名单里谁在出战、谁还没上山） */
+function LoreCard({ s, h }: { s: GameState; h: Hero }) {
+  const skill = CLASSES[h.cls].skill
+  const trait = heroTrait(h)
+  const on = activeBonds(party(s))
+  const bonds = heroBonds(h)
+  return (
+    <div className="hb-pick hb-lore">
+      <h3>本事</h3>
+      <dl>
+        <dt>技能<b>{skill.name}</b></dt>
+        <dd>{skill.desc}每 {skill.cooldown} 次出手用一回。</dd>
+        <dt>绝技{trait && <b>{trait.name}</b>}</dt>
+        <dd>{trait ? traitDesc(trait) : '无名好汉没有绝技。名册上的好汉各有一手。'}</dd>
+      </dl>
+      {bonds.map((b) => (
+        <div key={b.id} className={`bond${on.includes(b) ? ' on' : ''}`}>
+          <h4>{b.name}<em>{on.includes(b) ? '已凑齐' : `要 ${b.need} 位一同出战`}</em></h4>
+          <p className="who">
+            {b.heroes.map((id) => {
+              const mate = s.heroes.find((x) => x.who === id)
+              return <span key={id} className={mate ? (mate.inParty ? 'in' : '') : 'away'}>{HEROES.find((d) => d.id === id)?.name}</span>
+            })}
+          </p>
+          <p>{bondText(b)}。{b.desc}</p>
+        </div>
+      ))}
+      {bonds.length > 0 && <p className="legend">红字正在出战，淡字还没上山。</p>}
     </div>
   )
 }
@@ -763,11 +813,12 @@ function ForgeList({ s }: { s: GameState }) {
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
 /** 路线站点圆钮里放哪个图标（都是这一轮新画的）；奇遇写一个问号 */
-const STOP_ICON: Record<TileKind, IconName> = { gate: 'camp', foe: 'gate', boss: 'gate', chest: 'stone', spring: 'ration', event: 'event', me: 'camp' }
-
-/** 路线图上沿一条 S 形小路摆的几个站点（百分比坐标），从山门出发、到头目为止 */
-const ROUTE_STOPS: [number, number][] = [[30, 86], [62, 72], [36, 56], [66, 40], [40, 24], [64, 10]]
-const ROUTE_PATH = 'M30 86 C 50 84, 70 80, 62 72 S 28 62, 36 56 S 74 46, 66 40 S 34 30, 40 24 S 66 16, 64 10'
+/** 路线图上六处去处的位置：横向中心、底边、宽度，都是占画面的百分比。照每张画里那条小路摆在路边，从起程到头目 */
+const ROUTE_STOPS: Record<string, [number, number, number][]> = {
+  backhill: [[33, 92, 19], [46, 79, 20], [36, 64, 14], [62, 62, 20], [58, 47, 17], [48, 37, 44]],
+  valley: [[53, 95, 19], [27, 82, 20], [33, 60, 18], [18, 71, 14], [47, 49, 19], [60, 38, 46]],
+  altar: [[49, 95, 19], [26, 81, 20], [62, 58, 18], [36, 46, 14], [62, 39, 19], [58, 22, 46]],
+}
 
 /** 这一章地图里实际有什么：一路上的敌人、宝箱、奇遇、村落，最后是头目。只摆地图里真有的 */
 function routeKinds(id: string): TileKind[] {
@@ -782,7 +833,18 @@ function routeKinds(id: string): TileKind[] {
   if (has('h')) out.push('spring')
   if (foes && out.length < 5) out.push('foe')
   out.push('boss')
-  return out.slice(0, ROUTE_STOPS.length)
+  return out.slice(0, 6)
+}
+
+/** 去处挂的小木匾：敌人和头目写这一章里真有的名字 */
+function stopName(id: string, kind: TileKind, nth: number): string {
+  const m = MAPS[id]
+  if (kind === 'boss') return MONSTERS[m.legend[m.boss][0]].name
+  if (kind === 'foe') {
+    const foes = Object.keys(m.legend).filter((ch) => ch !== m.boss)
+    return MONSTERS[m.legend[foes[nth % foes.length]][0]].name
+  }
+  return ({ gate: '起程', chest: '财物', spring: '村落', event: '奇遇' } as Partial<Record<TileKind, string>>)[kind] ?? ''
 }
 
 function GateTab({ s }: { s: GameState }) {
@@ -794,6 +856,7 @@ function GateTab({ s }: { s: GameState }) {
   const m = MAPS[pick]
   const open = mapUnlocked(s, pick)
   const n = MAP_ORDER.indexOf(pick)
+  const kinds = routeKinds(pick)
   return (
     <div className="u3-gate">
       <div className="chapters">
@@ -810,17 +873,22 @@ function GateTab({ s }: { s: GameState }) {
             )
           })}
         </div>
-        <div className={`route ${open ? '' : 'locked'}`} style={{ backgroundImage: `url(${ROUTE_IMAGE[pick]})` }}>
-          <svg className="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden><path d={ROUTE_PATH} /></svg>
-          {routeKinds(pick).map((k, i) => {
-            const kinds = routeKinds(pick)
-            const [x, y] = ROUTE_STOPS[i === kinds.length - 1 ? ROUTE_STOPS.length - 1 : i]
-            return (
-              <span key={i} className={`stop s-${k}`} style={{ left: `${x}%`, top: `${y}%` }}>
-                {k === 'event' ? <b>？</b> : <Icon name={STOP_ICON[k]} />}
-              </span>
-            )
-          })}
+        {/* 一幅挂轴：水墨山水里一条小路，路边摆着一处处去处 */}
+        <div className={`route${open ? '' : ' locked'}`}>
+          <div className="paint">
+            <div className="land" style={{ backgroundImage: `url(${ROUTE_IMAGE[pick]})` }}>
+              {open && kinds.map((k, i) => {
+                const [x, y, w] = ROUTE_STOPS[pick][i === kinds.length - 1 ? 5 : i]
+                return (
+                  <span key={i} className={`stop s-${k}`} style={{ left: `${x}%`, bottom: `${100 - y}%`, width: `${w}%` }}>
+                    <img src={ROUTE_SPRITE[k === 'boss' ? `boss-${pick}` : k]} alt="" draggable={false} />
+                    <em>{stopName(pick, k, kinds.slice(0, i).filter((x) => x === 'foe').length)}</em>
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+          {!open && <b className="fog">前路未明</b>}
         </div>
       </div>
       <div className="brief">
@@ -828,6 +896,7 @@ function GateTab({ s }: { s: GameState }) {
         <p>{open ? m.desc : `需先打通${MAPS[m.requires!].name}。`}</p>
         <div className="kv">
           <span>出战</span><b className={party(s).length ? '' : 'bad'}>{party(s).length} 人</b>
+          {activeBonds(party(s)).length > 0 && <><span>羁绊</span><b>{activeBonds(party(s)).map((b) => b.name).join('、')}</b></>}
           <span>干粮</span><b>携带 {r} / 库存 {Math.floor(s.res.ration)}</b>
         </div>
         <input
@@ -848,6 +917,70 @@ function GateTab({ s }: { s: GameState }) {
 // ---------- 出征 ----------
 
 const TILE_KIND: Record<string, TileKind> = { c: 'chest', h: 'spring', e: 'event' }
+const AHEAD: [number, number, string][] = [[0, -1, '北'], [1, 0, '东'], [0, 1, '南'], [-1, 0, '西']]
+
+/** 有几成把握，说成人话 */
+function oddsWord(p: number): [string, string] {
+  if (p >= 0.95) return ['十拿九稳', 'good']
+  if (p >= 0.7) return ['七八成把握', 'good']
+  if (p >= 0.45) return ['五五开', 'warn']
+  if (p >= 0.2) return ['凶多吉少', 'bad']
+  return ['有去无回', 'bad']
+}
+
+/** 一格里的敌人写成一行：同名的并在一起，后排、头目各标一笔 */
+function foeLine(foes: { name: string; back: boolean; boss: boolean }[]) {
+  const groups: { name: string; back: boolean; boss: boolean; n: number }[] = []
+  for (const f of foes) {
+    const g = groups.find((x) => x.name === f.name && x.back === f.back)
+    if (g) g.n++
+    else groups.push({ ...f, n: 1 })
+  }
+  return groups.map((g) => (
+    <span key={`${g.name}${g.back}`} className={g.boss ? 'boss' : ''}>
+      {g.name}{g.n > 1 && ` ×${g.n}`}{g.back && <small>后排</small>}
+    </span>
+  ))
+}
+
+/** 行军图：一张宣纸，探到的地方画出山石树木，走得通的格子连成黄土小道，没探到的地方是雾 */
+function MarchMap({ s, onStep }: { s: GameState; onStep: (dx: number, dy: number) => void }) {
+  const e = s.expedition!
+  const map = MAPS[e.mapId]
+  const [w, h] = [map.grid[0].length, map.grid.length]
+  const cells = map.grid.flatMap((row, y) => [...row].map((ch, x) => ({ ch, x, y, k: key(x, y) })))
+  const seen = cells.filter((c) => e.seen[c.k])
+  const open = new Set(seen.filter((c) => c.ch !== '#').map((c) => c.k))
+  // 相邻两个走得通的格子之间连一笔；孤零零的一格点一个点
+  const road = seen.filter((c) => c.ch !== '#').map(({ x, y }) =>
+    `M${x + 0.5} ${y + 0.5}h0.001` + (open.has(key(x + 1, y)) ? `M${x + 0.5} ${y + 0.5}h1` : '') + (open.has(key(x, y + 1)) ? `M${x + 0.5} ${y + 0.5}v1` : '')).join('')
+  const fog = cells.filter((c) => !e.seen[c.k]).map(({ x, y }) => `<rect x='${x - 0.05}' y='${y - 0.05}' width='1.1' height='1.1'/>`).join('')
+  const mask = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'><filter id='b' x='-10%' y='-10%' width='120%' height='120%'><feGaussianBlur stdDeviation='0.16'/></filter><g filter='url(#b)'>${fog}</g></svg>`)}")`
+  const lead = party(s).find((x) => x.hp > 0) ?? party(s)[0]
+  const at = (x: number, y: number) => ({ left: `${((x + 0.5) / w) * 100}%`, top: `${((y + 1) / h) * 100}%`, width: `${100 / w}%`, zIndex: 2 + y })
+  return (
+    <div className="march">
+      <div className="map" style={{ aspectRatio: `${w} / ${h}` }}>
+        <svg className="road" viewBox={`0 0 ${w} ${h}`} aria-hidden>
+          <filter id="road-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="0.16" /></filter>
+          <g filter="url(#road-rough)"><path className="edge" d={road} /><path d={road} /></g>
+        </svg>
+        {seen.map(({ ch, x, y, k }) => {
+          if (ch === '#') return <img key={k} className="wall" src={wallSprite(map.id, x, y)} style={at(x, y)} alt="" draggable={false} />
+          const cleared = e.cleared[k]
+          const foe = map.legend[ch] && !cleared
+          const kind: TileKind | null = foe ? (ch === map.boss ? 'boss' : 'foe') : ch === 'S' ? 'gate' : cleared ? null : TILE_KIND[ch] ?? null
+          return kind && <img key={k} className={`mark m-${kind}`} src={ROUTE_SPRITE[kind === 'boss' ? `boss-${map.id}` : kind]} style={at(x, y)} alt="" draggable={false} />
+        })}
+        <i className="haze" style={{ backgroundImage: `linear-gradient(#c9b68ecc, #b9a57acc), url(${MAP_IMAGE[map.id]})`, maskImage: mask, WebkitMaskImage: mask }} />
+        {([[0, -1], [1, 0], [0, 1], [-1, 0]] as const).filter(([dx, dy]) => (map.grid[e.y + dy]?.[e.x + dx] ?? '#') !== '#').map(([dx, dy]) => (
+          <i key={`${dx},${dy}`} className="step" style={at(e.x + dx, e.y + dy)} onClick={() => onStep(dx, dy)} />
+        ))}
+        <span className="me" style={at(e.x, e.y)}><Face id={heroDef(lead)?.id ?? lead.cls} /></span>
+      </div>
+    </div>
+  )
+}
 
 function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: BattleView) => void; locked: boolean }) {
   const e = s.expedition!
@@ -876,7 +1009,18 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const w = map.grid[0].length
+  // 紧挨着的敌人先掂量一下：是谁、站前排还是后排；有探子房再报几成把握
+  const hpKey = team.map((h) => h.hp).join(',')
+  const known = s.buildings.scouts > 0
+  const ahead = useMemo(
+    () => AHEAD.flatMap(([dx, dy, dir]) => {
+      const sc = scout(s, e.x + dx, e.y + dy, known ? 24 : 0)
+      return sc ? [{ dir, sc }] : []
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [e.mapId, e.x, e.y, e.steps, hpKey, known],
+  )
+
   return (
     <>
       <header className="exphead" style={{ backgroundImage: `linear-gradient(#0a0e18b0, #0a0e18f0), url(${MAP_IMAGE[map.id]})` }}>
@@ -887,27 +1031,23 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
         </div>
       </header>
       <main className="scroll">
-        <div className="map" style={{ gridTemplateColumns: `repeat(${w}, 1fr)` }}>
-          {map.grid.flatMap((row, y) => [...row].map((ch, x) => {
-            const k = key(x, y)
-            const here = e.x === x && e.y === y
-            const near = Math.abs(e.x - x) + Math.abs(e.y - y) === 1
-            if (!e.seen[k]) return <div key={k} className="tile fog" />
-            const tex = { backgroundImage: `url(${tileTexture(ch === '#', x, y)})` }
-            if (ch === '#') return <div key={k} className="tile wall"><i className="tex" style={{ ...tex, filter: MAP_TINT[map.id] }} /></div>
-            const cleared = e.cleared[k]
-            const foe = map.legend[ch] && !cleared
-            const kind: TileKind | null = foe ? (ch === map.boss ? 'boss' : 'foe') : ch === 'S' ? 'gate' : cleared ? null : TILE_KIND[ch] ?? null
-            return (
-              <div key={k} className={`tile floor ${near ? 'near' : ''} ${here ? 'here' : ''}`} onClick={near ? () => go(x - e.x, y - e.y) : undefined}>
-                <i className="tex" style={{ ...tex, filter: MAP_TINT[map.id] }} />
-                {kind && <TileMark kind={kind} />}
-                {here && <TileMark kind="me" />}
-              </div>
-            )
-          }))}
-        </div>
+        <MarchMap s={s} onStep={go} />
 
+        {ahead.length > 0 && (
+          <div className="scoutbox">
+            {ahead.map(({ dir, sc }) => {
+              const [word, cls] = oddsWord(sc.odds)
+              return (
+                <p key={dir}>
+                  <b>{dir}面</b>
+                  <span className="foes">{foeLine(sc.foes)}</span>
+                  <em className={known ? cls : 'dim'}>{known ? word : '虚实不明'}</em>
+                </p>
+              )
+            })}
+            {!known && <small>建了探子房，才探得出有几成把握。</small>}
+          </div>
+        )}
         <div className="team">
           {team.map((h) => {
             const max = heroStats(h).hp
@@ -924,7 +1064,7 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
         </div>
         {found && (
           <div key={e.steps} className="found">
-            <TileMark kind={found.kind} />
+            <img src={ROUTE_SPRITE[found.kind]} alt="" draggable={false} />
             <p>{found.text}</p>
           </div>
         )}
@@ -955,13 +1095,22 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
 /**
  * 敌人站位：[横向中心 %, 离场景底部 %, 缩放]。前排放前一半（向上取整），后排在后面、小一点，和前排错开半格
  */
-function foeSlots(n: number): [number, number, number][] {
-  const front = Math.ceil(n / 2)
-  const back = n - front
+function foeSlots(foes: BattleUnit[]): [number, number, number][] {
+  const n = foes.length
   const row = (k: number, y: number, s: number, shift: number) =>
     Array.from({ length: k }, (_, i) => [((i + 1) / (k + 1)) * 100 + shift, y, s] as [number, number, number])
+  const back = foes.filter((u) => u.row === 'back').length
+  // 真有后排的敌人：前排的站前面，后排的站后面
+  if (back) {
+    const front = n - back
+    const [f, b] = [row(front, 3, 1, 0), row(back, 36, 0.78, back < front ? 0 : 16)]
+    let [fi, bi] = [0, 0]
+    return foes.map((u) => (u.row === 'back' ? b[bi++] : f[fi++]))
+  }
+  // 全是前排：人多了就摆成两排，只为不挤
   if (n <= 3) return row(n, 4, 1, 0)
-  return [...row(front, 3, 1, 0), ...row(back, 30, 0.78, back < front ? 0 : 8)]
+  const front = Math.ceil(n / 2)
+  return [...row(front, 3, 1, 0), ...row(n - front, 36, 0.78, n - front < front ? 0 : 16)]
 }
 
 function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose: () => void }) {
@@ -990,14 +1139,18 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 
   const foes = result.units.filter((u) => u.side === 1)
   const allies = result.units.filter((u) => u.side === 0)
-  const slots = foeSlots(foes.length)
+  const slots = foeSlots(foes)
 
   /** 这一步里这个单位的状态：出手 / 挨打 / 飘字 */
   const beat = (idx: number) => {
     const hit = last?.hits.find((h) => h.target === idx)
     const acting = !done && last?.actor === idx
     const anim = `${acting ? (last?.skill ? 'cast' : 'lunge') : ''} ${hit && hit.amount > 0 ? 'hurt' : ''}`
-    const pop = hit && <b key={step} className={`pop ${hit.amount < 0 ? 'good' : 'bad'}`}>{hit.amount < 0 ? `+${-hit.amount}` : `-${hit.amount}`}</b>
+    const pop = hit && (
+      <b key={step} className={`pop ${hit.dodge ? 'miss' : hit.amount < 0 ? 'good' : 'bad'}${hit.crit ? ' crit' : ''}`}>
+        {hit.dodge ? '闪' : hit.amount < 0 ? `+${-hit.amount}` : `-${hit.amount}`}
+      </b>
+    )
     return { anim, pop, k: acting ? `a${step}` : hit ? `h${step}` : 'idle', acting }
   }
   const hpBar = (u: (typeof result.units)[number]) => (
