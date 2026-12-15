@@ -15,6 +15,7 @@ describe('全景里可点的地点', () => {
     const s = newGame(1)
     expect(sceneSpots(s)).toEqual([])
     s.res.wood = 100
+    Object.assign(s.res, { grain: 20, stone: 5 })
     seizeCamp(s)
     const plans = () => sceneSpots(s).filter((p) => p.state === 'plan').map((p) => p.spot)
     expect(plans()).toEqual(['hut1'])

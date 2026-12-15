@@ -764,3 +764,11 @@ button.chapter { border-width: 8px 10px; border-image: var(--u4-card) 40 48 fill
 .herotile .seal.sore { left: 4px; right: auto; top: 30px; color: #fff; background: #8a1f14; border-color: #3a0904; }
 .council p.bad { color: #ff9c86; font-weight: 700; }
 .council p.warn { color: #e0b86a; }
+
+/* ---- 剪径结果：山上的人各是什么脸色 ---- */
+.sways { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.sways li { display: flex; gap: 8px; align-items: baseline; }
+.sways li b { min-width: 3.2em; }
+.sways li.plus { color: #d9c48a; }
+.sways li.minus { color: #ff9c86; }
+.sways li span { opacity: 0.75; font-size: 13px; }

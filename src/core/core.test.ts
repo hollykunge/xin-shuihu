@@ -57,12 +57,13 @@ function winRate(allies: UnitInit[], enemies: string[], n = 200): number {
 }
 
 describe('营地', () => {
-  it('夺寨前不产出，火并要花木材', () => {
+  it('立寨前不产出，立寨要花钱粮：柴进给的盘缠不够', () => {
     const s = newGame()
     expect(seizeCamp(s)).toBe(false)
-    s.res.wood = 5
+    s.res.grain = 20
+    s.res.stone = 5
     expect(seizeCamp(s)).toBe(true)
-    expect(s.res.wood).toBe(0)
+    expect(s.res.stone).toBe(0)
   })
 
   it('建筑按前置解锁，草庐越建越贵', () => {

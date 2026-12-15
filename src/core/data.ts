@@ -47,7 +47,6 @@ export const BALANCE = {
   springHeal: 0.5,
   /** 离线收益上限（秒） */
   offlineCap: 3600,
-  manualWood: 1,
   /** 每个境界可升的层数 */
   levelsPerRealm: 5,
   /** 每高一个境界，基础属性与技能威力的加成 */
@@ -760,6 +759,26 @@ export const MAPS: Record<string, MapDef> = {
 }
 /** 出征的去处，照原著的先后：三打祝家庄、高唐州、三山聚义打青州 */
 export const MAP_ORDER = ['altar', 'valley', 'backhill']
+
+/** 剪径和商路（规则见 waylay.ts） */
+export const WAYLAY = {
+  /** 劫完一趟，路上要清静这么多秒才有下一拨 */
+  rest: 15,
+  /** 讲数只收这么多成 */
+  tollCut: 0.4,
+  /** 商路：讲数成了、放了行涨；劫了客商落 */
+  tradeToll: 2,
+  tradePass: 1,
+  tradeForce: -3,
+  tradeTrick: -1,
+  tradeMax: 100,
+  /** 商路每一点，每秒进账这么多钱帛（买路钱） */
+  tradeIncome: 0.002,
+  /** 好汉看不惯，一回落这么多人心；看得惯只涨 like，而且涨不过 likeCap：小恩小惠买不来归心 */
+  taste: 2,
+  like: 1,
+  likeCap: 60,
+}
 
 /** 人心：每位好汉对寨主服不服（0~100），规则见 loyalty.ts */
 export const LOYALTY = {

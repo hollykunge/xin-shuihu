@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { canRecruitHero, heroesInReach, isAway, maxHeroes, migrateSave, newGame, party, recruit, seatsTaken, seizeCamp, tick, toggleParty } from './camp'
-import { HEROES, LOYALTY, MAPS, MONSTERS, SAGA_HEROES } from './data'
+import { canRecruitHero, heroesInReach, isAway, maxHeroes, migrateSave, newGame, party, recruit, seatsTaken, seizeCamp, startLoyalty, tick, toggleParty } from './camp'
+import { HEROES, LOYALTY, MAPS, MONSTERS, SAGA_HEROES, WAYLAY } from './data'
 import { ROAD_EVENTS } from './events'
 import { chooseRoad, mapFoes, mapUnlocked, move, scout, startExpedition } from './explore'
 import { CAMPAIGNS, defenders, fightRaid, heatTick, pendingCampaign, raidInfo, scoutRaid } from './raid'
-import { agenda, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
+import { acceptArc, agenda, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './loyalty'
 import { chooseVisitor, currentVisitor, storyTick } from './story'
+import { blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay } from './waylay'
 import type { GameState } from './types'
 
 const has = (s: GameState, id: string) => s.heroes.some((h) => h.who === id)
@@ -34,7 +35,7 @@ function drill(s: GameState, level: number) {
 /** 火并之后的新山寨 */
 function start(): GameState {
   const s = newGame(5)
-  s.res.wood = 5
+  Object.assign(s.res, { grain: 20, stone: 5 })
   seizeCamp(s)
   rich(s)
   return s
@@ -108,16 +109,16 @@ describe('上山', () => {
     expect(currentVisitor(s)!.options.map((o) => o.label)).toEqual(['留下，坐第四把交椅', '要他纳投名状', '送五十两银子，请他另投别处'])
   })
 
-  it('林冲三条路：痛快留下人心高些；要投名状得一担财物、他心里记着；送客全山寒心，他还会再来', () => {
+  it('林冲三条路：痛快留下人心高些；要投名状引出杨志、他心里记着；送客全山寒心，他还会再来', () => {
     const at = () => { const s = upTo('zhugui'); tick(s, 90); storyTick(s, 1); return s }
     const a = at()
     expect(chooseVisitor(a, 0)).toContain('效死力')
     expect(hero(a, 'linchong').loyalty).toBe(45)
     const b = at()
-    const stone = b.res.stone
-    expect(chooseVisitor(b, 1)).toContain('杨志')
+    expect(chooseVisitor(b, 1)).toContain('青记')
     expect(hero(b, 'linchong').loyalty).toBe(25)
-    expect(b.res.stone).toBe(stone + 20)
+    // 那挑担的汉子还在山下：下一趟下山撞见的就是他
+    expect(meet(b)?.id).toBe('yangzhi')
     const c = at()
     const before = c.heroes.map((h) => h.loyalty)
     chooseVisitor(c, 2)
@@ -466,5 +467,122 @@ describe('人心', () => {
     heatTick(t, 400)
     expect(fightRaid(t)!.win).toBe(true)
     expect(hero(t, 'chaogai').loyalty).toBe(before + LOYALTY.repel)
+  })
+})
+
+describe('剪径', () => {
+  /** 掷到想要的结果为止：换种子重来 */
+  const until = (make: () => GameState, how: 'force' | 'trick' | 'toll' | 'pass', ok: boolean) => {
+    for (let seed = 1; seed < 400; seed++) {
+      const s = make()
+      s.seed = seed
+      const r = resolveWaylay(s, how)!
+      if (r.ok === ok) return { s, r }
+    }
+    throw new Error('掷不出来')
+  }
+  // 头一趟下山必成，所以这里都当作不是头一趟
+  const facing = (s: GameState, id: string) => { s.waylay = id; s.waylayCd = 0; s.waylays ||= 1; return s }
+
+  it('开场：盘缠不够立寨，头一趟下山是好下手的粮车；立寨前不用等，立寨后路上要清静一阵', () => {
+    const s = newGame(5)
+    expect(seizeCamp(s)).toBe(false)
+    expect(meet(s)?.id).toBe('grain')
+    expect(lead(s, 'force').name).toBe('杜迁')
+    expect(blocked(s, currentMark(s)!, 'trick')).toContain('酒店')
+    expect(odds(s, currentMark(s)!, 'force')).toBeCloseTo(0.7)
+    const { s: won, r } = until(() => facing(newGame(5), 'grain'), 'force', true)
+    expect(r.roll!.die + r.roll!.mod).toBeGreaterThanOrEqual(r.roll!.dc)
+    expect(won.res.grain).toBe(15 + 16)
+    // 头一趟不叫人空手回去：哪颗种子都成
+    for (let seed = 1; seed < 40; seed++) { const n = newGame(seed); meet(n); expect(resolveWaylay(n, 'force')!.ok).toBe(true) }
+    expect(won.waylay).toBeNull()
+    expect(canWaylay(won)).toBe(true)
+    const t = facing(start(), 'grain')
+    resolveWaylay(t, 'pass')
+    expect(canWaylay(t)).toBe(false)
+    tick(t, WAYLAY.rest)
+    expect(canWaylay(t)).toBe(true)
+  })
+
+  it('四种做法：硬劫全拿、涨风声、伤商路；讲数只收四成、养商路；放行什么也不拿；没成就空手', () => {
+    const base = () => facing(start(), 'silk')
+    const f = until(base, 'force', true)
+    expect(f.r.loot).toEqual(lootOf(base(), MARKS.find((m) => m.id === 'silk')!))
+    expect(f.s.heat).toBe(3)
+    const lose = until(base, 'force', false)
+    expect(lose.r.loot).toEqual({})
+    const withTrade = () => { const s = base(); s.trade = 10; return s }
+    expect(until(withTrade, 'force', true).s.trade).toBe(10 + WAYLAY.tradeForce)
+    const toll = until(withTrade, 'toll', true)
+    expect(toll.r.loot.stone).toBe(Math.round(lootOf(withTrade(), MARKS.find((m) => m.id === 'silk')!).stone! * WAYLAY.tollCut))
+    expect(toll.s.trade).toBe(10 + WAYLAY.tradeToll)
+    expect(toll.s.heat).toBe(0)
+    const p = base()
+    const r = resolveWaylay(p, 'pass')!
+    expect(r.roll).toBeUndefined()
+    expect(p.trade).toBe(WAYLAY.tradePass)
+    // 官差不同强人讲数
+    expect(blocked(facing(start(), 'tax'), MARKS.find((m) => m.id === 'tax')!, 'toll')).toBeTruthy()
+  })
+
+  it('带队的人本事越大把握越大；商路日日有买路钱，商路旺了阔客多、油水厚', () => {
+    const s = upTo('linchong')
+    expect(lead(s, 'force').name).toBe('林冲')
+    expect(lead(upTo('qixing'), 'trick').name).toBe('吴用')
+    const silk = MARKS.find((m) => m.id === 'silk')!
+    expect(odds(s, silk, 'force')).toBeGreaterThan(odds(start(), silk, 'force'))
+    s.trade = 50
+    const stone = s.res.stone
+    tick(s, 100)
+    expect(s.res.stone - stone).toBeGreaterThanOrEqual(50 * WAYLAY.tradeIncome * 100 - 0.001)
+    const poor = start()
+    expect(lootOf(s, silk).stone!).toBeGreaterThan(lootOf(poor, silk).stone!)
+  })
+
+  it('好汉各有脾气：劫穷人林冲看不惯，放过去晁盖敬你；有油水不敢动刘唐嫌你；劫官差阮小七叫好', () => {
+    const s = upTo('qixing')
+    const lv = (id: string) => hero(s, id).loyalty
+    let lin = lv('linchong'); let chao = lv('chaogai')
+    facing(s, 'refugees')
+    const robbed = until(() => JSON.parse(JSON.stringify(s)) as GameState, 'force', true)
+    expect(hero(robbed.s, 'linchong').loyalty).toBe(lin - WAYLAY.taste)
+    expect(robbed.r.sways.find((w) => w.name === '林冲')?.why).toContain('穷人')
+    resolveWaylay(s, 'pass')
+    expect(lv('chaogai')).toBe(chao + WAYLAY.like)
+    expect(lv('linchong')).toBe(lin)
+    facing(s, 'silk')
+    const liu = lv('liutang')
+    resolveWaylay(s, 'pass')
+    expect(lv('liutang')).toBe(liu - WAYLAY.taste)
+    facing(s, 'tax')
+    const q = until(() => JSON.parse(JSON.stringify(s)) as GameState, 'force', true)
+    expect(hero(q.s, 'ruanxiaoqi').loyalty).toBe(lv('ruanxiaoqi') + WAYLAY.like)
+    // 小恩小惠买不来归心：人心过了这条线，看得惯也不再涨
+    hero(s, 'ruanxiaoqi').loyalty = WAYLAY.likeCap
+    expect(until(() => JSON.parse(JSON.stringify(s)) as GameState, 'force', true).r.sways.some((w) => w.name === '阮小七')).toBe(false)
+    expect(q.s.heat).toBe(Math.min(100, s.heat + 12))
+    void lin; void chao; lin = 0; chao = 0
+  })
+
+  it('杨志只路过一回：劝得住就留下（林冲不乐意）；夺了担子结仇，三山聚义他不来；放他走，日后上山先向着你', () => {
+    const at = () => facing(upTo('linchong'), 'yangzhi')
+    const stay = until(at, 'toll', true)
+    expect(hero(stay.s, 'yangzhi').loyalty).toBe(40)
+    expect(stay.r.sways[0]).toMatchObject({ name: '林冲', n: -4 })
+    const gone = until(at, 'toll', false)
+    expect(gone.s.heroes.some((h) => h.who === 'yangzhi')).toBe(false)
+    expect(gone.s.saga['met:yangzhi']).toBeTruthy()
+    const foe = until(at, 'force', true).s
+    expect(foe.saga['foe:yangzhi']).toBe(1)
+    const friend = at()
+    resolveWaylay(friend, 'pass')
+    for (const [s, there, loyal] of [[foe, false, 0], [friend, true, 15]] as const) {
+      const a = ARCS.find((x) => x.id === 'sanshan')!
+      const before = HEROES.find((d) => d.id === 'yangzhi')!
+      acceptArc(s, a)
+      expect(s.heroes.some((h) => h.who === 'yangzhi')).toBe(there)
+      if (there) expect(hero(s, 'yangzhi').loyalty).toBe(startLoyalty(before) + loyal)
+    }
   })
 })

@@ -1,7 +1,7 @@
 // 主线：好汉什么时候出现、怎么上山，照原著的回目来。
 // 六种上山的路数：随寨（开局就在）、打下一处归附、阵前擒将、路上撞见（见 events.ts 的 join）、派人去请（差事）、走投无路来投。
 // 还没做出地图的那些回目（清风寨、江州、大名府……）里的好汉不在这里，暂时仍旧「闻名来投」。
-import { addHeat, gain, isAway, joinHero, party, say, sway } from './camp'
+import { addHeat, isAway, joinHero, party, say, sway } from './camp'
 import { LOYALTY } from './data'
 import { coup } from './loyalty'
 import { HEROES, MAPS, SAGA_HEROES, WANTED } from './data'
@@ -72,12 +72,12 @@ export const ARCS: Arc[] = [
         },
       },
       {
-        label: '要他纳投名状', hint: '林冲上山　人心 25　得一担财物',
+        label: '要他纳投名状', hint: '林冲上山　人心 25　引出一个挑担的汉子',
         run: () => {
           acceptArc(s, arc('linchong'))
           here(s, 'linchong')!.loyalty = 25
-          gain(s, { stone: 20 })
-          return '"既要入伙，三日内下山杀一个人，把头献上来，这叫投名状。"\n\n头两日没有人过。第三日来了个挑担的大汉，脸上老大一块青记，和林冲在山下斗了四五十合，不分胜败。那人叫杨志。你留他，他不肯，要回东京去谋复职。\n\n担子留下了。林冲也留下了，只是从那天起，他看你的眼神是冷的。'
+          mark(s, 'due:yangzhi')
+          return '"既要入伙，三日内下山杀一个人，把头献上来，这叫投名状。"\n\n头两日没有人过。第三日来了个挑担的大汉，脸上老大一块青记，和林冲在山下斗了四五十合，不分胜败。\n\n你在高处看得清楚，叫住了两人。那汉子还在山下歇着，等你下去说话。\n\n林冲留下了，只是从那天起，他看你的眼神是冷的。'
         },
       },
       {
@@ -218,8 +218,10 @@ export function acceptArc(s: GameState, a: Arc) {
   let heat = 0
   for (const id of a.heroes) {
     const d = HEROES.find((x) => x.id === id)
-    if (!d || here(s, id)) continue
+    // 结过仇的不来；结过善缘的，上山时心里先向着你几分
+    if (!d || here(s, id) || s.saga[`foe:${id}`]) continue
     joinHero(s, d, d.cls, false)
+    if (s.saga[`friend:${id}`]) sway([here(s, id)!], 15)
     heat += WANTED[id]?.heat ?? 0
   }
   heat = a.heat ?? heat

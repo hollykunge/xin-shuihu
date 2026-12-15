@@ -1,5 +1,5 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BONDS, LOYALTY, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
+import { BALANCE, BONDS, LOYALTY, WAYLAY, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
 import type { Attrs, BondDef, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats, TraitDef } from './types'
 
 export const SAVE_VERSION = 4
@@ -12,7 +12,7 @@ export function newGame(seed = 1): GameState {
     seed,
     time: 0,
     seized: false,
-    res: { wood: 0, grain: 15, iron: 0, stone: 0, ration: 0, core: 0 },
+    res: { wood: 0, grain: 15, iron: 0, stone: 3, ration: 0, core: 0 },
     buildings: zeros(Object.keys(BUILDINGS) as BuildingId[]),
     population: 0,
     jobs: zeros(JOB_ORDER),
@@ -22,7 +22,7 @@ export function newGame(seed = 1): GameState {
     items: {},
     mapsCleared: {},
     expedition: null,
-    log: ['政和年间，奸臣当道。你叫王伦，是个落第的秀才，人称白衣秀士。考不中，又吃了官司，同杜迁两个一路逃进了梁山泊。眼下只有一间草棚，一把柴刀。'],
+    log: ['政和年间，奸臣当道。你叫王伦，是个落第的秀才，人称白衣秀士。考不中，又吃了官司，同杜迁两个投奔沧州柴大官人。柴进留你们住了几日，送了盘缠。你们一路来到梁山泊，眼下只有一间草棚，两口朴刀。'],
     lastSaved: 0,
     chronicle: [],
     storyQueue: [],
@@ -42,6 +42,10 @@ export function newGame(seed = 1): GameState {
     campaign: 0,
     unrest: null,
     coup: null,
+    waylay: null,
+    waylayCd: 0,
+    waylays: 0,
+    trade: 0,
     fameTimer: FAME.firstHeroSeconds,
   }
 }
@@ -72,12 +76,8 @@ export function formatRes(res: Res): string {
 
 // ---------- 起步 ----------
 
-export function gatherWood(s: GameState) {
-  s.res.wood += BALANCE.manualWood
-}
-
-/** 立寨要用的柴：砍够了，才搭得起头一座草厅 */
-export const SEIZE_COST: Res = { wood: 5 }
+/** 立寨的本钱：柴进送的盘缠不够，要下山做一两票，才置办得起旗号、搭得起草厅 */
+export const SEIZE_COST: Res = { grain: 20, stone: 5 }
 
 export function seizeCamp(s: GameState): boolean {
   if (s.seized || !canAfford(s, SEIZE_COST)) return false
@@ -112,6 +112,10 @@ export function migrateSave(s: GameState & { lampLit?: boolean }) {
   s.marches ??= {}
   s.campaign ??= 0
   s.unrest ??= null
+  s.waylay ??= null
+  s.waylayCd ??= 0
+  s.waylays ??= 0
+  s.trade ??= 0
   s.coup ??= null
   for (const h of s.heroes) h.loyalty ??= LOYALTY.plain
   if (s.version === 3) {
@@ -294,6 +298,9 @@ export function tick(s: GameState, dt: number) {
     }
     // 下山办差事的人在路上（办成了由 saga.ts 的 sagaTick 记一笔）
     for (const e of s.errands) e.left -= step
+    // 剪径之后路上要清静一阵；商路的买路钱
+    if (s.waylayCd > 0) s.waylayCd = Math.max(0, s.waylayCd - step)
+    if (s.trade > 0) s.res.stone += s.trade * WAYLAY.tradeIncome * step
   }
 }
 

@@ -297,6 +297,12 @@ export interface GameState {
   marches: Record<string, number>
   /** 下一路有名有姓的官兵是第几路 */
   campaign: number
+  /** 剪径：眼下撞见的是谁（MARKS 的 id）；路上还要清静多少秒；一共下山几趟 */
+  waylay: string | null
+  waylayCd: number
+  waylays: number
+  /** 商路 0~100：讲数、放行养出来的信誉，客商肯走梁山脚下，日日有买路钱 */
+  trade: number
   /** 有人坐不住了：是谁、还有多少秒就动手；snap 是他开始坐不住那一刻的存档，火并之后从这里醒过来 */
   unrest: { hero: number; left: number; snap: string } | null
   /** 火并了：动手的人的名字。此时游戏停在这里，只能「惊醒」 */

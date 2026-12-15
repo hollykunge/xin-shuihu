@@ -6,7 +6,7 @@ import {
   assign, breakthrough, breakthroughCost, build, buildingCost, buildingVisible, canAfford, canBreakthrough, canBuild, canEquip,
   canForge, cookRation, equip, expNeed, grainPerRation, heroAttrs,
   heroFame, itemCost, itemSpecReady, jobBoost, nextBuildingName, specNeed, specReady,
-  forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked, levelCap,
+  forge, formatRes, heroDef, heroStats, idlePop, isStarving, jobUnlocked, levelCap,
   isAway, party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
 } from './core/camp'
 import {
@@ -20,6 +20,7 @@ import {
 import type { RoadOption } from './core/events'
 import { bribe, bribeCost, canBribe, defenders, fightRaid, forts, heatLevel, heatTick, pendingCampaign, raidInfo, raidKeyMissing, raidLoss, scoutRaid, warnSeconds } from './core/raid'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './core/loyalty'
+import { APPROACHES, APPROACH_NAME, blocked, canWaylay, currentMark, lead, lootOf, meet, odds, resolveWaylay, tradeRate, type WaylayResult } from './core/waylay'
 import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, openErrands, startErrand } from './core/saga'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
@@ -57,6 +58,7 @@ export default function App() {
   const [enter, setEnter] = useState<'enter-r' | 'enter-l' | ''>('')
   const [battle, setBattle] = useState<BattleView | null>(null)
   const [visiting, setVisiting] = useState(false)
+  const [waylaying, setWaylaying] = useState(false)
   const [chronicle, setChronicle] = useState(false)
   const [heatOpen, setHeatOpen] = useState(false)
   /** 官兵还在路上时点开来看 */
@@ -122,7 +124,7 @@ export default function App() {
             </div>
           ) : <ResBar s={s} />}
           <main key={tab} className={`scroll ${enter}${tab === 'camp' ? ' camp' : ''}`}>
-            {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onRaid={() => setRaidOpen(true)} onGo={setTab} />}
+            {tab === 'camp' && <CampTab s={s} onWaylay={() => setWaylaying(true)} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onRaid={() => setRaidOpen(true)} onGo={setTab} />}
             {tab === 'build' && <BuildTab s={s} start={buildStart} />}
             {tab === 'heroes' && <HeroesTab s={s} />}
             {tab === 'gate' && <GateTab s={s} />}
@@ -143,6 +145,7 @@ export default function App() {
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
       {chronicle && <ChronicleOverlay s={s} onClose={() => setChronicle(false)} />}
       {visiting && <VisitorOverlay s={s} onClose={() => setVisiting(false)} />}
+      {waylaying && <WaylayOverlay s={s} onClose={() => setWaylaying(false)} />}
       {beat && !battle && !visiting && (
         <StoryCard key={beat.id} art={beat.art} kicker="山寨志" title={beat.title} text={beat.text}>
           <button className="accent big" onClick={() => act(dismissStory)}>继续</button>
@@ -514,7 +517,7 @@ const specMasters = (spec: SpecId) => HEROES.filter((d) => d.spec === spec).slic
 
 // ---------- 山寨 ----------
 
-function CampTab({ s, onVisit, onChronicle, onRaid, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onRaid: () => void; onGo: (t: Go) => void }) {
+function CampTab({ s, onWaylay, onVisit, onChronicle, onRaid, onGo }: { s: GameState; onWaylay: () => void; onVisit: () => void; onChronicle: () => void; onRaid: () => void; onGo: (t: Go) => void }) {
   const [place, setPlace] = useState<string | null>(null)
   const camera = useRef<CampCamera | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -567,7 +570,10 @@ function CampTab({ s, onVisit, onChronicle, onRaid, onGo }: { s: GameState; onVi
           <Council s={s} />
           <Log s={s} lines={3} />
           <div className="row">
-            <button className="big" onClick={() => act(gatherWood)}>砍柴</button>
+            <button className="big" disabled={!s.waylay && !canWaylay(s)} onClick={() => { if (!s.waylay) act(meet); onWaylay() }}>
+              {s.waylay ? '山下有人过路' : '下山剪径'}
+              {!s.waylay && s.waylayCd > 0 ? <small>路上清静　{clock(s.waylayCd)}</small> : s.trade > 0 ? <small>商路 {Math.round(s.trade)}　买路钱 +{(tradeRate(s) * 60).toFixed(1)}/分</small> : null}
+            </button>
             {!s.seized && (
               <button className="big accent" disabled={!canAfford(s, SEIZE_COST)} onClick={() => act(seizeCamp)}>
                 插旗立寨<small>{formatRes(SEIZE_COST)}</small>
@@ -1947,6 +1953,59 @@ function StoryCard({ art, kicker, title, text, note, extra, children }: { art: s
       </div>
       <footer className="pad">{children}</footer>
     </div>
+  )
+}
+
+/** 剪径：撞见一拨过路人，四种做法各看得到几成把握；选完掷骰，看结果和山上人的脸色 */
+function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
+  const m = currentMark(s)
+  const [shown] = useState(m)
+  const [res, setRes] = useState<WaylayResult | null>(null)
+  useEffect(() => {
+    if (!shown) onClose()
+  }, [shown, onClose])
+  if (!shown) return null
+  if (res) {
+    const r = res.roll
+    const got = formatRes(res.loot)
+    const note = [
+      r && `${r.who}　掷出 ${r.die} + ${r.mod} = ${r.die + r.mod}，要过 ${r.dc}　${res.ok ? '成了' : '没成'}`,
+      got && `得 ${got}`,
+      res.heat > 0 && `风声 +${res.heat}`,
+      res.trade !== 0 && `商路 ${res.trade > 0 ? '+' : '−'}${Math.abs(res.trade)}`,
+    ].filter(Boolean).join('　')
+    return (
+      <StoryCard art="camp" kicker={`剪径 · ${APPROACH_NAME[res.how]}`} title={shown.name} text={res.text} note={note}
+        extra={res.sways.length > 0 && (
+          <ul className="sways">
+            {res.sways.map((w, i) => <li key={i} className={w.n > 0 ? 'plus' : 'minus'}><b>{w.name}</b>人心 {w.n > 0 ? '+' : '−'}{Math.abs(w.n)}<span>{w.why}</span></li>)}
+          </ul>
+        )}>
+        <button className="accent big" onClick={onClose}>回山</button>
+      </StoryCard>
+    )
+  }
+  const loot = formatRes(lootOf(s, shown))
+  return (
+    <StoryCard art="camp" kicker="剪径" title={shown.name} text={shown.text} note={`油水　${loot}`}>
+      {APPROACHES.map((how, i) => {
+        const no = blocked(s, shown, how)
+        const who = lead(s, how)
+        const yz = shown.id === 'yangzhi'
+        const label = yz ? { force: '夺他的担子', trick: '智取', toll: '请上山吃酒，劝他入伙', pass: '让开路，送他一程' }[how] : APPROACH_NAME[how]
+        const hint = no ?? (how === 'pass' ? (yz ? '结个善缘' : '不动手，不结仇') : `${who.name}${how === 'toll' ? '出面' : '带队'}　${Math.round(odds(s, shown, how) * 100)}% 把握${how === 'toll' && !yz ? '　只收四成' : ''}`)
+        return (
+          <button key={how} className={i === 0 ? 'accent' : ''} disabled={!!no} onClick={() => {
+            const r = act((g) => resolveWaylay(g, how))
+            if (!r) onClose()
+            else setRes(r)
+          }}>
+            {label}<small>{hint}</small>
+          </button>
+        )
+      })}
+      <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>先回山上看看</button>
+    </StoryCard>
   )
 }
 

@@ -2,13 +2,14 @@
 // 它只调用和界面相同的核心函数，不作弊改数值（寻路时会无视迷雾）。
 import { simulateBattle } from './battle'
 import {
-  breakthrough, build, canBreakthrough, canBuild, canEquip, canForge, cookRation, equip, forge, gatherWood, heroSkill,
+  breakthrough, build, canBreakthrough, canBuild, canEquip, canForge, cookRation, equip, forge, heroSkill,
   heroStats, isAway, newGame, party, recruit, seizeCamp, tick,
 } from './camp'
 import { BALANCE, CLASSES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER } from './data'
 import { cellAt, chooseRoad, currentRoad, findStart, key, mapFoes, mapUnlocked, move, returnHome, roadBlocked, roadChance, roadVisible, startExpedition, tileAt } from './explore'
 import { canGift, gift, loyaltyTick, wake } from './loyalty'
 import { fightRaid, heatTick } from './raid'
+import { blocked, canWaylay, MARKS, odds, resolveWaylay, meet, type Approach } from './waylay'
 import { makeRng } from './rng'
 import { acceptArc, errandBlocked, errandCrew, nextArc, openErrands, sagaTick, startErrand } from './saga'
 import type { BuildingId, GameState, Hero, JobId, MapDef, Slot } from './types'
@@ -239,13 +240,13 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
     elapsed++
     tick(s, 1)
     if (!s.seized) {
-      gatherWood(s)
+      waylay(s)
       if (seizeCamp(s)) mark('夺寨')
       // 夺寨前游戏时间不走，这里手动计时
       if (!s.seized) s.time++
       continue
     }
-    if (s.jobs.woodcutter < 2) gatherWood(s)
+    waylay(s)
     followSaga(s)
     heatTick(s, 1)
     // 人心：不服的人有钱就赏；真闹到火并，醒过来接着玩，记一笔
@@ -300,4 +301,18 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
   }
 
   return { milestones, expeditions, wipes, raids, coups, seconds: Math.round(s.time), finished: !!s.mapsCleared[lastMap], state: s }
+}
+
+/** 剪径：有路就下山。把握过半就硬劫（穷人不劫），不然讲数，再不然放行 */
+function waylay(s: GameState) {
+  if (!s.waylay && canWaylay(s)) meet(s)
+  if (!s.waylay) return
+  const tryHow = (how: Approach, min: number) => {
+    const cur = MARKS.find((x) => x.id === s.waylay) ?? null
+    if (!cur) return how === 'toll' || how === 'pass' ? !!resolveWaylay(s, how) : false
+    if (blocked(s, cur, how) || odds(s, cur, how) < min) return false
+    if (cur.poor && how !== 'toll' && how !== 'pass') return false
+    return !!resolveWaylay(s, how)
+  }
+  if (!tryHow('trick', 0.6) && !tryHow('force', 0.5) && !tryHow('toll', 0.3)) resolveWaylay(s, 'pass')
 }
