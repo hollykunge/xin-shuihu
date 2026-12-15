@@ -5,6 +5,8 @@
   原文件在 art-src/fonts/（随仓库提交，来自 github.com/lxgw/LxgwWenKai/releases）。标题、按钮、人名、木匾上的大字。
 扫 src/ 下所有 .ts/.tsx 和 index.html 里出现的字，加上 ASCII、常用全角标点。
 游戏里加了新文字后重跑：python art-src/font_subset.py
+宋体原文件不在默认位置时（比如在 Mac 上），用环境变量指过去：GAME_SERIF_TTF=/路径/NotoSerifSC-VariableFont_wght.ttf
+要装 fonttools 和 brotli（出 woff2 用）。
 """
 import glob
 import os
@@ -15,7 +17,7 @@ from fontTools import subset
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'src', 'assets', 'fonts')
 FONTS = {
-    'game-serif.woff2': r'C:\Windows\Fonts\NotoSerifSC-VF.ttf',
+    'game-serif.woff2': os.environ.get('GAME_SERIF_TTF') or r'C:\Windows\Fonts\NotoSerifSC-VF.ttf',
     'game-kai.woff2': os.path.join(ROOT, 'art-src', 'fonts', 'LXGWWenKai-Regular.ttf'),
     'game-kai-medium.woff2': os.path.join(ROOT, 'art-src', 'fonts', 'LXGWWenKai-Medium.ttf'),
 }

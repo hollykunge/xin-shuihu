@@ -38,7 +38,8 @@ export const CAMP_ART = Object.fromEntries(SEASON_LIST.map((k) => [k, CAMP])) as
 export const CAMP_NIGHT = Object.fromEntries(SEASON_LIST.map((k) => [k, undefined])) as Record<Season, CampArt | undefined>
 /** 全景的宽高比（宽 / 高）：横版 2048×1134 */
 export const CAMP_ASPECT = 2048 / 1134
-export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar }
+/** 出征各处的背景；raid 是守寨，就在自家山上 */
+export const MAP_IMAGE: Record<string, string> = { backhill: bgBackhill, valley: bgValley, altar: bgAltar, raid: camp }
 
 const named = (files: Record<string, string>, prefix: string) =>
   Object.fromEntries(Object.entries(files).map(([k, v]) => [k.slice(k.lastIndexOf(prefix) + prefix.length, -5), v]))
@@ -136,6 +137,10 @@ export const SPRITES: Record<string, SpriteDef> = {
   // 禁军和州里的官军同一身打扮，先用同一张立绘
   garrison: { src: SG.puppet, size: 40 },
   archer: { src: SG.ghost, size: 38 },
+  // 来剿寨的官兵还没有自己的立绘，先用官军、禁军的；领头的画大一些
+  militia: { src: SG.ghost, size: 33 },
+  drill: { src: SG.puppet, size: 44 },
+  marshal: { src: SG.puppet, size: 48 },
   cultist: { src: SG.cultist, size: 38 },
   guardian: { src: SG.guardian, size: 45 },
   envoy: { src: SG.envoy, size: 45 },
@@ -143,6 +148,14 @@ export const SPRITES: Record<string, SpriteDef> = {
   warden: { src: SG.warden, size: 37 },
   acolyte: { src: SG.acolyte, size: 35 },
   keeper: { src: SG.keeper, size: 46 },
+  // 青州的兵马和几路有名有姓的官兵，先借现成的官军画
+  rider: { src: SG.ghost, size: 38 },
+  pikeman: { src: SG.puppet, size: 40 },
+  huyan: { src: HERO_BODY.huyanzhuo ?? SG.puppet, size: 48, flip: !!HERO_BODY.huyanzhuo },
+  huyan1: { src: HERO_BODY.huyanzhuo ?? SG.puppet, size: 46, flip: !!HERO_BODY.huyanzhuo },
+  chain: { src: SG.puppet, size: 42 },
+  hetao: { src: SG.puppet, size: 40 },
+  huangan: { src: SG.puppet, size: 44 },
 }
 
 /** 立绘：名册里还没画立绘的好汉，先用他职业的立绘 */

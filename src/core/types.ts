@@ -212,6 +212,8 @@ export interface Hero {
   armor?: string
   relic?: string
   inParty: boolean
+  /** 人不在山上（公孙胜回乡探母）：不能出战、不能守寨，等人去请 */
+  away?: boolean
 }
 
 export interface Expedition {
@@ -233,6 +235,17 @@ export interface Expedition {
   met?: string[]
   /** 这一趟得到的宝物，回了寨才算数。鸣金撤退丢不了，全军覆没就没了 */
   relics?: string[]
+}
+
+/** 一路来剿寨的官兵 */
+export interface Raid {
+  /** 哪一路：1 县里的土兵，2 州府团练，3 朝廷大军 */
+  tier: 1 | 2 | 3
+  /** 有名有姓的一路（见 raid.ts 的 CAMPAIGNS）；不填就是寻常的官兵 */
+  who?: string
+  /** 发兵时山寨打下了几处地方，越多来的人越硬 */
+  stage: number
+  eta: number
 }
 
 export interface GameState {
@@ -266,6 +279,22 @@ export interface GameState {
   /** 来客留下的景物 */
   landmarks: { tree?: true; stele?: true }
   tribute: number
+  /** 风声 0~100：带案的好汉上山、打下州府、和官军动手都会涨，平时慢慢平息。紧了官兵就来（见 raid.ts） */
+  heat: number
+  /** 风声紧时官府点兵的倒计时（秒，风声越紧走得越快） */
+  raidTimer: number
+  /** 正在路上的官兵；eta 是还有几秒到山门，到 0 就兵临城下，等玩家应对 */
+  raid: Raid | null
+  /** 打退过几回官兵 */
+  repelled: number
+  /** 主线记事：上山的一幕、办成的差事、打退的哪一路官兵，值是办成时的游戏秒数（见 saga.ts） */
+  saga: Record<string, number>
+  /** 正在办的差事：谁去的、还要多少秒 */
+  errands: { id: string; hero: number; left: number }[]
+  /** 各处出征过几趟 */
+  marches: Record<string, number>
+  /** 下一路有名有姓的官兵是第几路 */
+  campaign: number
   /** 下一位好汉闻名来投的倒计时（秒，名望越高走得越快） */
   fameTimer: number
   /** 玩家自己题的旗字（一到两个字），写在主城左上角的圆旗上；没题过就是空 */

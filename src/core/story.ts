@@ -1,7 +1,8 @@
 // 叙事：山寨志（里程碑剧情）与来客（带选择的小事件）。
 // 只读写存档，不依赖界面；机器人和节奏测试不调用这里，所以不影响数值节奏。
-import { addExp, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, popCap, say } from './camp'
-import { BUILDINGS, CLASSES, FAME, HEROES, SPECS, TRAITS, traitDesc } from './data'
+import { addExp, addHeat, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, seatsTaken, popCap, say } from './camp'
+import { BUILDINGS, CLASSES, FAME, HEAT, HEROES, SPECS, TRAITS, traitDesc, WANTED } from './data'
+import { acceptArc, ARCS, declineArc, nextArc, sagaTick, type Arc } from './saga'
 import type { GameState, HeroDef, Res } from './types'
 
 export interface Beat {
@@ -80,6 +81,11 @@ export const BEATS: Beat[] = [
     text: '山门立起来了，金沙滩上泊了一排渡船。站在门楼上往外看，八百里水泊，芦花白了一片。\n\n渔户们说，桃花山的强人又下山了，这回抢的是桃花村刘太公的女儿。好汉们紧了紧腰带，说去看看。',
   },
   {
+    id: 'raid', title: '退敌', art: 'gate',
+    when: (s) => s.repelled >= 1,
+    text: '官兵退下去的时候，金沙滩上丢了一地的草鞋。\n\n寨里的人站在山门上看着，没人出声。大家都明白，头一回是县里，下一回是州里，再往后，就是东京了。\n\n有个小喽啰问你怕不怕。你说怕。可山下那些交不起租的人也怕，他们连个能守的门都没有。',
+  },
+  {
     id: 'realm', title: '交椅', art: 'hall',
     when: (s) => s.heroes.some((h) => h.realm >= 1),
     text: '聚义厅里添了一把交椅。按官府的说法，这叫啸聚山林，罪加一等。\n\n可坐上交椅的那位好汉，摸着扶手半天没说话。他说他在外头闯了十几年，挨过板子，坐过牢，从没有人给他搬过一把椅子。',
@@ -90,9 +96,9 @@ export const BEATS: Beat[] = [
     text: '寨里有了第一个在山上出生的孩子。满月那天，大家凑了一桌酒。\n\n席上有人问你，将来世道太平了，这寨子怎么办。你想了很久，说，等天下有了公道，就不用寨墙了。满桌的人都笑，笑着笑着，没人说话了。',
   },
   {
-    id: 'backhill', title: '桃花村', art: 'backhill',
-    when: (s) => !!s.mapsCleared.backhill,
-    text: '刘太公摆了一桌酒，女儿躲在屏风后头偷看。\n\n周通被押进来的时候，脸上还青着。他梗着脖子说："同是落草，凭什么你们是好汉，我们是强人？"你想了想，说："你抢的是种地的。"\n\n他低头不语。桃花山的喽啰里愿意种地的，你都收下了；剩下的，给了三天干粮，让他们自谋生路。',
+    id: 'altar', title: '盘陀路', art: 'altar',
+    when: (s) => !!s.mapsCleared.altar,
+    text: '祝家庄的粮米，装了三天的船。\n\n头一回进庄时，给你们指过路的那位老人，你叫人送去一包金帛。他不肯收，只说庄上人家都是种地的，求不要惊动。你传下令去：每家留一石米。\n\n回山的路上石秀说，盘陀路其实不难走，见了白杨树转弯就是。\n\n难的是头两回，没有人告诉你。',
   },
   {
     id: 'valley', title: '枯井', art: 'valley',
@@ -100,9 +106,9 @@ export const BEATS: Beat[] = [
     text: '柴进被吊上来的时候，十个指甲全掀了，怀里还揣着一卷丹书铁券。他家祖上是后周的皇族，那是太祖皇帝亲赐的免死牌。\n\n"这东西救不了我，"他苦笑，"高廉连看都没看。"\n\n你派人送他回沧州养伤。临走他说，往后江湖上有谁走投无路，他就让人往梁山泊指路。',
   },
   {
-    id: 'altar', title: '诏书', art: 'altar',
-    when: (s) => !!s.mapsCleared.altar,
-    text: '打下祝家庄的第七天，山下酒店来报：东京来了一位太尉，带着御酒和诏书，要见寨主。\n\n诏书写得很好看：赦免前罪，许以官职，命你率众改过自新，为国效力。\n\n你回到山上的时候天快黑了。孩子们在寨墙下追着跑，田里的麦子刚抽穗，铁匠铺的炉火映红了半条街。\n\n朝廷的官好不好当，你说了不算。但这座寨子里的人今晚吃什么、明天种什么，你说了算。\n\n你把诏书收进匣子，没说接，也没说不接。',
+    id: 'backhill', title: '青州', art: 'backhill',
+    when: (s) => !!s.mapsCleared.backhill,
+    text: '二龙山的宝珠寺一把火烧了，桃花山、白虎山的寨子也拆了，三山的钱粮人马装了几十辆车，往梁山泊去。\n\n路过桃花村，刘太公还认得鲁智深，远远地作了个揖，没敢过来。\n\n鲁智深走在最前头，扛着禅杖。有人问他，做了半辈子和尚，哪座山住得最久。\n\n"哪座也不久，"他说，"这一座，洒家不走了。"',
   },
   {
     id: 'flag', title: '替天行道', art: 'flag',
@@ -215,8 +221,8 @@ export const VISITORS: Visitor[] = [
     when: (s) => s.buildings.array >= 1,
     text: '来人在山下酒店里坐了半天，酒喝了三角，才亮出腰牌：济州府的缉捕使臣。他身后跟着二十个做公的，眼睛一直往水泊里瞟。\n\n"新立的山寨？不错。每年孝敬十五贯，府里的公文就晚到几天。"',
     options: [
-      { label: '给钱', cost: { stone: 15 }, hint: '买一年太平', run: (s) => { s.tribute++; return '使臣收了钱，在簿子上记了一笔。你瞥见那一页上，这一带的山寨名字划掉了一多半。公文晚到过几天，你没问。' } },
-      { label: '不给', run: () => '使臣并不动怒，只是笑了笑，在簿子上记了点什么。"不急。济州的知府换得快，总有一位要来收的。"' },
+      { label: '给钱', cost: { stone: 15 }, hint: `风声 −${HEAT.tribute}`, run: (s) => { s.tribute++; addHeat(s, -HEAT.tribute); return '使臣收了钱，在簿子上记了一笔。你瞥见那一页上，这一带的山寨名字划掉了一多半。公文晚到过几天，你没问。' } },
+      { label: '不给', hint: `风声 +${HEAT.refuse}`, run: (s) => { addHeat(s, HEAT.refuse); return '使臣并不动怒，只是笑了笑，在簿子上记了点什么。"不急。济州的知府换得快，总有一位要来收的。"' } },
     ],
   },
   {
@@ -256,6 +262,7 @@ export function famousCandidates(s: GameState): HeroDef[] {
 function heroVisitor(d: HeroDef): Visitor {
   const ta = d.female ? '她' : '他'
   const spec = SPECS[d.spec]
+  const wanted = WANTED[d.id]
   return {
     id: HERO_VISITOR + d.id,
     title: `${d.nick}${d.name}闻名来投`,
@@ -265,14 +272,36 @@ function heroVisitor(d: HeroDef): Visitor {
 
 ${ta}在山下酒店里坐了半日，听人说了不少梁山泊的事，这才放了响箭。"久闻寨主大名，特来入伙。"
 
-${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spec.post}。${TRAITS[d.id] ? `\n\n绝技「${TRAITS[d.id].name}」：${traitDesc(TRAITS[d.id])}` : ''}`,
+${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spec.post}。${TRAITS[d.id] ? `\n\n绝技「${TRAITS[d.id].name}」：${traitDesc(TRAITS[d.id])}` : ''}${wanted ? `\n\n只是有一件：${ta}${wanted.why}。收下${ta}，官府早晚听到风声。` : ''}`,
     options: [
       {
-        label: '请上山入伙', hint: '不花钱，要有空着的交椅',
-        can: (s) => s.heroes.length < maxHeroes(s) && !s.heroes.some((h) => h.who === d.id),
+        label: '请上山入伙', hint: wanted ? `风声 +${wanted.heat}　要有空着的交椅` : '身上没有案子，要有空着的交椅',
+        can: (s) => seatsTaken(s) < maxHeroes(s) && !s.heroes.some((h) => h.who === d.id),
         run: (s) => { joinHero(s, d, d.cls); return `聚义厅里摆了酒。${d.name}向众人唱了个大喏，坐了一把交椅。` },
       },
       { label: '婉拒', run: () => `${d.name}没说什么，拱了拱手，坐船走了。往后要请${ta}，得自己派人去。` },
+    ],
+  }
+}
+
+// ---------- 主线里的一幕 ----------
+
+const ARC_VISITOR = 'arc:'
+
+/** 主线的一幕也走来客那张卡：随寨、归附、擒将的只有一个按钮；走投无路来投的可以不收 */
+function arcVisitor(a: Arc): Visitor {
+  const names = a.heroes.map((id) => HEROES.find((d) => d.id === id)?.name ?? id)
+  const heat = a.heat ?? a.heroes.reduce((n, id) => n + (WANTED[id]?.heat ?? 0), 0)
+  const hint = [names.length ? `${names.join('、')}上山` : '', heat ? `风声 +${heat}` : ''].filter(Boolean).join('　')
+  return {
+    id: ARC_VISITOR + a.id,
+    title: a.title,
+    art: a.heroes[0] ? HERO_VISITOR + a.heroes[0] : 'hero:gongsunsheng',
+    when: () => true,
+    text: a.text,
+    options: [
+      { label: a.ok ?? '收下', ...(hint ? { hint } : {}), run: (s) => { acceptArc(s, a); return a.after } },
+      ...(a.optional ? [{ label: '眼下不收', run: (s: GameState) => { declineArc(s, a); return '你叫人送了些盘缠，请他们在山下酒店先住下。过些日子，他们还会再来问。' } }] : []),
     ],
   }
 }
@@ -296,13 +325,25 @@ const eligible = (s: GameState) => VISITORS.filter((v) => v.when(s) && !(v.once 
 /** 每秒调用：推进剧情与来客 */
 export function storyTick(s: GameState, dt: number) {
   checkStory(s)
-  if (!s.seized || s.visitor) return
+  sagaTick(s)
+  if (!s.seized) return
+  // 主线的一幕到了时候就上演，排在别的来客前头（山门外等着的人先请到一边，过一会儿再来）；队伍在山下时先等着
+  if (!s.expedition && !s.visitor?.startsWith(ARC_VISITOR)) {
+    const a = nextArc(s)
+    if (a) {
+      if (s.visitor) s.visitorTimer = 60
+      s.visitor = ARC_VISITOR + a.id
+      say(s, `山寨里有事要你拿主意：${a.title}。`)
+      return
+    }
+  }
+  if (s.visitor) return
   // 好汉闻名来投：名望越高、有筵宴厅，来得越勤；没空的交椅就先不来
   if (has(s, 'hall')) {
     s.fameTimer -= dt * (1 + fame(s) / 40 * FAME.heroPer40) * (has(s, 'feast') ? 1.5 : 1)
     if (s.fameTimer <= 0) {
       const d = famousCandidates(s)[0]
-      if (d && s.heroes.length < maxHeroes(s)) {
+      if (d && seatsTaken(s) < maxHeroes(s)) {
         s.fameTimer = FAME.heroSeconds
         s.visitor = HERO_VISITOR + d.id
         say(s, `山下酒店来报：${d.nick}${d.name}闻名来投。`)
@@ -326,6 +367,10 @@ export function storyTick(s: GameState, dt: number) {
 }
 
 export function currentVisitor(s: GameState): Visitor | null {
+  if (s.visitor?.startsWith(ARC_VISITOR)) {
+    const a = ARCS.find((x) => ARC_VISITOR + x.id === s.visitor)
+    return a ? arcVisitor(a) : null
+  }
   if (s.visitor?.startsWith(HERO_VISITOR)) {
     const d = HEROES.find((x) => HERO_VISITOR + x.id === s.visitor)
     return d ? heroVisitor(d) : null

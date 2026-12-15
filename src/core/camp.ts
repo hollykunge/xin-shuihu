@@ -1,8 +1,8 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BONDS, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, TRAITS } from './data'
+import { BALANCE, BONDS, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
 import type { Attrs, BondDef, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats, TraitDef } from './types'
 
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 const zeros = <K extends string>(keys: K[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>
 
@@ -32,6 +32,14 @@ export function newGame(seed = 1): GameState {
     visitorSeen: {},
     landmarks: {},
     tribute: 0,
+    heat: 0,
+    raidTimer: HEAT.muster,
+    raid: null,
+    repelled: 0,
+    saga: {},
+    errands: [],
+    marches: {},
+    campaign: 0,
     fameTimer: FAME.firstHeroSeconds,
   }
 }
@@ -91,6 +99,36 @@ export function migrateSave(s: GameState & { lampLit?: boolean }) {
     s.fameTimer ??= FAME.firstHeroSeconds
     s.version = 3
   }
+  // 加入风声之前的存档：从平静开始，已经在山上的好汉不追究
+  s.heat ??= 0
+  s.raidTimer ??= HEAT.muster
+  s.raid ??= null
+  s.repelled ??= 0
+  // 主线照原著重排之前的存档：头一张图和第三张图对调了（桃花山那张成了青州，祝家庄排到最前）
+  s.saga ??= {}
+  s.errands ??= []
+  s.marches ??= {}
+  s.campaign ??= 0
+  if (s.version === 3) {
+    const swap = (id: string) => (id === 'backhill' ? 'altar' : id === 'altar' ? 'backhill' : id)
+    s.mapsCleared = Object.fromEntries(Object.entries(s.mapsCleared).map(([k, v]) => [swap(k), v]))
+    s.chronicle = s.chronicle?.map(swap)
+    s.storyQueue = s.storyQueue?.map(swap)
+    if (s.expedition) {
+      // 路上的队伍叫回来，带的干粮还给伙房
+      s.res.ration += s.expedition.ration
+      s.expedition = null
+      for (const h of s.heroes) h.hp = heroStats(h).hp
+    }
+    s.version = 4
+  }
+}
+
+// ---------- 风声 ----------
+
+/** 走漏风声（n 为负就是压下去），封在 0~100 */
+export function addHeat(s: GameState, n: number) {
+  s.heat = Math.min(100, Math.max(0, s.heat + n))
 }
 
 // ---------- 名望与专精 ----------
@@ -122,6 +160,7 @@ export function fame(s: GameState): number {
   for (const id of Object.keys(s.buildings) as BuildingId[]) f += (BUILDINGS[id]?.fame ?? 0) * s.buildings[id]
   for (const id of Object.keys(s.mapsCleared)) f += FAME.map[id] ?? 0
   for (const h of s.heroes) f += heroFame(h) * FAME.heroShare
+  f += Math.min(FAME.repelMax, s.repelled * FAME.repel)
   if (has(s, 'scribe')) f *= 1.2
   return Math.floor(f)
 }
@@ -129,6 +168,11 @@ export function fame(s: GameState): number {
 /** 好汉名额：聚义厅里的交椅，每座关、寨再添几把 */
 export function maxHeroes(s: GameState): number {
   return BALANCE.maxHeroes + s.buildings.pass + s.buildings.stockade * 3 + s.buildings.naval * 2
+}
+
+/** 占了几把交椅：照回目上山的好汉（见 saga.ts）是自家弟兄，不占请人的名额 */
+export function seatsTaken(s: GameState): number {
+  return s.heroes.filter((h) => !h.who || !SAGA_HEROES.has(h.who)).length
 }
 
 // ---------- 建筑 ----------
@@ -243,6 +287,8 @@ export function tick(s: GameState, dt: number) {
     } else {
       s.arrival = 0
     }
+    // 下山办差事的人在路上（办成了由 saga.ts 的 sagaTick 记一笔）
+    for (const e of s.errands) e.left -= step
   }
 }
 
@@ -412,7 +458,7 @@ const scaled = (base: Res, k: number): Res => {
   return out
 }
 /** 请人上山的花费：寨里人越多越贵；有印信房少两成半 */
-const recruitScale = (s: GameState) => Math.pow(1.3, s.heroes.length) * (has(s, 'seal') ? 0.75 : 1)
+const recruitScale = (s: GameState) => Math.pow(1.3, seatsTaken(s)) * (has(s, 'seal') ? 0.75 : 1)
 
 /** 招一位无名好汉的花费 */
 export function recruitCost(s: GameState, cls: ClassId): Res {
@@ -425,30 +471,30 @@ export function heroCost(s: GameState, d: HeroDef): Res {
 }
 
 export function canRecruit(s: GameState, cls: ClassId): boolean {
-  return s.buildings.hall > 0 && s.heroes.length < maxHeroes(s) && canAfford(s, recruitCost(s, cls))
+  return s.buildings.hall > 0 && seatsTaken(s) < maxHeroes(s) && canAfford(s, recruitCost(s, cls))
 }
 
 /** 名望够了、还没上山的名册好汉，声望高的在前 */
 export function heroesInReach(s: GameState): HeroDef[] {
   const here = new Set(s.heroes.map((h) => h.who))
   const f = fame(s)
-  return HEROES.filter((d) => !here.has(d.id) && d.fame <= f).sort((a, b) => b.fame - a.fame)
+  return HEROES.filter((d) => !here.has(d.id) && !SAGA_HEROES.has(d.id) && d.fame <= f).sort((a, b) => b.fame - a.fame)
 }
 
 /** 名望还不够、请不来的名册好汉，按声望从低到高 */
 export function heroesOutOfReach(s: GameState): HeroDef[] {
   const here = new Set(s.heroes.map((h) => h.who))
   const f = fame(s)
-  return HEROES.filter((d) => !here.has(d.id) && d.fame > f).sort((a, b) => a.fame - b.fame)
+  return HEROES.filter((d) => !here.has(d.id) && !SAGA_HEROES.has(d.id) && d.fame > f).sort((a, b) => a.fame - b.fame)
 }
 
 export function canRecruitHero(s: GameState, id: string): boolean {
   const d = HEROES.find((x) => x.id === id)
-  return !!d && s.buildings.hall > 0 && s.heroes.length < maxHeroes(s) && heroesInReach(s).includes(d) && canAfford(s, heroCost(s, d))
+  return !!d && s.buildings.hall > 0 && seatsTaken(s) < maxHeroes(s) && heroesInReach(s).includes(d) && canAfford(s, heroCost(s, d))
 }
 
-/** 好汉上山入伙（不管花费），返回新好汉 */
-export function joinHero(s: GameState, d: HeroDef | null, cls: ClassId): Hero {
+/** 好汉上山入伙（不管花费），返回新好汉。身上带案的会走漏风声；wanted 为假时不算（主线里的一幕自己算风声） */
+export function joinHero(s: GameState, d: HeroDef | null, cls: ClassId, wanted = true): Hero {
   const used = new Set(s.heroes.map((h) => h.name))
   const name = d?.name ?? HERO_NAMES.find((n) => !used.has(n)) ?? `好汉${s.nextHeroId}`
   const hero: Hero = { id: s.nextHeroId++, name, who: d?.id, cls: d?.cls ?? cls, level: 1, realm: 0, exp: 0, hp: 0, inParty: false }
@@ -456,6 +502,11 @@ export function joinHero(s: GameState, d: HeroDef | null, cls: ClassId): Hero {
   hero.inParty = party(s).length < BALANCE.partySize
   s.heroes.push(hero)
   say(s, d ? `${d.star}${d.nick}${d.name}上山入伙。` : `${name}上山入伙，是个${CLASSES[hero.cls].name}。`)
+  const w = wanted && d && WANTED[d.id]
+  if (w) {
+    addHeat(s, w.heat)
+    say(s, `${d.name}${w.why}。官府听到了风声（风声 +${w.heat}）。`)
+  }
   return hero
 }
 
@@ -482,9 +533,14 @@ export function party(s: GameState): Hero[] {
   return s.heroes.filter((h) => h.inParty)
 }
 
+/** 人不在山上：回乡未归，或者下山办差事去了。不能出战，也不能守寨 */
+export function isAway(s: GameState, h: Hero): boolean {
+  return !!h.away || s.errands.some((e) => e.hero === h.id)
+}
+
 export function toggleParty(s: GameState, heroId: number): boolean {
   const h = s.heroes.find((x) => x.id === heroId)
-  if (!h || s.expedition) return false
+  if (!h || s.expedition || (!h.inParty && isAway(s, h))) return false
   if (!h.inParty && party(s).length >= BALANCE.partySize) return false
   h.inParty = !h.inParty
   return true
@@ -494,7 +550,7 @@ export function toggleParty(s: GameState, heroId: number): boolean {
 export function swapParty(s: GameState, inId: number, outId: number): boolean {
   const a = s.heroes.find((x) => x.id === inId)
   const b = s.heroes.find((x) => x.id === outId)
-  if (!a || !b || s.expedition || a.inParty || !b.inParty) return false
+  if (!a || !b || s.expedition || a.inParty || !b.inParty || isAway(s, a)) return false
   b.inParty = false
   a.inParty = true
   return true

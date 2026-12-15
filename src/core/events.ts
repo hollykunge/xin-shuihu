@@ -20,6 +20,8 @@ export interface Outcome {
   fight?: 'easy' | 'hard'
   /** 得一件这里的宝物；这里的都拿齐了就折成钱帛 */
   relic?: true
+  /** 这位好汉跟着上山（路上撞见的） */
+  join?: string
 }
 
 export interface RoadOption {
@@ -45,11 +47,24 @@ export interface RoadEvent {
   text: string
   /** 只在这些地图上碰得到，不填就是哪儿都有 */
   maps?: string[]
+  /** 路上撞见的好汉：他还没上山时，这件事头一个碰上；上了山就不再有 */
+  hero?: string
   /** 最后一条一定不花钱、不要人、不用试，保证永远有得选 */
   options: RoadOption[]
 }
 
 export const ROAD_EVENTS: RoadEvent[] = [
+  {
+    id: 'smith', title: '打铁的汉子', maps: ['valley'], hero: 'tanglong',
+    text: '路边一座铁匠铺，一条大汉光着膀子打铁，浑身麻点，三十来斤的铁锤使得像一根灯草。\n\n他看了看你们的兵器，摇头。"这样的枪，碰上铁甲马军，一扎一个白点。"',
+    options: [
+      {
+        label: '请他上山',
+        win: { text: '汉子叫汤隆，延安府知寨的儿子，赌钱输光了家当，流落在此打铁。他祖上是打军器的，传下一样兵器的图样，叫钩镰枪。\n\n"会打，不会使。会使的只有我表哥，东京金枪班的徐宁。"\n\n他熄了炉子，挑起担子，自己往梁山去了。', join: 'tanglong' },
+      },
+      { label: '赶路要紧', win: { text: '汉子也不留，低头接着打铁。走出很远，还听得见锤子的声音。' } },
+    ],
+  },
   {
     id: 'fakeLikui', title: '剪径的黑汉',
     text: '林子里跳出一条黑汉，脸上抹着锅灰，手里两把板斧。"俺乃梁山泊黑旋风！留下买路钱，饶你性命！"\n\n他嗓门很大，两条腿一直在抖。',
@@ -243,7 +258,7 @@ export const ROAD_EVENTS: RoadEvent[] = [
     ],
   },
   {
-    id: 'smith', title: '逃匠',
+    id: 'kiln', title: '逃匠',
     text: '破窑里住着个铁匠，是从东京甲仗库里逃出来的。炉子是用碎砖垒的，火倒很旺。\n\n"我给官家打了二十年甲，"他说，"打好的甲，都卖给了辽人。"',
     options: [
       {

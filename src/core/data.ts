@@ -74,7 +74,7 @@ export const FAME = {
   /** 火并夺寨之后的底子 */
   seized: 5,
   /** 每打通一张图添的名望 */
-  map: { backhill: 10, valley: 15, altar: 20 } as Record<string, number>,
+  map: { altar: 10, valley: 15, backhill: 20 } as Record<string, number>,
   /** 每位好汉把自己声望的几分之一带给山寨 */
   heroShare: 1 / 8,
   /** 名望每高 100，流民来得快一倍 */
@@ -84,7 +84,60 @@ export const FAME = {
   heroSeconds: 360,
   /** 名望每高 40，来投的间隔缩短一倍 */
   heroPer40: 1,
+  /** 每打退一回官兵添的名望，和最多添到多少 */
+  repel: 2,
+  repelMax: 20,
 }
+
+/** 风声与官兵剿寨（规则在 raid.ts） */
+export const HEAT = {
+  /** 三档：过了就分别招来县里的土兵、州府团练、朝廷大军 */
+  steps: [30, 60, 90] as const,
+  /** 每秒平息多少：一分钟落 1 */
+  decay: 1 / 60,
+  /** 风声刚到头一档时，官府点齐兵马要多少秒；风声越紧越快 */
+  muster: 480,
+  /** 从响箭报信到杀到山门的秒数；东西北三家酒店每家、神行驿再各添一些 */
+  warn: 120,
+  warnPerInn: 30,
+  warnRelay: 60,
+  /** 打下州府、庄子时走漏的风声 */
+  map: { altar: 10, valley: 30, backhill: 20 } as Record<string, number>,
+  /** 出征路上和官军动手 */
+  patrol: 8,
+  /** 缉捕使臣：给钱压下去多少，不给涨多少 */
+  tribute: 15,
+  refuse: 5,
+  /** 打点前两路官兵的钱帛（再乘打下的地方数加一），和因此落下去的风声 */
+  /** 有名有姓的那几路官兵不看风声也会来：点兵的快慢至少照这个风声算 */
+  campaign: 40,
+  bribe: [20, 50],
+  bribeDrop: 10,
+  /** 打赢、打输之后落下去的风声 */
+  winDrop: 35,
+  loseDrop: 30,
+  /** 每座关、寨给守寨的人添的攻防 */
+  fortBonus: 0.04,
+  /** 打输了各样钱粮丢几成；每座关、寨少丢一点，最少丢这么多 */
+  loss: [0.2, 0.3, 0.4],
+  lossPerFort: 0.02,
+  lossMin: 0.1,
+}
+
+/** 来剿寨的三路官兵 */
+export const RAID_TIERS: Record<1 | 2 | 3, { name: string; text: string }> = {
+  1: { name: '县里的土兵', text: '县尉点了一队土兵，借了几条渔船，慢慢往水泊里来。领头的不住回头看，像是等着有人叫他回去。' },
+  2: { name: '州府团练', text: '济州府动了真格。领兵的骑在马上，后头的队伍拉出半里地，刀枪都是新磨的。沿路的渔户把船藏进了芦苇里。' },
+  3: { name: '朝廷大军', text: '东京点了将。旌旗从官道一直排到水边，鼓声隔着水泊都听得见。山上的孩子们不闹了，都抬头看着你。' },
+}
+
+/** 剿寨的阵容：先按打下了几处地方（0~3），再按哪一路（土兵、团练、大军） */
+export const RAID_FORCE: string[][][] = [
+  [['militia', 'militia', 'militia'], ['puppet', 'puppet', 'militia', 'ghost'], ['drill', 'puppet', 'puppet', 'ghost']],
+  [['puppet', 'puppet', 'ghost'], ['drill', 'puppet', 'ghost', 'ghost'], ['drill', 'drill', 'puppet', 'ghost', 'ghost']],
+  [['garrison', 'garrison', 'archer'], ['garrison', 'garrison', 'archer', 'archer'], ['marshal', 'garrison', 'archer']],
+  [['garrison', 'garrison', 'archer', 'archer'], ['garrison', 'garrison', 'garrison', 'garrison', 'archer', 'archer'], ['marshal', 'garrison', 'garrison', 'archer', 'archer']],
+]
 
 const B = (id: BuildingId, name: string, group: BuildingDef['group'], desc: string, cost: Res, more: Partial<BuildingDef> = {}): BuildingDef =>
   ({ id, name, group, desc, cost, costScale: 1, max: 1, ...more })
@@ -309,6 +362,56 @@ export const HEROES: HeroDef[] = [
   H('yubaosi', '郁保四', '险道神', '地健星', 'body', 'banner', [140, 85, 40, 30, 15], '身长一丈，腰阔数围，凌州人，惯在曾头市一带劫马。'),
 ]
 
+/**
+ * 身上带着案子的好汉：请他上山，官府就听到风声。朝廷的军官反上山来，闹得最大。
+ * 不在这里的人没有案底（或者案子没人认真追），上山不走漏风声。why 接在名字后面念得通。
+ */
+export const WANTED: Record<string, { heat: number; why: string }> = {
+  // 朝廷军官
+  guansheng: { heat: 35, why: '是蔡太师亲点的将，领着兵来，人却留在了山上' },
+  huyanzhuo: { heat: 35, why: '折了官家的连环马，不敢回京' },
+  qinming: { heat: 28, why: '是青州统制，官军的将领反上山来' },
+  dongping: { heat: 28, why: '杀了东平太守，开城投了梁山' },
+  huarong: { heat: 25, why: '反了清风寨，半路劫了囚车' },
+  xuning: { heat: 22, why: '是御前的金枪班教师，人不见了，东京满城在找' },
+  lingzhen: { heat: 18, why: '是东京甲仗库的炮手，连人带炮都不见了' },
+  // 身上有命案、劫案
+  linchong: { heat: 20, why: '在草料场杀了高太尉的心腹，太尉府指名要他的人头' },
+  wusong: { heat: 20, why: '在孟州杀了张都监满门，官府出三千贯赏钱拿他' },
+  wuyong: { heat: 18, why: '是智取生辰纲的主谋，蔡太师限期要人' },
+  likui: { heat: 18, why: '板斧底下人命不少，江州城里人人认得他' },
+  luzhishen: { heat: 15, why: '打死了镇关西，又坏了高太尉的事' },
+  yangzhi: { heat: 15, why: '丢了生辰纲，大名府行文各处拿他' },
+  liutang: { heat: 15, why: '劫了生辰纲，鬓边那搭朱砂记写在海捕文书上' },
+  gongsunsheng: { heat: 15, why: '劫了生辰纲，画影图形贴到了蓟州' },
+  ruanxiaoer: { heat: 10, why: '劫了生辰纲，又在石碣村打翻了官船' },
+  ruanxiaowu: { heat: 10, why: '劫了生辰纲，又在石碣村打翻了官船' },
+  ruanxiaoqi: { heat: 10, why: '劫了生辰纲，又在石碣村打翻了官船' },
+  baisheng: { heat: 8, why: '是黄泥冈上卖酒的那个，刚从济州大牢里跑出来' },
+  yangxiong: { heat: 10, why: '在翠屏山犯了人命' },
+  shixiu: { heat: 10, why: '在翠屏山犯了人命' },
+  leiheng: { heat: 10, why: '一枷打死了知县相好的白秀英' },
+  xiezhen: { heat: 10, why: '是从登州大牢里劫出来的' },
+  xiebao: { heat: 10, why: '是从登州大牢里劫出来的' },
+  gudasao: { heat: 12, why: '领头劫了登州的牢' },
+  sunxin: { heat: 10, why: '跟着劫了登州的牢' },
+  yuehe: { heat: 6, why: '给劫牢的人开了登州的牢门' },
+  chaijin: { heat: 25, why: '是前朝皇族，这样的人上了梁山，官家睡不着觉' },
+  daizong: { heat: 10, why: '替梁山送过假书信' },
+  xiaorang: { heat: 6, why: '仿过蔡太师的笔迹' },
+  jindajian: { heat: 6, why: '刻过蔡太师的假印' },
+  yanqing: { heat: 8, why: '一箭一个，射死了两个防送公人' },
+  mengkang: { heat: 8, why: '杀了监造花石纲船的提调官' },
+  lijun: { heat: 8, why: '贩私盐，盐官追了他好些年' },
+  zhangheng: { heat: 6, why: '在浔阳江上做没本钱的买卖' },
+  zhuwu: { heat: 8, why: '是少华山的旧头领，华阴县悬着赏' },
+  lvfang: { heat: 5, why: '占过对影山' },
+  guosheng: { heat: 5, why: '占过对影山' },
+  peixuan: { heat: 6, why: '刺配的路上叫人劫了下来' },
+  liyun: { heat: 8, why: '是沂水县都头，丢了要犯，索性也反了' },
+  zhufu: { heat: 6, why: '用药酒麻翻了沂水县的都头和土兵' },
+}
+
 const T = (name: string, kind: TraitDef['kind'], value = 1): TraitDef => ({ name, kind, value })
 
 /**
@@ -464,12 +567,12 @@ const R = (id: string, name: string, slot: ItemDef['slot'], bonus: ItemDef['bonu
 
 /** 有名字的宝物：天下只此一件。在哪里能得到，见各张地图的 treasure */
 const RELICS: ItemDef[] = [
-  // ---- 桃花山 ----
-  R('lvchen', '走水绿沉枪', 'weapon', { atk: 9 }, T('透甲', 'pierce', 0.2), null, '小霸王周通使的枪。枪杆漆成墨绿，漆里像有水在走。他人不怎么样，枪是好枪。'),
-  R('luopao', '金绣绿罗袍', 'armor', { hp: 40, def: 3 }, null, null, '周通抢亲那晚穿的新郎袍，金线绣得密不透风。桃花村的人看见它，还是要往后退一步。'),
-  R('baima', '卷毛大白马', 'relic', { spd: 1.5 }, null, null, '周通的坐骑，高大，毛是卷的。驮过聘礼，没驮回过新娘。'),
-  R('jiedao', '雪花戒刀', 'weapon', { atk: 8 }, T('夜鸣', 'crit', 0.1), 'wusong', '一个过路头陀留下的两口戒刀，雪花镔铁打的，半夜里会自己响。都说这刀杀的人多了。'),
-  R('jiama', '神行甲马', 'relic', { spd: 0.5 }, T('赶路', 'forage', 0.1), 'daizong', '拴在腿上的两张纸马。旁人用了脚下发轻，到了戴宗腿上，一日能行八百里。'),
+  // ---- 祝家庄 ----
+  R('tiebang', '栾廷玉铁棒', 'weapon', { atk: 9 }, T('打闷棍', 'stun', 0.1), null, '祝家庄教师的兵器。庄子破了，人不知去向，棒子倒在吊桥边上。'),
+  R('baohu', '白虎堂宝刀', 'weapon', { atk: 8 }, T('旧恨', 'slayer', 0.1), 'linchong', '林冲花一千贯买下的刀。高太尉说想看看，他捧着刀，走进了白虎节堂。'),
+  R('yushizi', '照夜玉狮子', 'relic', { spd: 1.5 }, null, 'duanjingzhu', '金国王子的坐骑，浑身雪白，没一根杂毛，日行千里。段景住从枪竿岭下偷了它来，半路又叫人夺了去。'),
+  R('quehua', '泥金鹊画弓', 'weapon', { atk: 7 }, T('穿云', 'snipe'), 'huarong', '弓身涂金，画着喜鹊。拉开了，后排站的是谁都一样。'),
+  R('jixiao', '报晓鸡', 'relic', { spd: 0.5 }, T('早起赶路', 'forage', 0.1), 'shiqian', '祝家庄恨上梁山，是从时迁偷吃了祝家店里一只鸡开始的。这是另一只。没人敢再吃它。'),
   // ---- 高唐州 ----
   R('taie', '太阿宝剑', 'weapon', { atk: 16 }, T('断铁', 'pierce', 0.3), null, '高廉背上那口剑。他作法时往前一指，平地便起黑风。剑本身倒没有什么邪气。'),
   R('tongpai', '聚兽铜牌', 'relic', {}, T('聚兽', 'ambush', 25), null, '高廉拿剑敲三下，阵前就卷出一群怪兽来。后来才知道，那些怪兽都是白纸剪的。'),
@@ -477,14 +580,14 @@ const RELICS: ItemDef[] = [
   R('songwen', '松文古定剑', 'weapon', { atk: 13 }, T('镇邪', 'dispel', 0.2), 'gongsunsheng', '剑鞘上的纹路像老松的皮。公孙胜下山云游时，背上背的就是它。'),
   R('yanling', '雁翎锁子甲', 'armor', { hp: 80, def: 8 }, T('赛唐猊', 'tough', 0.1), 'xuning', '徐宁祖传四代的宝贝，又轻又稳，刀箭急不能透。花儿王太尉出三万贯，他没卖。'),
   R('yangdao', '杨家宝刀', 'weapon', { atk: 15 }, T('杀人不见血', 'execute', 0.3), 'yangzhi', '砍铜剁铁，刀口不卷；吹毛得过；杀人刀上没血。杨志落魄时，在天汉州桥插着草标卖过它。'),
-  // ---- 祝家庄 ----
-  R('tiebang', '栾廷玉铁棒', 'weapon', { atk: 25 }, T('打闷棍', 'stun', 0.15), null, '祝家庄教师的兵器。庄子破了，人不知去向，棒子倒在吊桥边上。'),
-  R('baohu', '白虎堂宝刀', 'weapon', { atk: 26 }, T('旧恨', 'slayer', 0.15), 'linchong', '林冲花一千贯买下的刀。高太尉说想看看，他捧着刀，走进了白虎节堂。'),
-  R('yushizi', '照夜玉狮子', 'relic', { spd: 3 }, T('追风', 'first'), 'duanjingzhu', '金国王子的坐骑，浑身雪白，没一根杂毛，日行千里。段景住从枪竿岭下偷了它来，半路又叫人夺了去。'),
+  // ---- 青州 ----
   R('tixue', '踢雪乌骓', 'relic', { spd: 2, hp: 60 }, null, 'huyanzhuo', '通体墨黑，四蹄雪白。官家赐给呼延灼，叫他骑着来打梁山。'),
-  R('quehua', '泥金鹊画弓', 'weapon', { atk: 20 }, T('穿云', 'snipe'), 'huarong', '弓身涂金，画着喜鹊。拉开了，后排站的是谁都一样。'),
   R('wuyou', '乌油对嵌甲', 'armor', { hp: 130, def: 12 }, null, 'huyanzhuo', '连环马军将领的铠甲，甲片涂着黑漆，一片嵌着一片。'),
-  R('jixiao', '报晓鸡', 'relic', { spd: 1 }, T('早起赶路', 'forage', 0.15), 'shiqian', '祝家庄恨上梁山，是从时迁偷吃了祝家店里一只鸡开始的。这是另一只。没人敢再吃它。'),
+  R('lvchen', '走水绿沉枪', 'weapon', { atk: 25 }, T('透甲', 'pierce', 0.2), null, '桃花山小霸王周通使的枪。枪杆漆成墨绿，漆里像有水在走。他人不怎么样，枪是好枪。'),
+  R('luopao', '金绣绿罗袍', 'armor', { hp: 110, def: 9 }, null, null, '周通抢亲那晚穿的新郎袍，金线绣得密不透风。桃花村的人看见它，还是要往后退一步。'),
+  R('baima', '卷毛大白马', 'relic', { spd: 2.5 }, null, null, '周通的坐骑，高大，毛是卷的。驮过聘礼，没驮回过新娘。'),
+  R('jiedao', '雪花戒刀', 'weapon', { atk: 26 }, T('夜鸣', 'crit', 0.15), 'wusong', '一个过路头陀留下的两口戒刀，雪花镔铁打的，半夜里会自己响。都说这刀杀的人多了。'),
+  R('jiama', '神行甲马', 'relic', { spd: 1 }, T('赶路', 'forage', 0.15), 'daizong', '拴在腿上的两张纸马。旁人用了脚下发轻，到了戴宗腿上，一日能行八百里。'),
 ]
 for (const r of RELICS) ITEMS[r.id] = r
 export const RELIC_ORDER = RELICS.map((r) => r.id)
@@ -511,28 +614,56 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'envoy', name: '高廉', stats: { hp: 1800, atk: 60, def: 12, spd: 11 }, exp: 200, loot: { core: 12, stone: 40 },
     skill: { name: '妖风', kind: 'aoe', power: 0.9, cooldown: 3, desc: '' },
   },
-  husk: { id: 'husk', name: '庄客', stats: { hp: 240, atk: 62, def: 8, spd: 13 }, exp: 40, loot: { core: 1, stone: 6 } },
-  // 祝家庄一带奇遇里碰上的官军，比高唐州的硬得多
+  // 剿寨的官兵：县里的土兵、州里的团练使、朝廷点的大将（规则见 raid.ts）
+  militia: { id: 'militia', name: '土兵', stats: { hp: 45, atk: 10, def: 2, spd: 9 }, exp: 10, loot: { grain: 6, stone: 1 } },
+  drill: {
+    id: 'drill', name: '团练使', stats: { hp: 420, atk: 26, def: 10, spd: 9 }, exp: 60, loot: { core: 3, stone: 15, iron: 10 },
+    skill: { name: '督战', kind: 'aoe', power: 0.7, cooldown: 3, desc: '' },
+  },
+  marshal: {
+    id: 'marshal', name: '御前大将', stats: { hp: 1900, atk: 68, def: 20, spd: 11 }, exp: 260, loot: { core: 12, stone: 60, iron: 30 },
+    skill: { name: '号令三军', kind: 'aoe', power: 0.8, cooldown: 3, desc: '' },
+  },
+  // 祝家庄：头一处去处，庄客和挠钩手都不算硬
+  husk: { id: 'husk', name: '庄客', stats: { hp: 35, atk: 9, def: 1, spd: 11 }, exp: 8, loot: { grain: 4 } },
+  warden: { id: 'warden', name: '挠钩手', stats: { hp: 60, atk: 13, def: 3, spd: 12 }, exp: 14, loot: { core: 1 } },
+  keeper: {
+    id: 'keeper', name: '栾廷玉', stats: { hp: 700, atk: 36, def: 8, spd: 8 }, exp: 60, loot: { core: 4, stone: 15 },
+    skill: { name: '铁棒横扫', kind: 'aoe', power: 0.8, cooldown: 3, desc: '' },
+  },
+  // 青州：呼延灼借来的兵马，路上碰到的也是禁军
   garrison: { id: 'garrison', name: '禁军甲士', stats: { hp: 460, atk: 50, def: 20, spd: 7 }, exp: 50, loot: { iron: 15, core: 1 } },
   archer: { id: 'archer', name: '禁军弓手', row: 'back', stats: { hp: 220, atk: 60, def: 7, spd: 13 }, exp: 42, loot: { stone: 8, core: 1 } },
-  warden: {
-    id: 'warden', name: '挠钩手', stats: { hp: 520, atk: 50, def: 20, spd: 7 }, exp: 55, loot: { iron: 15, core: 1 },
-    skill: { name: '挠钩', kind: 'strike', power: 1.8, cooldown: 3, desc: '' },
+  rider: { id: 'rider', name: '青州马军', stats: { hp: 240, atk: 62, def: 8, spd: 13 }, exp: 40, loot: { core: 1, stone: 6 } },
+  pikeman: {
+    id: 'pikeman', name: '青州步军', stats: { hp: 520, atk: 50, def: 20, spd: 7 }, exp: 55, loot: { iron: 15, core: 1 },
+    skill: { name: '长枪', kind: 'strike', power: 1.8, cooldown: 3, desc: '' },
   },
   acolyte: {
     id: 'acolyte', name: '鼓手', row: 'back', stats: { hp: 200, atk: 40, def: 6, spd: 11 }, exp: 45, loot: { stone: 10 },
     skill: { name: '擂鼓', kind: 'heal', power: 2.5, cooldown: 2, desc: '' },
   },
-  keeper: {
-    id: 'keeper', name: '栾廷玉', stats: { hp: 4500, atk: 95, def: 22, spd: 12 }, exp: 600, loot: { core: 30, stone: 100 },
-    skill: { name: '铁棒横扫', kind: 'aoe', power: 0.85, cooldown: 3, desc: '' },
+  huyan: {
+    id: 'huyan', name: '呼延灼', stats: { hp: 4500, atk: 95, def: 22, spd: 12 }, exp: 600, loot: { core: 30, stone: 100 },
+    skill: { name: '双鞭', kind: 'aoe', power: 0.85, cooldown: 3, desc: '' },
+  },
+  // 有名有姓的几路官兵（见 raid.ts 的 CAMPAIGNS）
+  hetao: { id: 'hetao', name: '何涛', stats: { hp: 170, atk: 15, def: 3, spd: 9 }, exp: 30, loot: { stone: 12, grain: 20 } },
+  huangan: {
+    id: 'huangan', name: '黄安', stats: { hp: 420, atk: 24, def: 8, spd: 9 }, exp: 60, loot: { core: 3, stone: 20, iron: 10 },
+    skill: { name: '督战', kind: 'aoe', power: 0.7, cooldown: 3, desc: '' },
+  },
+  chain: { id: 'chain', name: '连环马军', stats: { hp: 300, atk: 32, def: 12, spd: 9 }, exp: 40, loot: { iron: 15, core: 1 } },
+  huyan1: {
+    id: 'huyan1', name: '呼延灼', stats: { hp: 1700, atk: 52, def: 15, spd: 11 }, exp: 200, loot: { core: 10, stone: 50, iron: 20 },
+    skill: { name: '双鞭', kind: 'aoe', power: 0.8, cooldown: 3, desc: '' },
   },
 }
 
 export const MAPS: Record<string, MapDef> = {
-  backhill: {
-    id: 'backhill', name: '桃花山',
-    desc: '桃花山上一伙强人，三天两头下山抢粮，前几日又去桃花村抢亲。',
+  altar: {
+    id: 'altar', name: '祝家庄',
+    desc: '祝家庄扣下了时迁，扬言要踏平梁山泊，活捉寨主解官请赏。庄前一条盘陀路，进去容易出来难。',
     grid: [
       '#########',
       '#S..a#c.#',
@@ -541,26 +672,26 @@ export const MAPS: Record<string, MapDef> = {
       '#a#e###.#',
       '#.h.#c.b#',
       '###.#.###',
-      '#ceb..dG#',
+      '#ceb..dK#',
       '#########',
     ],
     legend: {
-      a: ['rat', 'rat'],
-      b: ['wolf', 'rat'],
-      d: ['wolf', 'wolf'],
-      G: ['guardian'],
+      a: ['husk', 'husk'],
+      b: ['warden', 'husk'],
+      d: ['warden', 'warden'],
+      K: ['keeper'],
     },
-    boss: 'G',
+    boss: 'K',
     chest: { stone: 8, iron: 10 },
     tier: 1,
-    treasure: ['lvchen', 'luopao', 'baima', 'jiedao', 'jiama'],
+    treasure: ['tiebang', 'baohu', 'yushizi', 'quehua', 'jixiao'],
     patrol: { easy: ['puppet'], hard: ['puppet', 'ghost'] },
-    clearText: '小霸王周通被打下马来，跪地讨饶。你没要他的命，只让他把抢来的粮食一车车送回桃花村。这事传了出去，水泊梁山的名字也跟着传了出去。',
+    clearText: '栾廷玉的铁棒落了地。吊桥放了下来，庄客们扔了枪，跪了一地。时迁从后院柴房里放了出来。',
   },
   valley: {
     id: 'valley', name: '高唐州',
     desc: '知府高廉是高太尉的叔伯兄弟，会些妖法。仗义疏财的柴大官人被他关进了死牢。',
-    requires: 'backhill',
+    requires: 'altar',
     grid: [
       '#############',
       '#S.a..#c..b.#',
@@ -588,9 +719,9 @@ export const MAPS: Record<string, MapDef> = {
     patrol: { easy: ['puppet', 'ghost'], hard: ['puppet', 'ghost', 'ghost'] },
     clearText: '妖风散了，高廉从城头上摔了下来。牢城后院的枯井里吊上来一个人，奄奄一息，正是柴大官人。',
   },
-  altar: {
-    id: 'altar', name: '祝家庄',
-    desc: '祝家庄扬言要踏平梁山泊，活捉寨主解官请赏。庄前一条盘陀路，进去容易出来难。',
+  backhill: {
+    id: 'backhill', name: '青州',
+    desc: '呼延灼折了连环马，投了青州慕容知府，借兵来打桃花山。桃花山、二龙山、白虎山三处的好汉，等着梁山合兵打城。',
     requires: 'valley',
     grid: [
       '###############',
@@ -606,19 +737,27 @@ export const MAPS: Record<string, MapDef> = {
       '###############',
     ],
     legend: {
-      a: ['husk', 'husk', 'acolyte'],
-      b: ['warden', 'husk', 'acolyte'],
-      d: ['warden', 'warden', 'husk'],
-      f: ['husk', 'husk', 'husk', 'acolyte'],
-      g: ['warden', 'warden', 'acolyte', 'acolyte'],
-      K: ['keeper', 'warden', 'acolyte'],
+      a: ['rider', 'rider', 'acolyte'],
+      b: ['pikeman', 'rider', 'acolyte'],
+      d: ['pikeman', 'pikeman', 'rider'],
+      f: ['rider', 'rider', 'rider', 'acolyte'],
+      g: ['pikeman', 'pikeman', 'acolyte', 'acolyte'],
+      K: ['huyan', 'pikeman', 'acolyte'],
     },
     boss: 'K',
     chest: { stone: 30, iron: 30, core: 2 },
     tier: 4,
-    treasure: ['tiebang', 'baohu', 'yushizi', 'tixue', 'quehua', 'wuyou', 'jixiao'],
+    treasure: ['tixue', 'wuyou', 'lvchen', 'luopao', 'baima', 'jiedao', 'jiama'],
     patrol: { easy: ['garrison', 'archer'], hard: ['garrison', 'garrison', 'archer', 'archer'] },
-    clearText: '栾廷玉的铁棒落了地。吊桥放了下来，庄客们扔了枪，跪了一地。',
+    clearText: '呼延灼连人带马跌进了陷坑。青州城门开了，慕容知府死在城头。三山的人马烧了山寨，都跟着上了梁山。',
   },
 }
-export const MAP_ORDER = ['backhill', 'valley', 'altar']
+/** 出征的去处，照原著的先后：三打祝家庄、高唐州、三山聚义打青州 */
+export const MAP_ORDER = ['altar', 'valley', 'backhill']
+
+/** 主线里有份的好汉：这些人不会「闻名来投」，也花钱请不来，只照回目上山（见 saga.ts） */
+export const SAGA_HEROES = new Set([
+  'linchong', 'zhugui', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi', 'baisheng',
+  'yangxiong', 'shixiu', 'xiezhen', 'xiebao', 'sunxin', 'gudasao', 'yuehe', 'shiqian', 'husanniang', 'liying',
+  'chaijin', 'tanglong', 'xuning', 'lingzhen', 'luzhishen', 'yangzhi', 'wusong', 'huyanzhuo', 'sunerniang', 'zhangqing', 'caozheng',
+])

@@ -714,3 +714,41 @@ button.chapter { border-width: 8px 10px; border-image: var(--u4-card) 40 48 fill
 /* 奇遇的得失、宝物的加成：正文底下单独一段 */
 .storytext p.gains { margin-top: 4px; padding-top: 10px; border-top: 1px solid #d6b06a55; font-family: var(--font-kai); font-size: 16px; white-space: pre-line; color: var(--gold); }
 .storyart:has(img)::after { background: #12110f33; }
+
+/* ---- 风声与官兵剿寨 ---- */
+/* 标题区里的风声：字、数目、一道细条；越紧颜色越红 */
+.titlebar .heat {
+  display: flex; flex-flow: row nowrap; flex: none; align-items: center; gap: 6px; white-space: nowrap; margin-left: auto; margin-right: 10px; padding: 10px 4px; min-height: 44px; min-width: 0; width: auto;
+  background: none; border: none; box-shadow: none; clip-path: none; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-indent: 0; color: #cdbd94; text-shadow: 0 1px 0 #000;
+}
+.titlebar .heat b { font-size: 16px; letter-spacing: 0; }
+.titlebar .heat i { width: 44px; height: 5px; background: #0008; border: 1px solid #8a6b3e88; overflow: hidden; }
+.titlebar .heat u { display: block; height: 100%; background: currentColor; transition: width 0.4s; }
+.titlebar .heat.h1 { color: #f0c15c; }
+.titlebar .heat.h2 { color: #f08a4a; }
+.titlebar .heat.h3 { color: #ff6a52; }
+.raidalert { width: 100%; margin-bottom: 12px; }
+.raidalert small { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.heatsheet p { margin: 8px 0; font-size: 14px; line-height: 1.6; }
+.heatsheet ul { display: flex; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+.heatsheet li { flex: 1; padding: 6px 4px; text-align: center; font-size: 13px; border: 1px solid #8a6b3e66; opacity: 0.65; }
+.heatsheet li b { display: block; font-size: 18px; }
+.heatsheet li.on { opacity: 1; border-color: #a8321f; color: #a8321f; }
+.heatbar { position: relative; height: 10px; background: #0003; border: 1px solid #8a6b3e; }
+.heatbar u { display: block; height: 100%; background: #a8321f; }
+.heatbar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #5a4632; }
+.story .raidbox { margin: 12px 0 4px; }
+.story .raidbox p { opacity: 1; animation: none; text-indent: 0; }
+
+/* ---- 议事：主线眼下的一步，和派人下山的差事 ---- */
+.council { margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid #6b5536; border-radius: 4px; background: linear-gradient(#2a2118e6, #1d1711e6); color: #e9dcc0; box-shadow: 0 3px 6px #000a; }
+.council h4 { margin: 0 0 6px; font-size: 14px; letter-spacing: 0.3em; color: #e0b86a; }
+.council p { margin: 0 0 4px; font-size: 13.5px; line-height: 1.65; }
+.council .errand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #6b5536; }
+.council .errand b { font-size: 15px; color: #f3e6c8; letter-spacing: 0.05em; }
+.council .errand > small { font-size: 12.5px; line-height: 1.55; color: #c9b891; }
+.council .errand.going > small { color: #e0b86a; font-variant-numeric: tabular-nums; }
+.council .errand em { font-style: normal; font-size: 12.5px; color: #e08a6a; }
+.council .errand button { margin-top: 4px; }
+.council .crew { display: flex; flex-wrap: wrap; gap: 6px; }
+.herotile .seal.away { color: #e9dcc0; background: #4a4a4a; border-color: #222; }

@@ -3,18 +3,22 @@
 import { simulateBattle } from './battle'
 import {
   breakthrough, build, canBreakthrough, canBuild, canEquip, canForge, cookRation, equip, forge, gatherWood, heroSkill,
-  heroStats, newGame, party, recruit, seizeCamp, tick,
+  heroStats, isAway, newGame, party, recruit, seizeCamp, tick,
 } from './camp'
 import { BALANCE, CLASSES, ITEMS, ITEM_ORDER, JOBS, JOB_ORDER, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER } from './data'
-import { cellAt, chooseRoad, currentRoad, findStart, key, mapUnlocked, move, returnHome, roadBlocked, roadChance, roadVisible, startExpedition, tileAt } from './explore'
+import { cellAt, chooseRoad, currentRoad, findStart, key, mapFoes, mapUnlocked, move, returnHome, roadBlocked, roadChance, roadVisible, startExpedition, tileAt } from './explore'
+import { fightRaid, heatTick } from './raid'
 import { makeRng } from './rng'
-import type { BuildingId, ClassId, GameState, JobId, MapDef, Slot } from './types'
+import { acceptArc, errandBlocked, errandCrew, nextArc, openErrands, sagaTick, startErrand } from './saga'
+import type { BuildingId, GameState, Hero, JobId, MapDef, Slot } from './types'
 
 export interface BotReport {
   /** 各里程碑达成时的游戏内秒数 */
   milestones: Record<string, number>
   expeditions: number
   wipes: number
+  /** 有名有姓的官兵来了几回、各自胜负 */
+  raids: string[]
   seconds: number
   finished: boolean
   state: GameState
@@ -28,13 +32,15 @@ const BUILD_PLAN: [BuildingId, number][] = [
   ['array', 1], ['hut', 5], ['hall', 1], ['forge', 1], ['gate', 1], ['hut', 7], ['hut', 9], ['hut', 12],
 ]
 const JOB_WEIGHT: Record<JobId, number> = { farmer: 3, fisher: 2, woodcutter: 2, miner: 2, gatherer: 3 }
-const RECRUIT_PLAN: ClassId[] = ['sword', 'body', 'pill', 'talisman']
 
 /** 用当前队伍满血状态估算对某个编队的胜率 */
-export function estimate(s: GameState, group: string[], n = 12): number {
+export function estimate(s: GameState, group: string[], n = 12, boss?: { mapId: string }): number {
   const allies = party(s).map((h) => ({ name: h.name, row: CLASSES[h.cls].row, stats: heroStats(h), skill: heroSkill(h) }))
   if (!allies.length) return 0
-  const foes = group.map((id) => ({ name: id, row: MONSTERS[id].row ?? ('front' as const), stats: MONSTERS[id].stats, skill: MONSTERS[id].skill }))
+  // 头目那一仗要算上有没有破法
+  const foes = boss
+    ? mapFoes(s, boss.mapId, group, true)
+    : group.map((id) => ({ name: id, row: MONSTERS[id].row ?? ('front' as const), stats: MONSTERS[id].stats, skill: MONSTERS[id].skill }))
   let wins = 0
   for (let i = 0; i < n; i++) if (simulateBattle(allies, foes, makeRng(1000 + i)).win) wins++
   return wins / n
@@ -131,7 +137,7 @@ function runExpedition(s: GameState, mapId: string, ration: number): { seconds: 
   let seconds = 0
   const odds = new Map<string, number>()
   const oddsOf = (ch: string) => {
-    if (!odds.has(ch)) odds.set(ch, estimate(s, map.legend[ch]))
+    if (!odds.has(ch)) odds.set(ch, estimate(s, map.legend[ch], 12, ch === map.boss ? { mapId } : undefined))
     return odds.get(ch)!
   }
   const walk = (steps: [number, number][]): boolean => {
@@ -190,6 +196,31 @@ function runExpedition(s: GameState, mapId: string, ration: number): { seconds: 
   return { seconds, wiped: false }
 }
 
+/** 点将：一个扛得住的、一个会治伤的，其余挑本事大的；打高唐州一定带上公孙胜。人不在山上的不点 */
+function pickParty(s: GameState, mapId?: string) {
+  const worth = (h: Hero) => { const st = heroStats(h); return st.atk * 8 + st.hp + st.def * 6 }
+  const pool = s.heroes.filter((h) => !isAway(s, h)).sort((a, b) => worth(b) - worth(a))
+  const team: Hero[] = []
+  const add = (h?: Hero) => { if (h && !team.includes(h) && team.length < BALANCE.partySize) team.push(h) }
+  if (mapId === 'valley') add(pool.find((h) => h.who === 'gongsunsheng'))
+  add(pool.find((h) => h.cls === 'body'))
+  add(pool.find((h) => h.cls === 'pill'))
+  for (const h of pool) add(h)
+  for (const h of s.heroes) h.inParty = team.includes(h)
+}
+
+/** 主线：到了时候的一幕都应下，摆在桌面上的差事都派人去（挑不在出战里、本事最小的） */
+function followSaga(s: GameState) {
+  sagaTick(s)
+  for (let a = nextArc(s); a; a = nextArc(s)) acceptArc(s, a)
+  for (const e of openErrands(s)) {
+    if (errandBlocked(s, e)) continue
+    const crew = errandCrew(s, e)
+    const h = crew.filter((x) => !x.inParty).sort((a, b) => a.level - b.level)[0] ?? crew[0]
+    startErrand(s, e.id, h.id)
+  }
+}
+
 export function runBot(seed: number, maxSeconds: number): BotReport {
   const s = newGame(seed)
   const milestones: Record<string, number> = {}
@@ -197,6 +228,7 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
   let elapsed = 0
   let expeditions = 0
   let wipes = 0
+  const raids: string[] = []
   const lastMap = MAP_ORDER[MAP_ORDER.length - 1]
 
   while (elapsed < maxSeconds && !s.mapsCleared[lastMap]) {
@@ -210,6 +242,15 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
       continue
     }
     if (s.jobs.woodcutter < 2) gatherWood(s)
+    followSaga(s)
+    heatTick(s, 1)
+    if (s.raid && s.raid.eta <= 0) {
+      pickParty(s)
+      const who = s.raid.who
+      const r = fightRaid(s)
+      if (who) raids.push(`${who}${r?.win ? '胜' : '负'}@${Math.round(s.time / 60)}`)
+      if (who && r?.win) mark(`打退${who}`)
+    }
 
     const next = BUILD_PLAN.find(([id, n]) => s.buildings[id] < n)
     if (next && canBuild(s, next[0]) && build(s, next[0])) {
@@ -218,10 +259,9 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
     }
     assignWorkers(s)
 
-    if (s.buildings.hall > 0 && s.heroes.length < RECRUIT_PLAN.length) {
-      if (recruit(s, RECRUIT_PLAN[s.heroes.length])) mark(`第${s.heroes.length}位好汉`)
-    }
-    if (s.buildings.gate < 1 || s.heroes.length < RECRUIT_PLAN.length) continue
+    // 开局的弟兄里没有会治伤的，花钱请一位
+    if (s.buildings.hall > 0 && !s.heroes.some((h) => h.cls === 'pill')) recruit(s, 'pill')
+    if (s.buildings.gate < 1 || s.heroes.length < BALANCE.partySize) continue
 
     for (const h of s.heroes) if (canBreakthrough(s, h) && breakthrough(s, h.id)) mark(`首次升座至名位${h.realm}`)
     wearRelics(s)
@@ -234,16 +274,21 @@ export function runBot(seed: number, maxSeconds: number): BotReport {
     // 选最深的、至少能稳赢其中一组小怪的地图
     const mapId = [...MAP_ORDER].reverse().find((id) => {
       const m = MAPS[id]
+      pickParty(s, id)
       return mapUnlocked(s, id) && Object.keys(m.legend).some((ch) => ch !== m.boss && estimate(s, m.legend[ch]) >= 0.85)
     })
     if (!mapId) continue
+    pickParty(s, mapId)
+    wearRelics(s)
+    gearUp(s)
     const r = runExpedition(s, mapId, Math.min(BALANCE.maxRation, Math.floor(s.res.ration)))
     expeditions++
     if (r.wiped) wipes++
     tick(s, r.seconds)
+    heatTick(s, r.seconds)
     elapsed += r.seconds
     for (const id of MAP_ORDER) if (s.mapsCleared[id]) mark(`打通${MAPS[id].name}`)
   }
 
-  return { milestones, expeditions, wipes, seconds: Math.round(s.time), finished: !!s.mapsCleared[lastMap], state: s }
+  return { milestones, expeditions, wipes, raids, seconds: Math.round(s.time), finished: !!s.mapsCleared[lastMap], state: s }
 }

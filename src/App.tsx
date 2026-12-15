@@ -7,10 +7,10 @@ import {
   canForge, cookRation, equip, expNeed, grainPerRation, heroAttrs,
   heroFame, itemCost, itemSpecReady, jobBoost, nextBuildingName, specNeed, specReady,
   forge, formatRes, gatherWood, heroDef, heroStats, idlePop, isStarving, jobUnlocked, levelCap,
-  party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
+  isAway, party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
 } from './core/camp'
 import {
-  BALANCE, BUILDINGS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
+  BALANCE, BUILDINGS, HEAT, RAID_TIERS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
   MAPS, MAP_ORDER, MONSTERS, REALMS, RELIC_ORDER, RES_NAME, RES_ORDER, SPECS, traitDesc,
 } from './core/data'
 import {
@@ -18,6 +18,8 @@ import {
   type RoadResult,
 } from './core/explore'
 import type { RoadOption } from './core/events'
+import { bribe, bribeCost, canBribe, defenders, fightRaid, forts, heatLevel, heatTick, pendingCampaign, raidInfo, raidKeyMissing, raidLoss, scoutRaid, warnSeconds } from './core/raid'
+import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, openErrands, startErrand } from './core/saga'
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
@@ -55,11 +57,24 @@ export default function App() {
   const [battle, setBattle] = useState<BattleView | null>(null)
   const [visiting, setVisiting] = useState(false)
   const [chronicle, setChronicle] = useState(false)
+  const [heatOpen, setHeatOpen] = useState(false)
+  /** 官兵还在路上时点开来看 */
+  const [raidOpen, setRaidOpen] = useState(false)
+  /** 寨里没人守，没打起来就被抢了：只剩一段话 */
+  const [raidTold, setRaidTold] = useState<string | null>(null)
   const beat = BEATS.find((b) => b.id === s.storyQueue[0])
+  // 兵临城下就自己弹出来，非应对不可；别的卡片先让它们说完
+  const raidUp = !battle && !visiting && !beat && (raidTold !== null || (!!s.raid && (raidOpen || s.raid.eta <= 0)))
+  const defend = () => {
+    setRaidOpen(false)
+    const r = act(fightRaid)
+    if (r?.battle) setBattle({ result: r.battle, mapId: 'raid', after: r.text })
+    else if (r) setRaidTold(r.text)
+  }
 
   useEffect(() => {
     installTouchFeel()
-    const t = setInterval(() => act((g) => { tick(g, 1); storyTick(g, 1) }, true), 1000)
+    const t = setInterval(() => act((g) => { tick(g, 1); storyTick(g, 1); heatTick(g, 1) }, true), 1000)
     const sv = setInterval(save, 5000)
     const onHide = () => save()
     document.addEventListener('visibilitychange', onHide)
@@ -71,6 +86,10 @@ export default function App() {
   }, [])
 
   useMilestoneFeel(s)
+  const raiding = !!s.raid
+  useEffect(() => {
+    if (raiding) { sfx.gong(); haptic.warn() }
+  }, [raiding])
 
   const tabs: [Tab, string, boolean][] = [
     ['camp', '山寨', true],
@@ -91,18 +110,18 @@ export default function App() {
   return (
     <div className="app">
       {s.expedition ? (
-        <ExpeditionView s={s} onBattle={setBattle} locked={!!battle} />
+        <ExpeditionView s={s} onBattle={setBattle} locked={!!battle || raidUp} onRaid={() => setRaidOpen(true)} />
       ) : (
         <>
           {/* 资源条在滚动区外面，常驻顶部；主城那一页用墨带样式 */}
           {tab === 'camp' ? (
             <div className="camphead">
-              <TitleBar s={s} onSettings={() => setSettings(true)} />
+              <TitleBar s={s} onSettings={() => setSettings(true)} onHeat={() => setHeatOpen(true)} />
               <ResBar s={s} overlay />
             </div>
           ) : <ResBar s={s} />}
           <main key={tab} className={`scroll ${enter}${tab === 'camp' ? ' camp' : ''}`}>
-            {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onGo={setTab} />}
+            {tab === 'camp' && <CampTab s={s} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onRaid={() => setRaidOpen(true)} onGo={setTab} />}
             {tab === 'build' && <BuildTab s={s} start={buildStart} />}
             {tab === 'heroes' && <HeroesTab s={s} />}
             {tab === 'gate' && <GateTab s={s} />}
@@ -128,6 +147,12 @@ export default function App() {
           <button className="accent big" onClick={() => act(dismissStory)}>继续</button>
         </StoryCard>
       )}
+      {heatOpen && <HeatSheet s={s} onClose={() => setHeatOpen(false)} />}
+      {raidUp && (raidTold !== null ? (
+        <StoryCard art="raid" kicker="官兵打寨" title="山寨遭劫" text={raidTold}>
+          <button className="accent big" onClick={() => setRaidTold(null)}>收拾残局</button>
+        </StoryCard>
+      ) : <RaidCard s={s} onFight={defend} onBribe={() => { act(bribe); setRaidOpen(false) }} onClose={() => setRaidOpen(false)} />)}
       <ConfirmHost />
     </div>
   )
@@ -207,13 +232,150 @@ function ResBar({ s, overlay }: { s: GameState; overlay?: boolean }) {
 }
 
 /** 山寨页顶上的标题区：左上角是寨中的年月时辰，右边设置钮 */
-function TitleBar({ s, onSettings }: { s: GameState; onSettings: () => void }) {
+function TitleBar({ s, onSettings, onHeat }: { s: GameState; onSettings: () => void; onHeat: () => void }) {
   const cal = calendar(s.time)
   return (
     <div className="titlebar">
       {s.seized && <span className="almanac">{cal.year} · {SEASON_NAME[cal.season]} · {cal.shichen}</span>}
+      {s.buildings.hall > 0 && (
+        <button className={`heat h${heatLevel(s.heat)}`} onClick={onHeat} aria-label={`风声 ${Math.round(s.heat)}，${HEAT_WORD[heatLevel(s.heat)]}`}>
+          风声<b>{Math.round(s.heat)}</b><i><u style={{ width: `${s.heat}%` }} /></i>
+        </button>
+      )}
       <button className="gear" onClick={onSettings} aria-label="设置"><Icon name="settings" /></button>
     </div>
+  )
+}
+
+const HEAT_WORD = ['江湖平静', '县里在查', '州府震怒', '惊动东京']
+const clock = (sec: number) => {
+  const n = Math.ceil(sec)
+  return [n >= 60 && `${Math.floor(n / 60)} 分`, (n < 60 || n % 60 > 0) && `${n % 60} 秒`].filter(Boolean).join(' ')
+}
+
+/** 风声：眼下到了哪一档、会招来谁、怎么涨怎么落 */
+function HeatSheet({ s, onClose }: { s: GameState; onClose: () => void }) {
+  const lv = heatLevel(s.heat)
+  const n = forts(s)
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <div className="sheet heatsheet" onClick={(e) => e.stopPropagation()}>
+        <h4>风声 {Math.round(s.heat)} · {HEAT_WORD[lv]}</h4>
+        <div className="heatbar">
+          <u style={{ width: `${s.heat}%` }} />
+          {HEAT.steps.map((v) => <i key={v} style={{ left: `${v}%` }} />)}
+        </div>
+        <p>{s.raid ? `${raidInfo(s)!.name}已经在路上了。` : pendingCampaign(s) ? `${pendingCampaign(s)!.name}正在点兵。这一路是冲着人来的，风声再低也会来；风声越紧，来得越快。` : lv === 0
+          ? `风声不到 ${HEAT.steps[0]}，官府不会管。`
+          : s.buildings.gate > 0 ? `官府正在点兵，点齐了，${RAID_TIERS[lv].name}就要来。风声越紧，点得越快。` : '官府已经听说这里有个山寨，只是山门还没立起来，没把你放在眼里。'}</p>
+        <ul>
+          {HEAT.steps.map((v, i) => <li key={v} className={lv === i + 1 ? 'on' : ''}><b>{v}</b>{RAID_TIERS[(i + 1) as 1 | 2 | 3].name}</li>)}
+        </ul>
+        <p className="dim"><b>会涨：</b>请带案的好汉上山，打下州府，路上和官军动手，不给缉捕使臣钱。</p>
+        <p className="dim"><b>会落：</b>平时每分钟落 {Math.round(HEAT.decay * 60)}，给使臣塞钱，打退官兵。</p>
+        <p className="dim"><b>守寨：</b>眼下有关寨 {n} 座，守方攻防 +{Math.round(n * HEAT.fortBonus * 100)}%；官兵动身后，{clock(warnSeconds(s))}到山门。</p>
+        <button className="wide" onClick={onClose}>知道了</button>
+      </div>
+    </div>
+  )
+}
+
+/** 议事：主线眼下卡在哪一步；摆在桌面上的差事可以派人去办，办着的显示还要多久 */
+function Council({ s }: { s: GameState }) {
+  const [picking, setPicking] = useState<string | null>(null)
+  const lines = agenda(s)
+  const open = openErrands(s)
+  if (!lines.length && !open.length && !s.errands.length) return null
+  return (
+    <section className="council">
+      <h4>议事</h4>
+      {lines.map((t) => <p key={t}>{t}</p>)}
+      {s.errands.map((r) => (
+        <div key={r.id} className="errand going">
+          <b>{ERRANDS.find((e) => e.id === r.id)?.title}</b>
+          <small>{s.heroes.find((h) => h.id === r.hero)?.name}在路上，还要 {clock(Math.max(1, r.left))}</small>
+        </div>
+      ))}
+      {open.map((e) => {
+        const why = errandBlocked(s, e)
+        const crew = errandCrew(s, e)
+        return (
+          <div key={e.id} className="errand">
+            <b>{e.title}</b>
+            <small>{e.text}</small>
+            {why ? <em>{why}</em> : picking === e.id ? (
+              <div className="crew">
+                {crew.map((h) => (
+                  <button key={h.id} onClick={() => { act((g) => startErrand(g, e.id, h.id)); setPicking(null) }}>
+                    {h.name}<small>{h.level} 级{h.inParty ? ' · 出战' : ''}</small>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button onClick={() => (crew.length === 1 ? act((g) => startErrand(g, e.id, crew[0].id)) : setPicking(e.id))}>
+                {crew.length === 1 ? `派${crew[0].name}去` : '派人去'}<small>来回 {clock(e.seconds)}</small>
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+/** 官兵在路上的告急条：主城和行军时都挂着，点开看来的是谁 */
+function RaidAlert({ s, onOpen }: { s: GameState; onOpen: () => void }) {
+  if (!s.raid) return null
+  return (
+    <button className="visitor raidalert" onClick={onOpen}>
+      <span>官兵<br />打寨</span>
+      <b>{raidInfo(s)!.name}</b>
+      <small>{s.raid.eta > 0 ? `${clock(s.raid.eta)}后到` : '到山门了'}<Icon name="chev" /></small>
+    </button>
+  )
+}
+
+/** 官兵打寨：来的是谁、谁来守、打输了丢什么。没到山门之前可以打点、可以先去备战 */
+function RaidCard({ s, onFight, onBribe, onClose }: { s: GameState; onFight: () => void; onBribe: () => void; onClose: () => void }) {
+  const raid = s.raid!
+  const tier = raidInfo(s)!
+  const known = s.buildings.scouts > 0
+  const team = defenders(s)
+  const teamKey = `${team.map((h) => `${h.id}:${h.level}:${h.weapon}:${h.armor}:${h.relic}`).join()}|${forts(s)}`
+  // 每秒都会重画，把握只在人马变了的时候重算
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sc = useMemo(() => scoutRaid(s, known ? 24 : 0), [raid, teamKey, known])!
+  const loss = raidLoss(s)
+  const cost = bribeCost(s)
+  const here = raid.eta <= 0
+  return (
+    <StoryCard
+      art="raid" kicker="官兵打寨" title={here ? `${tier.name}到了山门` : `${tier.name}来了`} text={tier.text}
+      extra={
+        <div className="scoutbox raidbox">
+          <p><b>来的</b><span className="foes">{foeLine(sc.foes)}</span></p>
+          <p><b>守的</b><span className="foes">{team.length ? team.map((h) => <span key={h.id}>{h.name}</span>) : '寨里没人'}</span>
+            {team.length > 0 && <em className={known ? oddsWord(sc.odds)[1] : 'dim'}>{known ? oddsWord(sc.odds)[0] : '虚实不明'}</em>}</p>
+          <small>{[
+            raidKeyMissing(s) && `${raidKeyMissing(s)}眼下还没有破法，硬打多半要吃亏。`,
+            s.expedition && '队伍在山下，由留守的好汉来守。',
+            `守不住：钱粮各丢 ${Math.round(loss.share * 100)}%${loss.people ? `，走 ${loss.people} 个流民` : ''}${loss.huts ? `，烧 ${loss.huts} 间草房` : ''}。`,
+            !known && team.length > 0 && '建了探子房，才探得出有几成把握。',
+          ].filter(Boolean).join('')}</small>
+        </div>
+      }
+    >
+      <button className="accent" onClick={onFight}>
+        {team.length ? (here ? '开门应战' : '这就应战') : '躲进芦苇里'}
+        {!team.length && <small>寨里没人守，只能任他们抢</small>}
+      </button>
+      {!here && (
+        <button disabled={!canBribe(s)} onClick={onBribe}>
+          花钱打点<small>{cost ? `花费 ${formatRes(cost)}　风声 −${HEAT.bribeDrop}` : raid.who ? '这一路是奉命来拿人的，不收钱' : '朝廷的大将不收钱'}</small>
+        </button>
+      )}
+      {!here && <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>先去备战，还有 {clock(raid.eta)}</button>}
+    </StoryCard>
   )
 }
 
@@ -342,7 +504,7 @@ const specMasters = (spec: SpecId) => HEROES.filter((d) => d.spec === spec).slic
 
 // ---------- 山寨 ----------
 
-function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onGo: (t: Go) => void }) {
+function CampTab({ s, onVisit, onChronicle, onRaid, onGo }: { s: GameState; onVisit: () => void; onChronicle: () => void; onRaid: () => void; onGo: (t: Go) => void }) {
   const [place, setPlace] = useState<string | null>(null)
   const camera = useRef<CampCamera | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -384,13 +546,15 @@ function CampTab({ s, onVisit, onChronicle, onGo }: { s: GameState; onVisit: () 
 
         {/* 寨中事务：接在地图下面，和地图一起滚动 */}
         <div className="campbody">
+          <RaidAlert s={s} onOpen={onRaid} />
           {visitor && (
             <button className="visitor" onClick={onVisit}>
-              <span>山门外<br />有人等候</span>
+              {visitor.id.startsWith('arc:') ? <span>寨中有事<br />等你拿主意</span> : <span>山门外<br />有人等候</span>}
               <b>{visitor.title}</b>
               <small aria-label="去看看"><Icon name="chev" /></small>
             </button>
           )}
+          <Council s={s} />
           <Log s={s} lines={3} />
           <div className="row">
             <button className="big" onClick={() => act(gatherWood)}>砍柴</button>
@@ -568,6 +732,7 @@ function HeroTileFace({ s, h }: { s: GameState; h: Hero }) {
       <Face id={d?.id ?? h.cls} />
       <span className="nm">{h.name}<small>{d?.nick ?? '江湖好汉'}</small></span>
       {h.inParty && <i className="seal">出战</i>}
+      {isAway(s, h) && <i className="seal away">下山</i>}
       {canBreakthrough(s, h) && <i className="seal up">可升座</i>}
     </>
   )
@@ -663,7 +828,9 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
     if (act((g) => equip(g, h.id, slot, id))) { sfx.forge(); haptic.thud() }
     setPicking(null)
   }
+  const away = isAway(s, h)
   const duty = () => {
+    if (away) return
     if (!h.inParty && full) return setPicking(picking === 'swap' ? null : 'swap')
     act((g) => toggleParty(g, h.id))
     setPicking(null)
@@ -719,8 +886,8 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
             </button>
           )
         })}
-        <button className={`u3-raise${h.inParty ? '' : ' rest'}`} onClick={duty} aria-pressed={h.inParty} aria-label={h.inParty ? '正在出战，点一下歇着' : '正歇着，点一下出战'}>
-          <span>{h.inParty ? '出战' : '歇着'}</span>
+        <button className={`u3-raise${h.inParty ? '' : ' rest'}`} onClick={duty} disabled={away} aria-pressed={h.inParty} aria-label={away ? '人不在山上' : h.inParty ? '正在出战，点一下歇着' : '正歇着，点一下出战'}>
+          <span>{away ? '下山' : h.inParty ? '出战' : '歇着'}</span>
         </button>
       </div>
       <button className={`hb-rank${picking === 'rank' ? ' on' : ''}`} onClick={() => setPicking(picking === 'rank' ? null : 'rank')}>
@@ -913,7 +1080,8 @@ function GateTab({ s }: { s: GameState }) {
       </div>
       <div className="brief">
         <h3>第{CN_NUM[n]}章 · {open ? m.name : '？？？'}{s.mapsCleared[pick] && <em>已通</em>}</h3>
-        <p>{open ? m.desc : `需先打通${MAPS[m.requires!].name}。`}</p>
+        <p>{open ? m.desc : mapLocked(s, pick)}</p>
+        {open && !s.mapsCleared[pick] && (s.marches[pick] ?? 0) > 0 && keyMissing(s, pick) && <p className="bad note">{keyMissing(s, pick)!.hint}</p>}
         <div className="kv">
           <span>出战</span><b className={party(s).length ? '' : 'bad'}>{party(s).length} 人</b>
           {activeBonds(party(s)).length > 0 && <><span>羁绊</span><b>{activeBonds(party(s)).map((b) => b.name).join('、')}</b></>}
@@ -1016,7 +1184,7 @@ function MarchMap({ s, onStep }: { s: GameState; onStep: (dx: number, dy: number
   )
 }
 
-function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: BattleView) => void; locked: boolean }) {
+function ExpeditionView({ s, onBattle, locked, onRaid }: { s: GameState; onBattle: (b: BattleView) => void; locked: boolean; onRaid: () => void }) {
   const e = s.expedition!
   const map = MAPS[e.mapId]
   const team = party(s)
@@ -1081,6 +1249,7 @@ function ExpeditionView({ s, onBattle, locked }: { s: GameState; onBattle: (b: B
         </div>
       </header>
       <main className="scroll">
+        <RaidAlert s={s} onOpen={onRaid} />
         <MarchMap s={s} onStep={go} />
 
         {ahead.length > 0 && (
@@ -1171,7 +1340,7 @@ function roadNote(s: GameState, o: RoadOption): string {
     c.stone && `钱帛 −${c.stone}`,
     o.spec && h && `${h.name}出面`,
     o.test && h && `看${ATTR_NAME[o.test.attr]}：${h.name}去，${oddsWord(roadChance(s, o))[0]}`,
-    foes && `要打一仗：${foes.foes.map((f) => f.name).join('、')}，${known ? oddsWord(foes.odds)[0] : '虚实不明'}`,
+    foes && `要打一仗：${foes.foes.map((f) => f.name).join('、')}，${known ? oddsWord(foes.odds)[0] : '虚实不明'}，风声 +${HEAT.patrol}`,
     o.hint,
   ].filter(Boolean).join('　')
 }
@@ -1745,7 +1914,7 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
 
 // ---------- 剧情与来客 ----------
 
-function StoryCard({ art, kicker, title, text, note, children }: { art: string; kicker: string; title: string; text: string; note?: string; children: React.ReactNode }) {
+function StoryCard({ art, kicker, title, text, note, extra, children }: { art: string; kicker: string; title: string; text: string; note?: string; extra?: React.ReactNode; children: React.ReactNode }) {
   const a = storyArt(art)
   return (
     <div className="overlay story">
@@ -1757,6 +1926,7 @@ function StoryCard({ art, kicker, title, text, note, children }: { art: string; 
         <h3>{title}</h3>
         {text.split('\n\n').map((p, i) => <p key={i} style={{ animationDelay: `${0.25 + i * 0.35}s` }}>{p}</p>)}
         {note && <p className="gains" style={{ animationDelay: `${0.4 + text.split('\n\n').length * 0.35}s` }}>{note}</p>}
+        {extra}
       </div>
       <footer className="pad">{children}</footer>
     </div>
@@ -1775,20 +1945,25 @@ function VisitorOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
   if (!shown) return null
   if (result !== null) {
     return (
-      <StoryCard art={shown.art} kicker="来客" title={shown.title} text={result}>
+      <StoryCard art={shown.art} kicker={shown.id.startsWith('arc:') ? '梁山泊' : '来客'} title={shown.title} text={result}>
         <button className="accent big" onClick={onClose}>继续</button>
       </StoryCard>
     )
   }
   return (
-    <StoryCard art={shown.art} kicker="来客" title={shown.title} text={shown.text}>
+    <StoryCard art={shown.art} kicker={shown.id.startsWith('arc:') ? '梁山泊' : '来客'} title={shown.title} text={shown.text}>
       {shown.options.map((o, i) => (
-        <button key={i} className={i === 0 ? 'accent' : ''} disabled={!canChoose(s, o)} onClick={() => setResult(act((g) => chooseVisitor(g, i)) ?? '')}>
+        <button key={i} className={i === 0 ? 'accent' : ''} disabled={!canChoose(s, o)} onClick={() => {
+          // 开着这张卡的时候，等着的人可能已经换了（主线的一幕排到了前头）：那就先合上
+          const r = act((g) => (currentVisitor(g)?.id === shown.id ? chooseVisitor(g, i) : null))
+          if (r === null) onClose()
+          else setResult(r)
+        }}>
           {o.label}
           {(o.cost || o.hint) && <small>{[o.cost && `花费 ${formatRes(o.cost)}`, o.hint].filter(Boolean).join('　')}</small>}
         </button>
       ))}
-      <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>让他们再等等</button>
+      <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>{shown.id.startsWith('arc:') ? '回头再说' : '让他们再等等'}</button>
     </StoryCard>
   )
 }

@@ -1,9 +1,10 @@
 // 出征：迷雾格子地图、干粮消耗、遭遇战、战利品。
 import { simulateBattle, type BattleOptions, type BattleResult, type UnitInit } from './battle'
-import { activeBonds, addExp, bondBonus, bondText, gain, gearTraits, has, heroAttrs, heroDef, heroSkill, heroStats, heroTrait, ownsRelic, party, restAll, say, formatRes } from './camp'
-import { BALANCE, CLASSES, ITEMS, MAPS, MONSTERS, SPECS } from './data'
+import { activeBonds, addExp, addHeat, bondBonus, joinHero, bondText, gain, gearTraits, has, heroAttrs, heroDef, heroSkill, heroStats, heroTrait, ownsRelic, party, restAll, say, formatRes } from './camp'
+import { BALANCE, CLASSES, HEAT, HEROES, ITEMS, MAPS, MONSTERS, SPECS } from './data'
 import { ROAD_EVENTS, type Outcome, type RoadEvent, type RoadOption } from './events'
 import { makeRng, type Rng } from './rng'
+import { keyMissing, mapOpen, MAP_KEYS } from './saga'
 import type { Expedition, GameState, Hero, MapDef, Res, ResId, SkillDef, Stats, TraitKind } from './types'
 
 export const key = (x: number, y: number) => `${x},${y}`
@@ -27,7 +28,7 @@ export function findStart(map: MapDef): { x: number; y: number } {
 
 export function mapUnlocked(s: GameState, mapId: string): boolean {
   const req = MAPS[mapId].requires
-  return s.buildings.gate > 0 && (!req || !!s.mapsCleared[req])
+  return s.buildings.gate > 0 && (!req || !!s.mapsCleared[req]) && mapOpen(s, mapId)
 }
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
@@ -140,8 +141,16 @@ export function foeUnits(group: string[], boss = false): UnitInit[] {
   }))
 }
 
+/** 地图上一格里的敌人。头目那一仗少了破法（见 saga.ts 的 MAP_KEYS），头目就凶得多 */
+export function mapFoes(s: GameState, mapId: string, group: string[], boss: boolean): UnitInit[] {
+  const units = foeUnits(group, boss)
+  const k = boss && keyMissing(s, mapId)
+  if (k) units[0] = { ...units[0], stats: { ...units[0].stats, atk: Math.round(units[0].stats.atk * k.atk), hp: Math.round(units[0].stats.hp * k.hp) } }
+  return units
+}
+
 /** 打仗时山寨给的照应：火器营的号炮，和凑齐了的羁绊（开战时报一声） */
-function battleOptions(s: GameState, fighters: Hero[]): BattleOptions {
+export function battleOptions(s: GameState, fighters: Hero[]): BattleOptions {
   const notes = activeBonds(fighters).map((b) => {
     const names = fighters.filter((h) => h.who && b.heroes.includes(h.who)).map((h) => h.name).join('、')
     return { name: b.name, text: `「${b.name}」${names}同阵，${bondText(b)}。` }
@@ -164,20 +173,23 @@ export function scout(s: GameState, x: number, y: number, n = 24): Scouting | nu
   const tile = cellAt(e, x, y)
   const group = map.legend[tile]
   if (!group || e.cleared[key(x, y)]) return null
-  return sizeUp(s, group, tile === map.boss, n)
+  return sizeUp(s, group, tile === map.boss, n, map.id)
+}
+
+/** 同一仗拿固定的种子试打 n 遍，赢了几成 */
+export function rateOdds(allies: UnitInit[], enemies: UnitInit[], opts: BattleOptions, n: number): number {
+  let wins = 0
+  if (allies.length) for (let i = 0; i < n; i++) if (simulateBattle(allies, enemies, makeRng(7000 + i * 131), opts).win) wins++
+  return n ? wins / n : 0
 }
 
 /** 照眼下站着的人，掂量打这一伙的把握 */
-function sizeUp(s: GameState, group: string[], boss: boolean, n: number): Scouting {
+function sizeUp(s: GameState, group: string[], boss: boolean, n: number, mapId = s.expedition!.mapId): Scouting {
   const fighters = party(s).filter((h) => h.hp > 0)
-  const allies = allyUnits(s, fighters)
-  const enemies = foeUnits(group, boss)
-  const opts = battleOptions(s, fighters)
-  let wins = 0
-  if (allies.length) for (let i = 0; i < n; i++) if (simulateBattle(allies, enemies, makeRng(7000 + i * 131), opts).win) wins++
+  const enemies = mapFoes(s, mapId, group, boss)
   return {
     foes: enemies.map((u, i) => ({ id: group[i], name: u.name, back: u.row === 'back', boss: !!u.boss })),
-    odds: n ? wins / n : 0,
+    odds: rateOdds(allyUnits(s, fighters), enemies, battleOptions(s, fighters), n),
   }
 }
 
@@ -198,6 +210,7 @@ export function startExpedition(s: GameState, mapId: string, ration: number): bo
   s.res.ration -= ration
   restAll(s)
   const rng = makeRng(s.seed)
+  s.marches[mapId] = (s.marches[mapId] ?? 0) + 1
   s.expedition = { mapId, ...findStart(map), seen: {}, cleared: {}, ration, loot: {}, steps: 0, tiles: shuffleTiles(map, rng) }
   s.seed = rng.seed()
   reveal(s)
@@ -256,7 +269,10 @@ function fight(s: GameState, rng: Rng, group: string[], boss: boolean, intro?: {
   const mul = expMul(s)
   const opts = battleOptions(s, fighters)
   if (intro) opts.notes = [intro, ...(opts.notes ?? [])]
-  const battle = simulateBattle(allyUnits(s, fighters), foeUnits(group, boss), rng, opts)
+  // 头目那一仗：有没有破法，开打时先说一句
+  const k = boss ? MAP_KEYS[map.id] : undefined
+  if (k) opts.notes = [{ name: map.name, text: k.ok(s) ? k.okNote : k.note }, ...(opts.notes ?? [])]
+  const battle = simulateBattle(allyUnits(s, fighters), mapFoes(s, map.id, group, boss), rng, opts)
   fighters.forEach((h, i) => (h.hp = battle.allyHp[i]))
 
   if (!battle.win) {
@@ -360,8 +376,12 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
 
   if (tile === 'e') {
     // 停下来等玩家拿主意（chooseRoad）。一趟里不重样
-    const fresh = ROAD_EVENTS.filter((v) => (!v.maps || v.maps.includes(map.id)) && !e.met?.includes(v.id))
-    const v = rng.pick(fresh.length ? fresh : ROAD_EVENTS)
+    // 路上撞见的好汉：人还没上山，这件事头一个碰上；上了山就不再有
+    const up = (id: string) => s.heroes.some((h) => h.who === id)
+    const fresh = ROAD_EVENTS.filter((v) => (!v.maps || v.maps.includes(map.id)) && !e.met?.includes(v.id) && !(v.hero && up(v.hero)))
+    const fated = fresh.filter((v) => v.hero)
+    const plain = ROAD_EVENTS.filter((v) => !v.hero)
+    const v = fated[0] ?? rng.pick(fresh.length ? fresh : plain)
     e.cleared[k] = true
     e.event = v.id
     e.met = [...(e.met ?? []), v.id]
@@ -386,6 +406,11 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
     if (!s.mapsCleared[map.id]) {
       s.mapsCleared[map.id] = true
       say(s, map.clearText)
+      const heat = HEAT.map[map.id] ?? 0
+      if (heat) {
+        addHeat(s, heat)
+        say(s, `${map.name}的事惊动了官府（风声 +${heat}）。`)
+      }
     }
   }
   return done(r)
@@ -478,6 +503,18 @@ export function chooseRoad(s: GameState, index: number): RoadResult | null {
     }
   }
   const notes: string[] = []
+  if (out.join) {
+    const d = HEROES.find((x) => x.id === out.join)
+    if (d && !s.heroes.some((h) => h.who === d.id)) {
+      // 人自己先回山，不跟着这一趟
+      joinHero(s, d, d.cls).inParty = false
+      notes.push(`${d.name}上山入伙`)
+    }
+  }
+  if (out.fight) {
+    addHeat(s, HEAT.patrol)
+    notes.push(`风声 +${HEAT.patrol}`)
+  }
   if (c.ration) notes.push(`干粮 −${c.ration}`)
   if (c.stone) notes.push(`钱帛 −${c.stone}`)
   const loot: Res = {}
