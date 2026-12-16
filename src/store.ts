@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { joinHero, migrateSave, newGame, SAVE_VERSION, say, tick } from './core/camp'
 import { BALANCE, HEROES } from './core/data'
+import { alignOldSave } from './core/saga'
 import { checkStory, ensureStory } from './core/story'
 import type { GameState } from './core/types'
 
@@ -20,6 +21,8 @@ function parseSave(raw: string): GameState | null {
     checkStory(s)
     s.storyQueue = []
   }
+  ensureStory(s)
+  alignOldSave(s)
   return s
 }
 

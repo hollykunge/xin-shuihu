@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { canRecruitHero, heroesInReach, isAway, maxHeroes, migrateSave, newGame, party, recruit, seatsTaken, seizeCamp, startLoyalty, tick, toggleParty } from './camp'
+import { canRecruitHero, heroesInReach, isAway, joinHero, maxHeroes, migrateSave, newGame, party, recruit, seatsTaken, seizeCamp, startLoyalty, tick, toggleParty } from './camp'
 import { HEROES, LOYALTY, MAPS, MONSTERS, SAGA_HEROES, WAYLAY } from './data'
 import { ROAD_EVENTS } from './events'
 import { chooseRoad, mapFoes, mapUnlocked, move, scout, startExpedition } from './explore'
 import { CAMPAIGNS, defenders, fightRaid, heatTick, pendingCampaign, raidInfo, scoutRaid } from './raid'
-import { acceptArc, agenda, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
+import { acceptArc, agenda, alignOldSave, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './loyalty'
 import { chooseVisitor, currentVisitor, storyTick } from './story'
 import { blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay } from './waylay'
@@ -385,6 +385,65 @@ describe('议事和老存档', () => {
     expect(s.heroes.length).toBeGreaterThan(n)
     expect(has(s, 'shiqian')).toBe(true)
     expect(scout).toBeTypeOf('function')
+  })
+})
+
+describe('旧存档对上主线', () => {
+  /** 主线重排之前的存档：好汉凭名望上山，主线一幕都没记 */
+  function old(ids: string[], cleared: string[]) {
+    const s = newGame(5)
+    s.seized = true
+    rich(s)
+    Object.assign(s.buildings, { hut: 9, array: 1, hall: 1, gate: 1 })
+    for (const id of ids) { const d = HEROES.find((x) => x.id === id)!; joinHero(s, d, d.cls, false) }
+    for (const m of cleared) s.mapsCleared[m] = true
+    return s
+  }
+  const ids = ['chaijin', 'guansheng', 'linchong', 'wusong', 'huyanzhuo', 'gongsunsheng', 'huarong']
+
+  it('过去的几幕不再演，同伙补齐；没到时候的人离山，留着等级兵甲', () => {
+    const s = old(ids, ['altar'])
+    hero(s, 'chaijin').level = 3
+    s.visitor = 'arc:lizhai'
+    expect(alignOldSave(s)).toBe(true)
+    for (const id of ['lizhai', 'zhugui', 'linchong', 'qixing', 'yangxiong', 'dengzhou']) expect(done(s, id)).toBe(true)
+    for (const id of ['duqian', 'zhugui', 'chaogai', 'shixiu', 'gudasao']) expect(has(s, id)).toBe(true)
+    expect(s.heroes.filter((h) => h.away).map((h) => h.who)).toEqual(['chaijin', 'wusong', 'huyanzhuo'])
+    expect(party(s).map((h) => h.who)).toEqual(['guansheng', 'linchong', 'gongsunsheng', 'huarong'])
+    expect([s.heat, s.visitor]).toEqual([0, null])
+    expect(new Set(s.heroes.map((h) => h.who)).size).toBe(s.heroes.length)
+    storyTick(s, 1)
+    expect(s.visitor).toBe('arc:zhujia')
+    // 打下高唐州，柴进带着原来的等级回来
+    s.saga.zhujia = s.saga.leave = 0
+    s.mapsCleared.valley = true
+    acceptArc(s, ARCS.find((a) => a.id === 'chaijin')!)
+    expect(isAway(s, hero(s, 'chaijin'))).toBe(false)
+    expect(hero(s, 'chaijin').level).toBe(3)
+  })
+
+  it('对过一回就不再动；三处都打下的，主线走得到头', () => {
+    for (const cleared of [[], ['altar'], ['altar', 'valley'], ['altar', 'valley', 'backhill']]) {
+      const s = old(ids, cleared)
+      expect(alignOldSave(s)).toBe(true)
+      const before = JSON.stringify(s)
+      expect(alignOldSave(s)).toBe(false)
+      expect(JSON.stringify(s)).toBe(before)
+      if (cleared.length < 3) continue
+      expect(s.heroes.some((h) => h.away)).toBe(false)
+      play(s)
+      expect(nextArc(s)).toBeNull()
+      expect(agenda(s)[0]).toContain('还没有写到')
+    }
+  })
+
+  it('照新主线玩的存档一点不动', () => {
+    for (const a of ARCS) {
+      const s = upTo(a.id)
+      const before = JSON.stringify(s)
+      expect(alignOldSave(s), a.id).toBe(false)
+      expect(JSON.stringify(s)).toBe(before)
+    }
   })
 })
 

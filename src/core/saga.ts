@@ -2,7 +2,7 @@
 // 六种上山的路数：随寨（开局就在）、打下一处归附、阵前擒将、路上撞见（见 events.ts 的 join）、派人去请（差事）、走投无路来投。
 // 还没做出地图的那些回目（清风寨、江州、大名府……）里的好汉不在这里，暂时仍旧「闻名来投」。
 import { addHeat, isAway, joinHero, party, say, sway } from './camp'
-import { LOYALTY } from './data'
+import { BALANCE, LOYALTY } from './data'
 import { coup } from './loyalty'
 import { HEROES, MAPS, SAGA_HEROES, WANTED } from './data'
 import type { GameState, Hero, Res } from './types'
@@ -218,6 +218,9 @@ export function acceptArc(s: GameState, a: Arc) {
   let heat = 0
   for (const id of a.heroes) {
     const d = HEROES.find((x) => x.id === id)
+    // 旧存档里先离山等着的人（见 alignOldSave），这一幕演到了就回来
+    const back = here(s, id)
+    if (back) delete back.away
     // 结过仇的不来；结过善缘的，上山时心里先向着你几分
     if (!d || here(s, id) || s.saga[`foe:${id}`]) continue
     joinHero(s, d, d.cls, false)
@@ -237,6 +240,95 @@ export function acceptArc(s: GameState, a: Arc) {
 export function declineArc(s: GameState, a: Arc) {
   mark(s, `no:${a.id}`)
   sway(s.heroes, -LOYALTY.turnedAway)
+}
+
+// ---------- 旧存档对上主线 ----------
+
+/** 打下了这一处，这几幕就都过去了 */
+const PAST: Record<string, string[]> = {
+  altar: ['lizhai', 'zhugui', 'linchong', 'qixing', 'yangxiong', 'dengzhou'],
+  valley: ['zhujia', 'leave', 'back'],
+  backhill: ['chaijin', 'xuning', 'lingzhen', 'sanshan'],
+}
+
+/** 这几幕演到之前，人还在别处（关着，或者在对面阵上），不能先坐在山上 */
+const NOT_YET: Record<string, (s: GameState) => boolean> = {
+  zhujia: (s) => !s.mapsCleared.altar,
+  chaijin: (s) => !s.mapsCleared.valley,
+  sanshan: (s) => !done(s, 'camp:huyan'),
+  qingzhou: (s) => !s.mapsCleared.backhill,
+}
+
+/** 没到时候的人去了哪里；不在表里的都回了二龙山 */
+const WENT: Record<string, string> = {
+  shiqian: '时迁叫祝家庄拿了去', husanniang: '扈三娘回了扈家庄', liying: '李应回了李家庄',
+  chaijin: '柴进去高唐州探望叔叔，叫高廉下在了牢里', huyanzhuo: '呼延灼奉命回了东京',
+}
+
+/**
+ * 主线重排之前的存档，好汉是凭名望来的，和回目对不上。读档时对一遍（对过的、新开的存档都不会动）：
+ * 已经过去的几幕补记上，一同上山的人补齐，不再从头演；还没到时候的人先离山，等级、兵甲、人心都留着，演到那一幕就回来。
+ * 返回有没有改动。
+ */
+export function alignOldSave(s: GameState): boolean {
+  if (!s.seized || s.expedition || s.coup) return false
+  const early = ARCS.filter((a) => !done(s, a.id) && a.heroes.some((id) => {
+    const h = here(s, id)
+    // 杨志在剪径的路上也能结识，不算数
+    return h && !h.away && id !== 'yangzhi'
+  }))
+  // 新主线里，没有杨雄石秀那一幕就去不了祝家庄
+  if (!early.length && !(s.mapsCleared.altar && !done(s, 'yangxiong'))) return false
+
+  if (s.mapsCleared.backhill) {
+    for (const id of ['hetao', 'huangan', 'huyan']) s.saga[`camp:${id}`] ??= s.time
+    s.campaign = Math.max(s.campaign, 3)
+    if (s.raid?.who) s.raid = null
+  }
+
+  const gone: Hero[] = []
+  const settle = new Set(Object.keys(PAST).flatMap((m) => (s.mapsCleared[m] ? PAST[m] : [])))
+  for (const a of early) {
+    if (NOT_YET[a.id]?.(s)) gone.push(...a.heroes.flatMap((id) => here(s, id) ?? []).filter((h) => !h.away))
+    else settle.add(a.id)
+  }
+  if (settle.size) settle.add('lizhai')
+  if (settle.has('linchong') && s.buildings.array > 0) settle.add('zhugui')
+  if (settle.has('baisheng')) s.saga['errand:jail'] ??= s.time
+
+  for (const h of gone) { h.away = true; h.inParty = false }
+  s.errands = s.errands.filter((e) => !gone.some((h) => h.id === e.hero))
+
+  // 补上山的人不一个个报，也不惊动官府
+  const log = [...s.log]
+  const came: Hero[] = []
+  for (const a of ARCS) {
+    if (!settle.has(a.id) || done(s, a.id)) continue
+    for (const id of a.heroes) {
+      const d = HEROES.find((x) => x.id === id)
+      if (!d || here(s, id) || s.saga[`foe:${id}`]) continue
+      const h = joinHero(s, d, d.cls, false)
+      h.inParty = false
+      came.push(h)
+    }
+    mark(s, a.id)
+  }
+  s.log = log
+
+  // 离山的人空出来的位置，先让原来就在山上的人顶
+  for (const h of s.heroes) if (gone.length && party(s).length < BALANCE.partySize && !isAway(s, h)) h.inParty = true
+
+  // 门外等着的要是主线里的人，请他先回去，到了时候自会再来
+  const [kind, who] = (s.visitor ?? '').split(':')
+  if (kind === 'arc' || (kind === 'hero' && SAGA_HEROES.has(who))) { s.visitor = null; s.visitorTimer = 60 }
+
+  if (came.length) say(s, `${came.map((h) => h.name).join('、')}早已上了山，各坐一把交椅。`)
+  if (gone.length) {
+    const hill = gone.filter((h) => !WENT[h.who!]).map((h) => h.name)
+    const bits = [...gone.flatMap((h) => WENT[h.who!] ?? []), ...(hill.length ? [`${hill.join('、')}回了二龙山`] : [])]
+    say(s, `${bits.join('；')}。日后自会再上山来。`)
+  }
+  return true
 }
 
 // ---------- 地图的由头和破法 ----------
