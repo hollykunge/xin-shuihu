@@ -140,7 +140,12 @@
 /* 点开的那张：像翻牌一样从小卡原处翻开，放大成浮在全屏上的大卡（模态），不占页面；原来那张先藏起来 */
 .u3-heroes .herotile.lifted { visibility: hidden; }
 .herobig-bg { position: absolute; inset: 0; z-index: 400; display: flex; align-items: center; flex-direction: column; justify-content: center; padding: 14px 20px; background: #000c; }
-.hb-card { position: relative; width: min(80vw, 340px, (100dvh - 278px) * 0.625); transform-style: preserve-3d; will-change: transform; }
+.herobig-bg { --hb-w: min(80vw, 340px, (100dvh - 278px) * 0.625); }
+/* 海报式成图：大卡就是原图的 3:4，整张不裁，晃手机时图不动 */
+.herobig-bg.poster { --hb-w: min(100vw - 40px, 400px, (100dvh - 278px) * 0.75); }
+.poster .herobig { aspect-ratio: 3 / 4; }
+.poster .hb-layer { inset: 0; transform: none; }
+.hb-card { position: relative; width: var(--hb-w); transform-style: preserve-3d; will-change: transform; }
 .herobig, .hb-back { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 .hb-back { position: absolute; inset: 0; transform: rotateY(180deg); }
 .hb-back .herotile { position: absolute; inset: 0; display: block; aspect-ratio: auto; }
@@ -210,7 +215,7 @@
   background: var(--paper-tex) 0 0 / 256px, radial-gradient(130% 120% at 30% 30%, #e9d4a8, #d2b47f 70%, #b8935e);
   border: 3px solid #4a3220; border-radius: 3px; box-shadow: inset 0 0 0 1px #b08a4a, inset 0 0 14px #8a5a2a55, 0 3px 8px #000c;
 }
-.scroll:not(.camp) section > .item .face { width: 56px; height: 72px; background-size: 140%; background-position: 50% 2%; border: 1.5px solid #4a3220; box-shadow: none; }
+.scroll:not(.camp) section > .item .face { width: 56px; height: 72px; background-size: 140%; background-position: var(--art-x, 50%) 2%; border: 1.5px solid #4a3220; box-shadow: none; }
 
 /* =================== 用新出的界面件给子页上皮（ui3-card / chip / btn / tile / slot / cloud-l） =================== */
 :root {
@@ -512,7 +517,7 @@ button.u3-go:disabled { border-image-source: url("./assets/ui5-order.webp"); fil
 button.u3-go:disabled small { color: #bfa97f; }
 
 /* 好汉大卡下沿：兵器、衣甲两块木牌吊在卡上，右边一块出战令牌 */
-.hb-acts { position: relative; z-index: 2; width: min(80vw, 340px, (100dvh - 278px) * 0.625); min-width: 250px; margin-top: -4px; }
+.hb-acts { position: relative; z-index: 2; width: var(--hb-w); min-width: 250px; margin-top: -4px; }
 .hb-acts .row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 0; }
 .hb-acts .hb-gear {
   position: relative; flex: 1; min-width: 0; height: 112px; min-height: 0; margin: 0; padding: 0; gap: 0; clip-path: none; background: none; box-shadow: none;
@@ -542,7 +547,7 @@ button.u3-raise.rest span { color: #dcc79c; text-shadow: 0 -1px 0 #0009; }
   color: #2a1d12; text-shadow: none; background: none; border: none; border-top: 1px solid #8a6b3e66; border-radius: 0; box-shadow: none;
 }
 .hb-pick .list img, .hb-pick .list .face { flex: none; width: 46px; height: 46px; object-fit: contain; }
-.hb-pick .list .face { background-size: 190%; background-position: 50% 6%; border: 1px solid #4a3220; border-radius: 2px; box-shadow: none; }
+.hb-pick .list .face { background-size: 190%; background-position: var(--art-x, 50%) 6%; border: 1px solid #4a3220; border-radius: 2px; box-shadow: none; }
 .hb-pick .list b { flex: 1; min-width: 0; font-size: 17px; }
 .hb-pick .list small { display: block; margin: 0; font-size: 12px; font-weight: 400; color: #5a4632; }
 .hb-pick .list em { flex: none; font-style: normal; font-family: var(--font-kai); font-size: 16px; font-weight: 700; color: #a8321f; }
@@ -637,7 +642,7 @@ button.chapter { border-width: 8px 10px; border-image: var(--u4-card) 40 48 fill
 .map i.step { z-index: 40 !important; }
 /* 队伍：领头好汉的小像，走到哪跟到哪 */
 .map .me { position: absolute; z-index: 45 !important; aspect-ratio: 1; transform: translate(-50%, -100%); transition: left 0.18s ease, top 0.18s ease; pointer-events: none; }
-.map .me .face { position: absolute; inset: -14%; width: auto; height: auto; border: 2px solid #a8321f; border-radius: 50%; background-size: 260%; background-position: 50% 8%; background-color: #efe3c8; box-shadow: 0 0 0 1px #f0cf87, 0 2px 4px #0009; animation: bob 1.6s ease-in-out infinite; }
+.map .me .face { position: absolute; inset: -14%; width: auto; height: auto; border: 2px solid #a8321f; border-radius: 50%; background-size: 260%; background-position: var(--art-x, 50%) 8%; background-color: #efe3c8; box-shadow: 0 0 0 1px #f0cf87, 0 2px 4px #0009; animation: bob 1.6s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-7%); } }
 @media (prefers-reduced-motion: reduce) { .map .me .face { animation: none; } }
 /* 战斗背景是浅色宣纸，上沿只压一点暗，下沿接底栏 */

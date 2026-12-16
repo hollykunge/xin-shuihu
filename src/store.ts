@@ -1,7 +1,7 @@
 // 界面与核心逻辑之间唯一的桥：持有存档、通知界面刷新、读写本地存储。
 import { useSyncExternalStore } from 'react'
-import { migrateSave, newGame, SAVE_VERSION, say, tick } from './core/camp'
-import { BALANCE } from './core/data'
+import { joinHero, migrateSave, newGame, SAVE_VERSION, say, tick } from './core/camp'
+import { BALANCE, HEROES } from './core/data'
 import { checkStory, ensureStory } from './core/story'
 import type { GameState } from './core/types'
 
@@ -41,7 +41,17 @@ function load(): GameState {
   return newGame((Date.now() & 0x7fffffff) || 1)
 }
 
-let state = load()
+/** 试玩包用：打包时设 VITE_TRIAL_HERO=<好汉 id>，打开游戏就让这位好汉在「好汉」里（已在山上就不动）。平常打包不设，照剧情上山 */
+function withTrialHero(s: GameState): GameState {
+  const d = HEROES.find((x) => x.id === import.meta.env.VITE_TRIAL_HERO)
+  if (!d || s.heroes.some((h) => h.who === d.id)) return s
+  const h = joinHero(s, d, d.cls, false)
+  h.inParty = false // 不动现有的出战队伍
+  s.heroes = [h, ...s.heroes.filter((x) => x !== h)]
+  return s
+}
+
+let state = withTrialHero(load())
 let version = 0
 const listeners = new Set<() => void>()
 /** 玩家操作引起的资源变化（不含每秒自然增长），给界面飘字用 */

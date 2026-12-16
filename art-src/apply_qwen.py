@@ -30,10 +30,11 @@ FLIP = {
 # 用户直接给的成图：不走 Qwen，导出时用这里的文件；(上, 下) 是竖向保留的范围（原图像素），再左右补纸边成 3:4
 GIVEN = {
     'hr-luzhishen': ('refs/look-luzhishen.png', (40, 1530)),
+    'hr-husanniang': ('refs/look-husanniang.png', (0, 1448)),  # 自带题字；不分层，没有 hrf-/hrb-
 }
 # 好汉卡朝向：Qwen 出的人几乎都朝同一边，导出时按 key 固定地翻转约一半，一排里有朝左也有朝右。
 # 用户给定形象的不翻；想单独指定的写进 CARD_FACE（True = 翻转）
-CARD_FACE = {'hr-luzhishen': False, 'hr-wuyong': False}
+CARD_FACE = {'hr-luzhishen': False, 'hr-husanniang': False, 'hr-wuyong': False}
 
 
 def card_flip(key):

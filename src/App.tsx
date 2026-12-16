@@ -25,7 +25,7 @@ import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, open
 import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, ROUTE_IMAGE, ROUTE_SPRITE, Sprite, spriteOf, storyArt, wallSprite,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, HERO_POSTER, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, ROUTE_IMAGE, ROUTE_SPRITE, Sprite, spriteOf, storyArt, wallSprite,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
 } from './art'
@@ -97,7 +97,7 @@ export default function App() {
   const tabs: [Tab, string, boolean][] = [
     ['camp', '山寨', true],
     ['build', '经营', s.seized],
-    ['heroes', '好汉', s.buildings.hall > 0],
+    ['heroes', '好汉', s.buildings.hall > 0 || s.heroes.length > 0],
     ['gate', '出征', s.buildings.gate > 0],
   ]
   const open = tabs.filter((t) => t[2])
@@ -758,7 +758,7 @@ function HeroTileFace({ s, h }: { s: GameState; h: Hero }) {
 /** 好汉头像：从全身立绘上截出头肩；没画立绘的用职业立绘 */
 function Face({ id }: { id: string }) {
   const src = HERO_PORTRAIT[id] ?? CLASS_PORTRAIT[id] ?? CLASS_PORTRAIT[HEROES.find((d) => d.id === id)?.cls ?? '']
-  return <span className={`face${src ? '' : ' blank'}`} style={src ? { backgroundImage: `url(${src})` } : undefined} />
+  return <span className={`face${src ? '' : ' blank'}`} style={src ? { backgroundImage: `url(${src})`, ...(HERO_POSTER[id] && { '--art-x': HERO_POSTER[id] }) } as React.CSSProperties : undefined} />
 }
 
 /** 从 a 框翻到 b 框要用的变换：以中心为原点平移、缩放，再绕竖轴转半圈 */
@@ -795,22 +795,25 @@ function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRec
   const d = heroDef(h)
   const attrs = heroAttrs(h)
   const art = d ? HERO_PORTRAIT[d.id] : CLASS_PORTRAIT[h.cls]
+  const poster = !!d && d.id in HERO_POSTER
   const layers = heroLayers(d ? d.id : `cls-${h.cls}`)
   const skill = CLASSES[h.cls].skill
   const stats: [IconName, string, number][] = [
     ['blade', '力量', attrs.str], ['feather', '敏捷', attrs.agi], ['chronicle', '智力', attrs.int], ['gate', '声望', heroFame(h)],
   ]
   return (
-    <div ref={bg} className="herobig-bg" onClick={() => (picking ? setPicking(null) : close())}>
+    <div ref={bg} className={`herobig-bg${poster ? ' poster' : ''}`} onClick={() => (picking ? setPicking(null) : close())}>
       <div ref={card} className="hb-card" role="dialog" aria-modal="true" aria-label={h.name}>
         {/* 三层景深：底图（抹掉人物）在最后，文字牌居中，抠出的人物压在最上面挡住字；晃手机时各层错开 */}
         <div ref={stage} className={`herobig${art ? '' : ' blank'}`}>
           {art && <i className="hb-layer hb-plate" style={{ backgroundImage: `url(${layers?.bg ?? art})` }} />}
           <span className="hb-mid">
-            <span className="hb-tl">
-              <span className="hb-nick">{d ? d.nick : '江湖好汉'}</span>
-              <b className="hb-name">{h.name}</b>
-            </span>
+            {!poster && (
+              <span className="hb-tl">
+                <span className="hb-nick">{d ? d.nick : '江湖好汉'}</span>
+                <b className="hb-name">{h.name}</b>
+              </span>
+            )}
             <span className="hb-bl">
               {stats.map(([icon, name, v]) => (
                 <span key={name} title={name} aria-label={`${name} ${v}`}><Icon name={icon} /><b>{v}</b></span>
