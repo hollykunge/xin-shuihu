@@ -10,7 +10,7 @@ import {
   isAway, party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
 } from './core/camp'
 import {
-  BALANCE, BUILDINGS, HEAT, LOYALTY, RAID_TIERS, BUILDING_GROUPS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
+  BALANCE, BUILDINGS, HEAT, LOYALTY, RAID_TIERS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
   MAPS, MAP_ORDER, MONSTERS, REALMS, RELIC_ORDER, RES_NAME, RES_ORDER, SPECS, traitDesc,
 } from './core/data'
 import {
@@ -52,7 +52,7 @@ export default function App() {
   const s = useGame()
   const [tab, setTabRaw] = useState<Tab>('camp')
   /** 进「经营」页时先选中哪个签 */
-  const [buildStart, setBuildStart] = useState<BuildSection>('all')
+  const [buildStart, setBuildStart] = useState<BuildSection>('build')
   const [settings, setSettings] = useState(false)
   /** 切页方向：往右边的页走就从右边滑进来 */
   const [enter, setEnter] = useState<'enter-r' | 'enter-l' | ''>('')
@@ -103,7 +103,7 @@ export default function App() {
   const open = tabs.filter((t) => t[2])
   const setTab = (go: Go) => {
     const t: Tab = go === 'forge' ? 'build' : go
-    if (t === 'build') setBuildStart(go === 'forge' ? 'forge' : 'all')
+    if (t === 'build') setBuildStart(go === 'forge' ? 'forge' : 'build')
     if (t === tab) return
     const order = tabs.map((x) => x[0])
     setEnter(order.indexOf(t) > order.indexOf(tab) ? 'enter-r' : 'enter-l')
@@ -633,28 +633,21 @@ const buildableCount = (s: GameState) => buildList(s).filter((id) => canBuild(s,
 
 // ---------- 建设 ----------
 
-type GroupFilter = 'all' | (typeof BUILDING_GROUPS)[number]['id']
-/** 「经营」页的签：营造的各组，铁匠铺建好后末尾多一个「军械」 */
-type BuildSection = GroupFilter | 'forge'
+/** 「经营」页顶上的两块签：建筑和军械 */
+type BuildSection = 'build' | 'forge'
 
 function BuildTab({ s, start }: { s: GameState; start: BuildSection }) {
-  const [group, setGroup] = useState<BuildSection>(start)
-  const visible = buildList(s)
-  const groups = BUILDING_GROUPS.filter((g) => visible.some((id) => BUILDINGS[id].group === g.id))
-  const list = visible.filter((id) => group === 'all' || BUILDINGS[id].group === group)
+  const [section, setSection] = useState<BuildSection>(start)
+  const list = buildList(s)
   return (
     <div className="u3-build">
-      <Chips<BuildSection>
-        items={[['all', '全部'], ...groups.map((g) => [g.id, g.name] as [BuildSection, string]), ...(s.buildings.forge > 0 ? [['forge', '军械'] as [BuildSection, string]] : [])]}
-        value={group}
-        onChange={setGroup}
-      />
-      {group === 'forge' ? <ForgeList s={s} /> : (
+      <Chips<BuildSection> items={[['build', '建筑'], ['forge', '军械']]} value={section} onChange={setSection} />
+      {section === 'build' ? (
         <>
-          {visible.length === 0 && <p className="dim note">眼下没有能营造的地方。</p>}
+          {list.length === 0 && <p className="dim note">眼下没有能营造的地方。</p>}
           {list.map((id) => <BuildRow key={id} s={s} id={id} />)}
         </>
-      )}
+      ) : s.buildings.forge > 0 ? <ForgeList s={s} /> : <p className="dim note">还没有铁匠铺。盖起铁匠铺，才能打造兵甲。</p>}
     </div>
   )
 }
@@ -766,8 +759,8 @@ const flipFrom = (a: DOMRect, b: DOMRect) =>
   `perspective(1400px) translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${a.width / b.width}, ${a.height / b.height}) rotateY(180deg)`
 const FLIP_DONE = 'perspective(1400px) translate(0px, 0px) scale(1, 1) rotateY(0deg)'
 
-/** 展开的大卡（模态）：名字、外号、力量、敏捷、智力、能力、声望。背面是小卡的牌面，翻开时先看到它。
-    卡下沿挂着兵器、衣甲两块木牌和一块出战令牌，再下面一条名位木匾 */
+/** 展开的大卡（模态）：画上只有名字、外号。背面是小卡的牌面，翻开时先看到它。
+    卡下沿挂着兵甲木牌和出战令牌，再下面一张宣纸条写属性和能力，然后是人心、名位、本事几条木匾 */
 function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRect; onClosed: () => void }) {
   const bg = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -793,14 +786,9 @@ function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRec
     el.animate([{ transform: FLIP_DONE }, { transform: flipFrom(tile, el.getBoundingClientRect()) }], opts).onfinish = onClosed
   }
   const d = heroDef(h)
-  const attrs = heroAttrs(h)
   const art = d ? HERO_PORTRAIT[d.id] : CLASS_PORTRAIT[h.cls]
   const poster = !!d && d.id in HERO_POSTER
   const layers = heroLayers(d ? d.id : `cls-${h.cls}`)
-  const skill = CLASSES[h.cls].skill
-  const stats: [IconName, string, number][] = [
-    ['blade', '力量', attrs.str], ['feather', '敏捷', attrs.agi], ['chronicle', '智力', attrs.int], ['gate', '声望', heroFame(h)],
-  ]
   return (
     <div ref={bg} className={`herobig-bg${poster ? ' poster' : ''}`} onClick={() => (picking ? setPicking(null) : close())}>
       <div ref={card} className="hb-card" role="dialog" aria-modal="true" aria-label={h.name}>
@@ -814,17 +802,6 @@ function HeroBig({ s, h, from, onClosed }: { s: GameState; h: Hero; from: DOMRec
                 <b className="hb-name">{h.name}</b>
               </span>
             )}
-            <span className="hb-bl">
-              {stats.map(([icon, name, v]) => (
-                <span key={name} title={name} aria-label={`${name} ${v}`}><Icon name={icon} /><b>{v}</b></span>
-              ))}
-            </span>
-            <span className="hb-br">
-              {d && <i className="hb-star">{d.star}</i>}
-              <span className="hb-skill">
-                {d ? <><b>{SPECS[d.spec].name}</b>{SPECS[d.spec].post}</> : <><b>{skill.name}</b>{skill.desc}</>}
-              </span>
-            </span>
           </span>
           {layers && <i className="hb-layer hb-fig" style={{ backgroundImage: `url(${layers.fig})` }} />}
         </div>
@@ -863,6 +840,11 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
   const skill = CLASSES[h.cls].skill
   const bonds = heroBonds(h)
   const bondsOn = activeBonds(team).filter((b) => bonds.includes(b)).length
+  const d = heroDef(h)
+  const attrs = heroAttrs(h)
+  const stats: [IconName, string, number][] = [
+    ['blade', '力量', attrs.str], ['feather', '敏捷', attrs.agi], ['chronicle', '智力', attrs.int], ['gate', '声望', heroFame(h)],
+  ]
   return (
     <div className="hb-acts" onClick={(e) => e.stopPropagation()}>
       {picking === 'rank' && <RankCard s={s} h={h} onDone={() => setPicking(null)} />}
@@ -909,6 +891,13 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
         <button className={`u3-raise${h.inParty ? '' : ' rest'}`} onClick={duty} disabled={away} aria-pressed={h.inParty} aria-label={away ? '人不在山上' : h.inParty ? '正在出战，点一下歇着' : '正歇着，点一下出战'}>
           <span>{away ? '下山' : h.inParty ? '出战' : '歇着'}</span>
         </button>
+      </div>
+      {/* 宣纸条：四项属性；名册上的好汉再加一行星号、专精和职司（无名好汉的技能在下面本事木匾里） */}
+      <div className="hb-info">
+        <p className="hb-stats">
+          {stats.map(([icon, name, v]) => <span key={name}><Icon name={icon} />{name}<b>{v}</b></span>)}
+        </p>
+        {d && <p className="hb-post"><i className="hb-star">{d.star}</i><b>{SPECS[d.spec].name}</b><span>{SPECS[d.spec].post}</span></p>}
       </div>
       <button className={`hb-rank hb-heart${h.loyalty < LOYALTY.uneasy ? " low" : ""}`} disabled={!canGift(s, h)} onClick={() => { if (act((g) => gift(g, h.id))) haptic.thud() }} aria-label={`人心 ${Math.round(h.loyalty)}，${mood(h)}。赏赐一回 ${formatRes(giftCost(h))}`}>
         <b>人心</b>

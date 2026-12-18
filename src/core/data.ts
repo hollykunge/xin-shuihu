@@ -203,15 +203,6 @@ export const BUILDING_ORDER: BuildingId[] = [
   'council', 'granary', 'guardpost', 'relay', 'scouts',
   'scribe', 'court', 'ledger', 'shipyard', 'seal', 'tailor', 'stable', 'clinic', 'firearm', 'works', 'butcher', 'feast', 'brewery', 'masonry', 'banner',
 ]
-/** 营造列表的分组：名字和说明 */
-export const BUILDING_GROUPS: { id: BuildingDef['group']; name: string; note?: string }[] = [
-  { id: 'core', name: '山寨' },
-  { id: 'pass', name: '六关', note: '山前三关、东山关、西山关、北山关，各由步军头领把守。' },
-  { id: 'stockade', name: '八寨', note: '四座旱寨由马军头领统领，四座水寨由水军头领统领。' },
-  { id: 'inn', name: '四店', note: '东西南北四家酒店，打听声息，邀接来宾。' },
-  { id: 'command', name: '中军', note: '军师掌管机密，柴进、李应掌管钱粮，戴宗总探声息，另有哨探与中军护卫。' },
-  { id: 'works', name: '监造', note: '掌管监造诸事的十六位头领，各管一摊。' },
-]
 
 /** 专精：名字取自第七十一回的职司 */
 export const SPECS: Record<SpecId, { name: string; post: string }> = {

@@ -1,5 +1,6 @@
-// 大卡里的景深：晃手机（陀螺仪）或在电脑上移动鼠标时，把倾斜量写成元素上的 --tx / --ty（各在 -1~1），
+// 大卡里的景深：晃手机（陀螺仪）时，把倾斜量写成元素上的 --tx / --ty（各在 -1~1），
 // 卡本身不动，CSS 拿它把底图、人物按深度错开几个像素。
+// 电脑上没有陀螺仪，卡就静止不动：不跟鼠标。
 import { useEffect, type RefObject } from 'react'
 
 /** 倾斜多少度算满幅 */
@@ -46,22 +47,10 @@ export function useTilt(ref: RefObject<HTMLElement | null>) {
       ty = clamp((e.beta - base.b) / FULL_DEG)
       kick()
     }
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return
-      const r = el.getBoundingClientRect()
-      tx = clamp(((e.clientX - r.left) / r.width) * 2 - 1)
-      ty = clamp(((e.clientY - r.top) / r.height) * 2 - 1)
-      kick()
-    }
-    const onLeave = () => { tx = 0; ty = 0; kick() }
 
     window.addEventListener('deviceorientation', onOrient)
-    el.addEventListener('pointermove', onMove)
-    el.addEventListener('pointerleave', onLeave)
     return () => {
       window.removeEventListener('deviceorientation', onOrient)
-      el.removeEventListener('pointermove', onMove)
-      el.removeEventListener('pointerleave', onLeave)
       cancelAnimationFrame(frame)
     }
   }, [ref])

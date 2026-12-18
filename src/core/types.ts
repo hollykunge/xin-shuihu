@@ -17,7 +17,7 @@ export type BuildingId =
   // 中军：军机、钱粮、护卫、神行、哨探
   | 'council' | 'granary' | 'guardpost' | 'relay' | 'scouts'
 
-/** 建筑在营造列表里的分组 */
+/** 建筑的分组：没有专门画像的建筑按组取图标 */
 export type BuildingGroup = 'core' | 'pass' | 'stockade' | 'inn' | 'command' | 'works'
 
 /** 好汉的专精，对应第七十一回的职司。有这项专精的好汉在寨里，才能盖对应的建筑 */

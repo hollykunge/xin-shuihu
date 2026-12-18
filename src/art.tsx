@@ -81,10 +81,10 @@ export const JOB_IMAGE: Record<string, string> = named(import.meta.glob<string>(
 export const HERO_PORTRAIT: Record<string, string> = named(import.meta.glob<string>('./assets/hr-*.webp', { eager: true, import: 'default' }), 'hr-')
 /** 海报式的成图（自带题字）：大卡按原图 3:4 整张放，不裁、不分层、不叠名牌。
  *  值是脸的横向位置（background-position 的 x），裁小头像时用 */
-export const HERO_POSTER: Record<string, string> = { husanniang: '80%' }
+export const HERO_POSTER: Record<string, string> = { husanniang: '80%', sunerniang: '52%' }
 /** 大卡的景深分层（art-src/cutout.py 从 hr-* / cls-* 拆出）：bg 是抹掉人物的底，fig 是抠出的人物（透明底），
  *  两张与原图同尺寸、像素对齐。key 为名册 id，无名好汉为 cls-<职业>。
- *  没有分层的（扈三娘）大卡直接用整张 hr-* */
+ *  没有分层的（扈三娘、孙二娘）大卡直接用整张 hr-* */
 const HERO_PLATE = named(import.meta.glob<string>('./assets/hrb-*.webp', { eager: true, import: 'default' }), 'hrb-')
 const HERO_FIGURE = named(import.meta.glob<string>('./assets/hrf-*.webp', { eager: true, import: 'default' }), 'hrf-')
 export const heroLayers = (key: string): { bg: string; fig: string } | null =>

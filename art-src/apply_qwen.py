@@ -31,10 +31,11 @@ FLIP = {
 GIVEN = {
     'hr-luzhishen': ('refs/look-luzhishen.png', (40, 1530)),
     'hr-husanniang': ('refs/look-husanniang.png', (0, 1448)),  # 自带题字；不分层，没有 hrf-/hrb-
+    'hr-sunerniang': ('refs/look-sunerniang.png', (0, 1448)),  # 同上
 }
 # 好汉卡朝向：Qwen 出的人几乎都朝同一边，导出时按 key 固定地翻转约一半，一排里有朝左也有朝右。
 # 用户给定形象的不翻；想单独指定的写进 CARD_FACE（True = 翻转）
-CARD_FACE = {'hr-luzhishen': False, 'hr-husanniang': False, 'hr-wuyong': False}
+CARD_FACE = {'hr-luzhishen': False, 'hr-husanniang': False, 'hr-sunerniang': False, 'hr-wuyong': False}
 
 
 def card_flip(key):
