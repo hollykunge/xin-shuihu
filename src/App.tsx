@@ -22,7 +22,7 @@ import {
 import type { RoadOption } from './core/events'
 import { bribe, bribeCost, canBribe, defenders, fightRaid, forts, heatLevel, heatTick, pendingCampaign, raidInfo, raidKeyMissing, raidLoss, scoutRaid, warnSeconds } from './core/raid'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './core/loyalty'
-import { APPROACHES, APPROACH_NAME, blocked, canWaylay, currentMark, lead, lootOf, meet, odds, resolveWaylay, tradeRate, type WaylayResult } from './core/waylay'
+import { APPROACHES, APPROACH_NAME, baseOf, pct, blocked, canWaylay, currentMark, lead, lootOf, meet, odds, resolveWaylay, tradeRate, type WaylayResult } from './core/waylay'
 import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, openErrands, startErrand } from './core/saga'
 import { BEATS, canChoose, chooseMatter, chooseVisitor, currentMatter, currentVisitor, dismissStory, flagRaised, hallName, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
@@ -2047,7 +2047,7 @@ function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
     const r = res.roll
     return (
       <Suspense fallback={<div className="overlay story dice" />}>
-        <DiceRoll kicker={`剪径 · ${APPROACH_NAME[res.how]}`} who={r.who} dice={r.dice} mod={r.mod} dc={r.dc} ok={res.ok} odds={chance} onDone={() => setRolled(true)} />
+        <DiceRoll kicker={`剪径 · ${APPROACH_NAME[res.how]}`} who={r.who} dice={r.dice} base={r.base} ok={res.ok} odds={chance} onDone={() => setRolled(true)} />
       </Suspense>
     )
   }
@@ -2055,7 +2055,7 @@ function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
     const r = res.roll
     const got = formatRes(res.loot)
     const note = [
-      r && `${r.who}　掷出 ${r.dice.join('·')} + ${r.mod} = ${r.die + r.mod}，要过 ${r.dc}　${res.ok ? '成了' : '没成'}`,
+      r && `${r.who}　掷出 ${r.dice.join('·')} = ${r.die}，基数 ${r.base}　${res.ok ? '成了' : '没成'}`,
       got && `得 ${got}`,
       res.heat > 0 && `风声 +${res.heat}`,
       res.trade !== 0 && `商路 ${res.trade > 0 ? '+' : '−'}${Math.abs(res.trade)}`,
@@ -2079,7 +2079,7 @@ function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
         const who = lead(s, how)
         const yz = shown.id === 'yangzhi'
         const label = yz ? { force: '夺他的担子', trick: '智取', toll: '请上山吃酒，劝他入伙', pass: '让开路，送他一程' }[how] : APPROACH_NAME[how]
-        const hint = no ?? (how === 'pass' ? (yz ? '结个善缘' : '不动手，不结仇') : `${who.name}${how === 'toll' ? '出面' : '带队'}　${Math.round(odds(s, shown, how) * 100)}% 把握${how === 'toll' && !yz ? '　只收四成' : ''}`)
+        const hint = no ?? (how === 'pass' ? (yz ? '结个善缘' : '不动手，不结仇') : `${who.name}${how === 'toll' ? '出面' : '带队'}　基数 ${baseOf(s, shown, how)}　${pct(odds(s, shown, how))}% 把握${how === 'toll' && !yz ? '　只收四成' : ''}`)
         return (
           <button key={how} className={i === 0 ? 'accent' : ''} disabled={!!no} onClick={() => {
             const p = odds(s, shown, how)

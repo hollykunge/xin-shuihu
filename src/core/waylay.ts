@@ -1,6 +1,6 @@
 // 剪径：寨主手上的营生，替掉了砍柴。每趟下山撞见一拨过路人，四种做法：硬劫、智取、讲数、放行。
-// 成不成往碗里掷三颗骰子：点数加起来 + 带队人的本事 ≥ 难处 就成。豹子（三颗一样）必成，幺二三必败。
-// 事先看得到几成把握。
+// 成不成往碗里掷三颗骰子：每件事有个基数，难的事基数大、容易的事基数小；
+// 带队人本事大，基数就往下减。三颗加起来够得上基数就成，不够就不成。事先看得到几成把握。
 // 山上的好汉各有脾气，你怎么做他们都看在眼里（人心）。
 // 两条经营的路数从这里分出来：劫得狠，一票一票来得快，风声紧、客商绕道；
 // 讲数放行，养出「商路」，客商肯走梁山脚下，日日有买路钱进账。
@@ -118,24 +118,30 @@ export function blocked(s: GameState, m: Mark, how: Approach): string | null {
 
 const dcOf = (m: Mark, how: Approach) => (how === 'force' ? m.guard : how === 'trick' ? m.wit! : m.talk!)
 
-/** 三颗骰子一样：豹子 */
-export const isLeopard = (d: number[]) => d[0] === d[1] && d[1] === d[2]
-/** 幺二三：最臭的一把 */
-export const isWorst = (d: number[]) => [...d].sort().join('') === '123'
-/** 这一把成不成 */
-export const throwOk = (d: number[], mod: number, dc: number) =>
-  isLeopard(d) || (!isWorst(d) && d[0] + d[1] + d[2] + mod >= dc)
+/** 三颗骰子最少 3 点、最多 18 点；基数落在 4–17 之间，再容易也有掷不够的时候，再难也有指望 */
+export const BASE_MIN = 4
+export const BASE_MAX = 17
+
+/** 这件事的基数：事情本身的难处，减去带队人的本事 */
+export function baseOf(s: GameState, m: Mark, how: Approach): number {
+  return Math.min(BASE_MAX, Math.max(BASE_MIN, dcOf(m, how) - lead(s, how).mod))
+}
+
+/** 三颗加起来够不够基数 */
+export const throwOk = (d: number[], base: number) => d[0] + d[1] + d[2] >= base
 
 /** 二百一十六种掷法，挨个数一遍 */
 const ALL_THROWS: number[][] = []
 for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (let c = 1; c <= 6; c++) ALL_THROWS.push([a, b, c])
 
+/** 把握写成百分数：差一点也是差，没到十成不写 100%，最少也写 1% */
+export const pct = (p: number) => (p >= 1 ? 100 : p <= 0 ? 0 : Math.min(99, Math.max(1, Math.round(p * 100))))
+
 /** 几成把握（放行不用掷） */
 export function odds(s: GameState, m: Mark, how: Approach): number {
   if (how === 'pass') return 1
-  const mod = lead(s, how).mod
-  const dc = dcOf(m, how)
-  return ALL_THROWS.filter((d) => throwOk(d, mod, dc)).length / ALL_THROWS.length
+  const base = baseOf(s, m, how)
+  return ALL_THROWS.filter((d) => throwOk(d, base)).length / ALL_THROWS.length
 }
 
 /** 油水：商路旺了，肯走这条路的客商也阔些 */
@@ -180,8 +186,8 @@ const yangzhiDue = (s: GameState) =>
 export interface WaylayResult {
   how: Approach
   ok: boolean
-  /** 三颗骰子各掷出几点、加起来几点、带队人添的数、要过的数；放行没有 */
-  roll?: { dice: [number, number, number]; die: number; mod: number; dc: number; who: string }
+  /** 三颗骰子各掷出几点、加起来几点、要够的基数、谁带的队；放行没有 */
+  roll?: { dice: [number, number, number]; die: number; base: number; who: string }
   text: string
   loot: Res
   heat: number
@@ -199,10 +205,10 @@ export function resolveWaylay(s: GameState, how: Approach): WaylayResult | null 
   const res: WaylayResult = { how, ok: true, text: '', loot: {}, heat: 0, trade: 0, sways: [] }
   if (how !== 'pass') {
     const dice: [number, number, number] = [1 + rng.int(6), 1 + rng.int(6), 1 + rng.int(6)]
-    const dc = dcOf(m, how)
-    res.roll = { dice, die: dice[0] + dice[1] + dice[2], mod: who.mod, dc, who: who.name }
+    const base = baseOf(s, m, how)
+    res.roll = { dice, die: dice[0] + dice[1] + dice[2], base, who: who.name }
     // 头一趟下山不叫人空手回去
-    res.ok = !s.waylays || throwOk(dice, who.mod, dc)
+    res.ok = !s.waylays || throwOk(dice, base)
   }
   s.seed = rng.seed()
   const full = lootOf(s, m)

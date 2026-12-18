@@ -11,8 +11,9 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
+  MeshStandardMaterial,
   NeutralToneMapping,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -81,13 +82,16 @@ const SCOOP_MS = 320
 
 export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  // 手机屏的像素密度是 3：照实画太费，1.5 倍看着一样细，算的像素少四分之三
+  const touch = window.matchMedia?.('(pointer: coarse)').matches
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2))
   renderer.outputColorSpace = SRGBColorSpace
   // 中性的色调映射：青花的蓝、朱红的点不会被冲淡
   renderer.toneMapping = NeutralToneMapping
   renderer.toneMappingExposure = 0.95
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFSoftShadowMap
+  // 影子不用太软：骰子底下另有一团软影子垫着
+  renderer.shadowMap.type = PCFShadowMap
 
   const scene = new Scene()
   const pmrem = new PMREMGenerator(renderer)
@@ -102,10 +106,9 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
   const sun = new DirectionalLight(0xfff0d8, 3)
   sun.position.set(-4.5, 12, 6)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
+  sun.shadow.mapSize.set(touch ? 512 : 1024, touch ? 512 : 1024)
   const sc = sun.shadow.camera
   sc.left = -6; sc.right = 6; sc.top = 6; sc.bottom = -6; sc.near = 2; sc.far = 30
-  sun.shadow.radius = 5
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.02
   scene.add(sun)
@@ -128,7 +131,8 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
 
   // —— 碗 ——
   const glazeOf = (map: ReturnType<typeof bowlOuter>) =>
-    new MeshPhysicalMaterial({ map, roughness: 0.13, clearcoat: 1, clearcoatRoughness: 0.05, ior: 1.5, side: DoubleSide })
+    // 碗占了大半个画面，用便宜些的材质；釉面的亮光靠环境反光出来
+    new MeshStandardMaterial({ map, roughness: 0.1, envMapIntensity: 1.3, side: DoubleSide })
   const bowl = new Group()
   // 里壁：碗底边上一路弯到口沿
   const inner: Vector2[] = []
@@ -183,10 +187,6 @@ export function createDiceScene(canvas: HTMLCanvasElement): DiceScene {
         clearcoat: 0.6,
         clearcoatMap: a.coat,
         clearcoatRoughness: 0.22,
-        sheenColorMap: a.coat,
-        sheen: 0.35,
-        sheenRoughness: 0.55,
-        sheenColor: new Color(0xffe8c0),
         specularIntensity: 0.7,
         envMapIntensity: 1.25,
         emissive: new Color(0xffb640),

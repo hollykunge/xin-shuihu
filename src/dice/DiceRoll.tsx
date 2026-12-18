@@ -1,10 +1,12 @@
-// 掷骰：三颗骨骰掷进一只青花大碗。先亮出难处和加值，点一下抓起骰子掷下去；
-// 骰子在碗里真的滚、撞碗壁、互相磕，停下来朝天的就是点数；再加起来、叠上加值，最后亮成败。
+// 掷骰：三颗骨骰掷进一只青花大碗。先亮出这件事的基数，点一下抓起骰子掷下去；
+// 骰子在碗里真的滚、撞碗壁、互相磕，停下来朝天的就是点数；加起来够基数就成，不够就不成。
 // 3D 和物理都在这个文件夹里，只有掷骰时才加载。
 import { useEffect, useRef, useState } from 'react'
 import { haptic } from '../feel/haptics'
 import { sfx } from '../feel/sound'
-import { simulate, type Throw } from './physics'
+import { pct } from '../core/waylay'
+import { planThrow } from './plan'
+import type { Throw } from './physics'
 import { createDiceScene, type DiceScene } from './scene'
 import './dice.css'
 
@@ -17,8 +19,8 @@ export interface DiceRollProps {
   who: string
   /** 三颗骰子掷出的点（已经算好的） */
   dice: Three
-  mod: number
-  dc: number
+  /** 要够的基数：难的事大，容易的事小，带队人本事大就往下减 */
+  base: number
   /** 最后成没成；有时候不全看点数（比如头一趟下山） */
   ok: boolean
   /** 动手前看得到的把握，0–1 */
@@ -30,20 +32,18 @@ type Phase = 'ready' | 'roll' | 'land' | 'sum' | 'verdict'
 
 const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export default function DiceRoll({ kicker, who, dice, mod, dc, ok, odds, onDone }: DiceRollProps) {
+export default function DiceRoll({ kicker, who, dice, base, ok, odds, onDone }: DiceRollProps) {
   const [phase, setPhase] = useState<Phase>('ready')
   const canvas = useRef<HTMLCanvasElement>(null)
   const sceneRef = useRef<DiceScene | null>(null)
-  // 骰子怎么滚和掷出几点无关，趁玩家还在看难处的时候先算好，点下去不用等
-  const planned = useRef<Throw | null>(null)
+  // 骰子怎么滚和掷出几点无关，一打开就在后台线程里算，点下去基本不用等
+  const planned = useRef<Promise<Throw> | null>(null)
+  // 还没开滚就点了跳过：开滚后立刻停到底
+  const skipped = useRef(false)
 
   const sum = dice[0] + dice[1] + dice[2]
-  const total = sum + mod
-  const leopard = dice[0] === dice[1] && dice[1] === dice[2]
-  const worst = [...dice].sort().join('') === '123'
-  const crit = leopard ? 'hi' : worst ? 'lo' : null
-  // 点数没过却成了：运气，不是本事
-  const luck = ok && !crit && total < dc
+  // 点数没够却成了：头一趟下山对面没较真
+  const luck = ok && sum < base
 
   // 搭好碗，三颗骰子随手搁在里头
   useEffect(() => {
@@ -51,11 +51,8 @@ export default function DiceRoll({ kicker, who, dice, mod, dc, ok, odds, onDone 
     const s = createDiceScene(canvas.current)
     sceneRef.current = s
     s.rest([1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6)))
-    const id = setTimeout(() => {
-      planned.current ??= simulate(Math.floor(Math.random() * 1e9))
-    }, 120)
+    planned.current = planThrow(Math.floor(Math.random() * 1e9))
     return () => {
-      clearTimeout(id)
       s.dispose()
       sceneRef.current = null
     }
@@ -71,24 +68,27 @@ export default function DiceRoll({ kicker, who, dice, mod, dc, ok, odds, onDone 
   useEffect(() => {
     const s = sceneRef.current
     if (phase !== 'roll' || !s) return
-    const t = planned.current ?? simulate(Math.floor(Math.random() * 1e9))
-    planned.current = t
+    let gone = false
     let last = 0
-    s.play(t, dice, {
-      hit: (h) => {
-        // 同一刻磕好几下只出一声，免得糊成一片
-        const now = performance.now()
-        if (now - last < 28) return
-        last = now
-        if (h.bowl) {
-          sfx.ting(0.3 + h.k * 0.7)
-          sfx.clack(h.k * 0.6)
-        } else sfx.clack(0.4 + h.k * 0.6)
-        if (h.k > 0.45) haptic.tap()
-      },
-      done: () => setPhase('land'),
+    planned.current!.then((t) => {
+      if (gone || sceneRef.current !== s) return
+      s.play(t, dice, {
+        hit: (h) => {
+          // 同一刻磕好几下只出一声，免得糊成一片
+          const now = performance.now()
+          if (now - last < 28) return
+          last = now
+          if (h.bowl) {
+            sfx.ting(0.3 + h.k * 0.7)
+            sfx.clack(h.k * 0.6)
+          } else sfx.clack(0.4 + h.k * 0.6)
+          if (h.k > 0.45) haptic.tap()
+        },
+        done: () => setPhase('land'),
+      })
+      if (reduced() || skipped.current) s.skip()
     })
-    if (reduced()) s.skip()
+    return () => { gone = true }
   }, [phase, dice])
 
   // 停稳之后：亮点数 → 加起来、叠加值 → 判成败
@@ -97,7 +97,6 @@ export default function DiceRoll({ kicker, who, dice, mod, dc, ok, odds, onDone 
     if (phase === 'land') {
       haptic.thud()
       sceneRef.current?.glow()
-      if (crit === 'hi') sfx.chime()
       const id = setTimeout(() => setPhase('sum'), fast ? 150 : 520)
       return () => clearTimeout(id)
     }
@@ -108,25 +107,25 @@ export default function DiceRoll({ kicker, who, dice, mod, dc, ok, odds, onDone 
     if (phase === 'verdict') {
       if (ok) { sfx.win(); haptic.success() } else { sfx.lose(); haptic.warn() }
     }
-  }, [phase, ok, crit])
+  }, [phase, ok])
 
   const tap = () => {
     if (phase === 'ready') roll()
-    else if (phase === 'roll') sceneRef.current?.skip()
+    else if (phase === 'roll') { skipped.current = true; sceneRef.current?.skip() }
     else if (phase === 'land' || phase === 'sum') setPhase('verdict')
   }
 
   const landed = phase === 'land' || phase === 'sum' || phase === 'verdict'
   const summed = phase === 'sum' || phase === 'verdict'
-  const mood = phase === 'verdict' ? (ok ? 'ok' : 'no') : landed && crit ? crit : ''
+  const mood = phase === 'verdict' ? (ok ? 'ok' : 'no') : ''
 
   return (
     <div className={`overlay story dice ${mood}`} onClick={tap}>
       <div className="dice-head">
         <small>{kicker}</small>
         <div className="dice-dc">
-          <span>难处</span>
-          <b>{dc}</b>
+          <span>基数</span>
+          <b>{base}</b>
         </div>
       </div>
 
@@ -140,23 +139,20 @@ export default function DiceRoll({ kicker, who, dice, mod, dc, ok, odds, onDone 
           {dice.map((n, i) => (
             <span key={i} className="one">{i > 0 && <em>+</em>}<b className={landed ? 'on' : ''}>{landed ? n : '?'}</b></span>
           ))}
-          <span className={`m ${mod < 0 ? 'neg' : ''}`}>{mod < 0 ? '−' : '+'} {Math.abs(mod)}<small>{who}</small></span>
-          {summed && <b className="t">= {total}</b>}
+          {summed && <b className="t">= {sum}</b>}
         </div>
 
         {phase === 'verdict' ? (
           <>
             <div className={`dice-verdict ${ok ? 'ok' : 'no'}`}>
-              <b>{crit === 'hi' ? '豹子' : crit === 'lo' && !ok ? '幺二三' : ok ? '成' : '败'}</b>
-              <small>
-                {crit === 'hi' ? '三颗一样，怎么都成' : crit === 'lo' && !ok ? '最臭的一把，怎么都不成' : luck ? '点数没过，对面却没较真' : ok ? `过了 ${dc}` : `差 ${dc - total} 点`}
-              </small>
+              <b>{ok ? '成' : '败'}</b>
+              <small>{luck ? '点数没够，对面却没较真' : ok ? `够了 ${base}` : `差 ${base - sum} 点`}</small>
             </div>
             <button className="accent big" onClick={onDone}>看下文</button>
           </>
         ) : phase === 'ready' ? (
           <>
-            <p className="dice-hint">{odds != null && `${Math.round(odds * 100)}% 把握　`}三颗加起来 + 本事 ≥ {dc} 就成<br />掷出豹子必成，幺二三必败</p>
+            <p className="dice-hint">{who}带队　{odds != null && `${pct(odds)}% 把握`}<br />三颗加起来够 {base} 就成</p>
             <button className="accent big" onClick={(e) => { e.stopPropagation(); roll() }}>掷骰</button>
           </>
         ) : (

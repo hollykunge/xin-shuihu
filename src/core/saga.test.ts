@@ -7,7 +7,7 @@ import { CAMPAIGNS, defenders, fightRaid, heatTick, pendingCampaign, raidInfo, s
 import { acceptArc, agenda, alignOldSave, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './loyalty'
 import { chooseMatter, chooseVisitor, currentMatter, currentVisitor, storyTick } from './story'
-import { blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay, throwOk } from './waylay'
+import { baseOf, blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay, throwOk } from './waylay'
 import type { GameState } from './types'
 
 const has = (s: GameState, id: string) => s.heroes.some((h) => h.who === id)
@@ -570,14 +570,14 @@ describe('剪径', () => {
     expect(meet(s)?.id).toBe('grain')
     expect(lead(s, 'force').name).toBe('杜迁')
     expect(blocked(s, currentMark(s)!, 'trick')).toContain('酒店')
-    // 杜迁 +2，粮车要过 9：三颗骰子掷出 7 点以上（196 种），再加两样小豹子（一一一、二二二）
-    expect(odds(s, currentMark(s)!, 'force')).toBeCloseTo(198 / 216)
-    // 豹子必成，幺二三必败
-    expect(throwOk([1, 1, 1], 0, 18)).toBe(true)
-    expect(throwOk([3, 1, 2], 10, 9)).toBe(false)
+    // 粮车难处 9，杜迁本事 2：基数 7，三颗骰子加起来够 7 点就成（216 种里 196 种）
+    expect(baseOf(s, currentMark(s)!, 'force')).toBe(7)
+    expect(odds(s, currentMark(s)!, 'force')).toBeCloseTo(196 / 216)
+    expect(throwOk([3, 2, 2], 7)).toBe(true)
+    expect(throwOk([3, 2, 1], 7)).toBe(false)
     const { s: won, r } = until(() => facing(newGame(5), 'grain'), 'force', true)
     expect(r.roll!.dice.reduce((a, b) => a + b)).toBe(r.roll!.die)
-    expect(r.roll!.die + r.roll!.mod >= r.roll!.dc || new Set(r.roll!.dice).size === 1).toBe(true)
+    expect(r.roll!.die).toBeGreaterThanOrEqual(r.roll!.base)
     expect(won.res.grain).toBe(15 + 16)
     // 头一趟不叫人空手回去：哪颗种子都成
     for (let seed = 1; seed < 40; seed++) { const n = newGame(seed); meet(n); expect(resolveWaylay(n, 'force')!.ok).toBe(true) }
