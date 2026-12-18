@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { simulateBattle, type UnitInit } from './battle'
 import {
   addExp, assign, breakthrough, build, buildingCost, canBuild, canForge, canRecruitHero, cookRation, equip, expNeed, fame, forge,
-  heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, recruit, recruitHero, seizeCamp, swapParty, tick, toggleParty,
+  heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, rates, recruit, recruitHero, seizeCamp, swapParty, tick, toggleParty,
   activeBonds, bondBonus, heroBonds, heroTrait, itemBonus, ownedRelics, ownsRelic,
 } from './camp'
 import { BONDS, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER, SPECS, TRAITS, traitDesc } from './data'
 import { ROAD_EVENTS } from './events'
+import { woodUse } from './estate'
 import {
   atStart, battleStats, cellAt, chooseRoad, currentRoad, findStart, foeUnits, move, relicsLeft, returnHome, roadBlocked, roadChance, roadVisible, scout, shuffleTiles, sight, startExpedition, tileAt,
 } from './explore'
@@ -95,9 +96,12 @@ describe('营地', () => {
     const idle = idlePop(s)
     expect(assign(s, 'woodcutter', idle + 1)).toBe(false)
     expect(assign(s, 'woodcutter', 2)).toBe(true)
+    // 砍柴的产出减去修房用掉的木材（开局是秋天，砍柴不多不少）
     const wood = s.res.wood
+    const net = rates(s).wood
+    expect(net).toBeCloseTo(2 * 0.25 - woodUse(s), 5)
     tick(s, 10)
-    expect(s.res.wood).toBeCloseTo(wood + 2 * 0.25 * 10, 5)
+    expect(s.res.wood).toBeCloseTo(wood + net * 10, 5)
   })
 
   it('断粮时其他产出大幅下降，资源不会变负', () => {

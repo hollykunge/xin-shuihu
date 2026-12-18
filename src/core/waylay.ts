@@ -1,10 +1,12 @@
 // 剪径：寨主手上的营生，替掉了砍柴。每趟下山撞见一拨过路人，四种做法：硬劫、智取、讲数、放行。
-// 成不成掷一回二十面骰：骰点 + 带队人的本事 ≥ 难处 就成。事先看得到几成把握。
+// 成不成往碗里掷三颗骰子：点数加起来 + 带队人的本事 ≥ 难处 就成。豹子（三颗一样）必成，幺二三必败。
+// 事先看得到几成把握。
 // 山上的好汉各有脾气，你怎么做他们都看在眼里（人心）。
 // 两条经营的路数从这里分出来：劫得狠，一票一票来得快，风声紧、客商绕道；
 // 讲数放行，养出「商路」，客商肯走梁山脚下，日日有买路钱进账。
 import { addHeat, fame, formatRes, gain, has, heroDef, isAway, joinHero, popCap, say, sway } from './camp'
 import { HEROES, WAYLAY } from './data'
+import { addGoodwill, note } from './estate'
 import { makeRng } from './rng'
 import type { GameState, Hero, Res } from './types'
 
@@ -116,11 +118,24 @@ export function blocked(s: GameState, m: Mark, how: Approach): string | null {
 
 const dcOf = (m: Mark, how: Approach) => (how === 'force' ? m.guard : how === 'trick' ? m.wit! : m.talk!)
 
+/** 三颗骰子一样：豹子 */
+export const isLeopard = (d: number[]) => d[0] === d[1] && d[1] === d[2]
+/** 幺二三：最臭的一把 */
+export const isWorst = (d: number[]) => [...d].sort().join('') === '123'
+/** 这一把成不成 */
+export const throwOk = (d: number[], mod: number, dc: number) =>
+  isLeopard(d) || (!isWorst(d) && d[0] + d[1] + d[2] + mod >= dc)
+
+/** 二百一十六种掷法，挨个数一遍 */
+const ALL_THROWS: number[][] = []
+for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (let c = 1; c <= 6; c++) ALL_THROWS.push([a, b, c])
+
 /** 几成把握（放行不用掷） */
 export function odds(s: GameState, m: Mark, how: Approach): number {
   if (how === 'pass') return 1
-  const need = dcOf(m, how) - lead(s, how).mod
-  return Math.min(0.95, Math.max(0.05, (21 - need) / 20))
+  const mod = lead(s, how).mod
+  const dc = dcOf(m, how)
+  return ALL_THROWS.filter((d) => throwOk(d, mod, dc)).length / ALL_THROWS.length
 }
 
 /** 油水：商路旺了，肯走这条路的客商也阔些 */
@@ -165,8 +180,8 @@ const yangzhiDue = (s: GameState) =>
 export interface WaylayResult {
   how: Approach
   ok: boolean
-  /** 掷出的点、带队人添的数、要过的数；放行没有 */
-  roll?: { die: number; mod: number; dc: number; who: string }
+  /** 三颗骰子各掷出几点、加起来几点、带队人添的数、要过的数；放行没有 */
+  roll?: { dice: [number, number, number]; die: number; mod: number; dc: number; who: string }
   text: string
   loot: Res
   heat: number
@@ -183,12 +198,11 @@ export function resolveWaylay(s: GameState, how: Approach): WaylayResult | null 
   const who = lead(s, how)
   const res: WaylayResult = { how, ok: true, text: '', loot: {}, heat: 0, trade: 0, sways: [] }
   if (how !== 'pass') {
-    const die = 1 + rng.int(20)
+    const dice: [number, number, number] = [1 + rng.int(6), 1 + rng.int(6), 1 + rng.int(6)]
     const dc = dcOf(m, how)
-    res.roll = { die, mod: who.mod, dc, who: who.name }
-    // 骰子掷出一点必败、二十点必成，和几成把握的上下限对得上
+    res.roll = { dice, die: dice[0] + dice[1] + dice[2], mod: who.mod, dc, who: who.name }
     // 头一趟下山不叫人空手回去
-    res.ok = !s.waylays || die === 20 || (die !== 1 && die + who.mod >= dc)
+    res.ok = !s.waylays || throwOk(dice, who.mod, dc)
   }
   s.seed = rng.seed()
   const full = lootOf(s, m)
@@ -232,6 +246,9 @@ export function resolveWaylay(s: GameState, how: Approach): WaylayResult | null 
   gain(s, res.loot)
   if (res.heat) addHeat(s, res.heat)
   s.trade = Math.min(WAYLAY.tradeMax, Math.max(0, s.trade + res.trade))
+  // 抢了穷人，乡里都知道；放过穷人，也都知道
+  if (m.poor && how === 'pass') addGoodwill(s, WAYLAY.sparePoor)
+  else if (m.poor && res.ok && (how === 'force' || how === 'trick')) addGoodwill(s, -WAYLAY.robPoor)
   // 好汉看在眼里
   if (m.id !== 'yangzhi') {
     const did = deeds(m, how, res.ok)
@@ -267,6 +284,7 @@ function yangzhi(s: GameState, how: Approach, res: WaylayResult, full: Res) {
       res.loot = full; res.heat = 2
       res.text = '斗到五十合上，杨志脚下一滑，朴刀脱了手。他看了看那副担子，又看了看你，一句话没说，空着手往东京去了。\n\n这个人，往后不会再上梁山的门。'
       s.saga['foe:yangzhi'] = 1
+      note(s, '杨志', 'foe', '杨志挑担路过，你劫了他的担子，结下了仇。')
     } else {
       res.text = '斗了四五十合，不分胜败。杨志跳出圈子："洒家不与你们纠缠。"挑起担子，头也不回地走了。'
     }
@@ -276,6 +294,7 @@ function yangzhi(s: GameState, how: Approach, res: WaylayResult, full: Res) {
       joinHero(s, d, d.cls, false)
       const y = s.heroes.find((h) => h.who === 'yangzhi')!
       y.loyalty = 40
+      note(s, '杨志', 'stay', '杨志挑担路过，你劝他留下，他坐了一把交椅。')
       res.text = '你请他上山吃酒，把话说透了："高太尉那里，制使使了钱也未必肯容。不如在小寨歇马，大秤分金银，大碗吃酒肉。"\n\n杨志低头想了半晌，把担子放下了。\n\n书里他没有留下。这一回，梁山上多了一个青面兽。'
       if (lin) pushSway(res, s, [lin], -4, '同杨志刚斗过，两个互相看不顺眼')
     } else {
@@ -284,6 +303,7 @@ function yangzhi(s: GameState, how: Approach, res: WaylayResult, full: Res) {
   } else {
     res.text = '你叫人让开路，又送了他一程。杨志抱拳道："王头领这份情，洒家记下了。"'
     s.saga['friend:yangzhi'] = 1
+    note(s, '杨志', 'friend', '杨志挑担路过，你送了他一程，结了个善缘。')
   }
 }
 

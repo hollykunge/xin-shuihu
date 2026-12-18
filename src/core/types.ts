@@ -311,4 +311,22 @@ export interface GameState {
   fameTimer: number
   /** 玩家自己题的旗字（一到两个字），写在主城左上角的圆旗上；没题过就是空 */
   flagText?: string
+  /** 扩建过的房屋到了几级；没写的是 1 级 */
+  levels: Partial<Record<BuildingId, number>>
+  /** 民心 0~100：山下的村镇和渔户向不向着你。向着你，逃难的人来得勤，官兵来了也有人报信 */
+  goodwill: number
+  /** 记事：要紧的决定，往后要应验的。key 是哪件事，v 是当时怎么办的，text 写进山寨志 */
+  deeds: Record<string, Deed>
+  /** 聚义厅里等着议的大事（主线的一幕 id）。不点「议大事」就一直等着，不挡来客 */
+  matter: string | null
+}
+
+/** 一件记下来的事 */
+export interface Deed {
+  /** 当时选的哪条路 */
+  v: string
+  /** 记下的时候（游戏秒数） */
+  t: number
+  /** 写进山寨志的一句话 */
+  text: string
 }

@@ -4,6 +4,7 @@
 import { addHeat, isAway, joinHero, party, say, sway } from './camp'
 import { BALANCE, LOYALTY } from './data'
 import { coup } from './loyalty'
+import { note } from './estate'
 import { HEROES, MAPS, SAGA_HEROES, WANTED } from './data'
 import type { GameState, Hero, Res } from './types'
 
@@ -68,6 +69,7 @@ export const ARCS: Arc[] = [
         run: () => {
           acceptArc(s, arc('linchong'))
           here(s, 'linchong')!.loyalty = 45
+          note(s, '林冲', 'seat', '林冲带着柴进的荐书上山，你请他坐了第四把交椅。')
           return '你叫人收拾了一间房，当晚摆酒。\n\n林冲端着碗，半天说了一句："林冲是个粗人，蒙头领不弃，往后愿效死力。"\n\n话是这么说。你看得出来，他还在看你是个什么样的人。'
         },
       },
@@ -77,6 +79,7 @@ export const ARCS: Arc[] = [
           acceptArc(s, arc('linchong'))
           here(s, 'linchong')!.loyalty = 25
           mark(s, 'due:yangzhi')
+          note(s, '林冲', 'pledge', '林冲带着柴进的荐书上山，你要他纳了投名状。')
           return '"既要入伙，三日内下山杀一个人，把头献上来，这叫投名状。"\n\n头两日没有人过。第三日来了个挑担的大汉，脸上老大一块青记，和林冲在山下斗了四五十合，不分胜败。\n\n你在高处看得清楚，叫住了两人。那汉子还在山下歇着，等你下去说话。\n\n林冲留下了，只是从那天起，他看你的眼神是冷的。'
         },
       },
@@ -84,6 +87,7 @@ export const ARCS: Arc[] = [
         label: '送五十两银子，请他另投别处', cost: { stone: 5 }, hint: '全山人心 −5　他过些日子还会再来',
         run: () => {
           declineArc(s, arc('linchong'))
+          note(s, '荐书', 'snub', '林冲带着柴进的荐书上山，你送银子请他另投别处，没给柴大官人面子。')
           return '"小寨粮食缺少，屋宇不整，恐日后误了足下。"\n\n林冲没有接银子。朱贵、杜迁、宋万三个都来劝：柴大官人面上须不好看。你只推说再想想。\n\n厅上的人都看着你，没人作声。'
         },
       },
@@ -104,6 +108,7 @@ export const ARCS: Arc[] = [
           run: () => {
             acceptArc(s, arc('qixing'))
             if (lin) sway([lin], 10)
+            note(s, '交椅', 'keep', '晁盖七人来投，你仍坐头一把交椅，请晁盖坐了第二把。')
             return '你请晁盖坐了第二把交椅，吴用第三，其余依次排下去。\n\n杜迁、宋万往下挪了好几位，都没说什么。林冲看了你一眼，这一回眼神里有些别的东西。\n\n官府已经知道生辰纲的人上了梁山。'
           },
         },
@@ -113,6 +118,7 @@ export const ARCS: Arc[] = [
             acceptArc(s, arc('qixing'))
             sway(seven(), 20)
             if (lin) sway([lin], 15)
+            note(s, '交椅', 'share', '晁盖七人来投，你开库分了一半钱粮给他们安家，交椅仍是你坐。')
             return '你叫人开了库房，钱粮分作两份，一份给新来的弟兄安家。\n\n晁盖起身，端端正正拜了一拜。"王头领如此相待，晁盖这七条性命，从今日起就是山寨的。"\n\n吴用摇着扇子，看了你很久。\n\n官府已经知道生辰纲的人上了梁山。'
           },
         },
@@ -124,6 +130,7 @@ export const ARCS: Arc[] = [
               return ''
             }
             declineArc(s, arc('qixing'))
+            note(s, '交椅', 'send', '晁盖七人来投，你捧出银子送他们下山。')
             return '"非是敝山不纳众位豪杰，奈缘粮少房稀，恐日后误了足下。"\n\n晁盖没有接银子，说了声打扰，带着人下山去了。他们没有走远，就住在朱贵的店里。'
           },
         },

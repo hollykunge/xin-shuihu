@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BattleResult, BattleUnit } from './core/battle'
 import {
@@ -8,9 +8,11 @@ import {
   heroFame, itemCost, itemSpecReady, jobBoost, nextBuildingName, specNeed, specReady,
   forge, formatRes, heroDef, heroStats, idlePop, isStarving, jobUnlocked, levelCap,
   isAway, party, popCap, rates, SEIZE_COST, seizeCamp, swapParty, tick, toggleParty,
+  canUpgrade, grainUse, isDecaying, isUnpaid, upgrade, wageUse,
 } from './core/camp'
+import { deedList, goodwillWord, level, seasonFx, upgradable, upgradeCost, upkeepOf, wage, woodUse } from './core/estate'
 import {
-  BALANCE, BUILDINGS, HEAT, LOYALTY, RAID_TIERS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
+  BALANCE, BUILDINGS, ESTATE, HEAT, LOYALTY, UPGRADES, RAID_TIERS, BUILDING_ORDER, CLASSES, HEROES, ITEMS, ITEM_ORDER, itemTraitDesc, JOBS, JOB_ORDER,
   MAPS, MAP_ORDER, MONSTERS, REALMS, RELIC_ORDER, RES_NAME, RES_ORDER, SPECS, traitDesc,
 } from './core/data'
 import {
@@ -22,14 +24,14 @@ import { bribe, bribeCost, canBribe, defenders, fightRaid, forts, heatLevel, hea
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './core/loyalty'
 import { APPROACHES, APPROACH_NAME, blocked, canWaylay, currentMark, lead, lootOf, meet, odds, resolveWaylay, tradeRate, type WaylayResult } from './core/waylay'
 import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, openErrands, startErrand } from './core/saga'
-import { BEATS, canChoose, chooseVisitor, currentVisitor, dismissStory, flagRaised, storyTick } from './core/story'
+import { BEATS, canChoose, chooseMatter, chooseVisitor, currentMatter, currentVisitor, dismissStory, flagRaised, hallName, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
   buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, HERO_POSTER, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, ROUTE_IMAGE, ROUTE_SPRITE, Sprite, spriteOf, storyArt, wallSprite,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
 } from './art'
-import { calendar, SEASON_NAME } from './core/calendar'
+import { calendar, DAY_SECONDS, dayName, monthLabel, SEASON_DAYS, SEASON_NAME, SEASONS, type Season } from './core/calendar'
 import { clampView, coverWorld, defaultView, elasticView, FLING_DECAY, focusView, labelZoom, scaleAbout, settleView, SPRING_MS, ZOOM_DEFAULT, ZOOM_FOCUS, ZOOM_NEAR, zoomAt, zoomMax, type View, type World } from './panzoom'
 import { CampAir, CampWater, CampBoats } from './campfx'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
@@ -58,6 +60,8 @@ export default function App() {
   const [enter, setEnter] = useState<'enter-r' | 'enter-l' | ''>('')
   const [battle, setBattle] = useState<BattleView | null>(null)
   const [visiting, setVisiting] = useState(false)
+  /** 聚义厅里议大事的那张卡开着 */
+  const [debating, setDebating] = useState(false)
   const [waylaying, setWaylaying] = useState(false)
   const [chronicle, setChronicle] = useState(false)
   const [heatOpen, setHeatOpen] = useState(false)
@@ -67,7 +71,7 @@ export default function App() {
   const [raidTold, setRaidTold] = useState<string | null>(null)
   const beat = BEATS.find((b) => b.id === s.storyQueue[0])
   // 兵临城下就自己弹出来，非应对不可；别的卡片先让它们说完
-  const raidUp = !battle && !visiting && !beat && (raidTold !== null || (!!s.raid && (raidOpen || s.raid.eta <= 0)))
+  const raidUp = !battle && !visiting && !debating && !beat && (raidTold !== null || (!!s.raid && (raidOpen || s.raid.eta <= 0)))
   const defend = () => {
     setRaidOpen(false)
     const r = act(fightRaid)
@@ -124,7 +128,7 @@ export default function App() {
             </div>
           ) : <ResBar s={s} />}
           <main key={tab} className={`scroll ${enter}${tab === 'camp' ? ' camp' : ''}`}>
-            {tab === 'camp' && <CampTab s={s} onWaylay={() => setWaylaying(true)} onVisit={() => setVisiting(true)} onChronicle={() => setChronicle(true)} onRaid={() => setRaidOpen(true)} onGo={setTab} />}
+            {tab === 'camp' && <CampTab s={s} onWaylay={() => setWaylaying(true)} onVisit={() => setVisiting(true)} onDebate={() => setDebating(true)} onChronicle={() => setChronicle(true)} onRaid={() => setRaidOpen(true)} onGo={setTab} />}
             {tab === 'build' && <BuildTab s={s} start={buildStart} />}
             {tab === 'heroes' && <HeroesTab s={s} />}
             {tab === 'gate' && <GateTab s={s} />}
@@ -144,9 +148,10 @@ export default function App() {
       {battle && <BattleOverlay {...battle} onClose={() => setBattle(null)} />}
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
       {chronicle && <ChronicleOverlay s={s} onClose={() => setChronicle(false)} />}
-      {visiting && <VisitorOverlay s={s} onClose={() => setVisiting(false)} />}
+      {visiting && <VisitorOverlay s={s} kind="visitor" onClose={() => setVisiting(false)} />}
+      {debating && <VisitorOverlay s={s} kind="matter" onClose={() => setDebating(false)} />}
       {waylaying && <WaylayOverlay s={s} onClose={() => setWaylaying(false)} />}
-      {beat && !battle && !visiting && (
+      {beat && !battle && !visiting && !debating && (
         <StoryCard key={beat.id} art={beat.art} kicker="山寨志" title={beat.title} text={beat.text}>
           <button className="accent big" onClick={() => act(dismissStory)}>继续</button>
         </StoryCard>
@@ -245,7 +250,7 @@ function TitleBar({ s, onSettings, onHeat }: { s: GameState; onSettings: () => v
   const cal = calendar(s.time)
   return (
     <div className="titlebar">
-      {s.seized && <span className="almanac">{cal.year} · {SEASON_NAME[cal.season]} · {cal.shichen}</span>}
+      {s.seized && <span className="almanac">{cal.year} · {monthLabel(cal)} · {cal.shichen}</span>}
       {s.buildings.hall > 0 && (
         <button className={`heat h${heatLevel(s.heat)}`} onClick={onHeat} aria-label={`风声 ${Math.round(s.heat)}，${HEAT_WORD[heatLevel(s.heat)]}`}>
           风声<b>{Math.round(s.heat)}</b><i><u style={{ width: `${s.heat}%` }} /></i>
@@ -283,6 +288,7 @@ function HeatSheet({ s, onClose }: { s: GameState; onClose: () => void }) {
         <p className="dim"><b>会涨：</b>请带案的好汉上山，打下州府，路上和官军动手，不给缉捕使臣钱。</p>
         <p className="dim"><b>会落：</b>平时每分钟落 {Math.round(HEAT.decay * 60)}，给使臣塞钱，打退官兵。</p>
         <p className="dim"><b>守寨：</b>眼下有关寨 {n} 座，守方攻防 +{Math.round(n * HEAT.fortBonus * 100)}%；官兵动身后，{clock(warnSeconds(s))}到山门。</p>
+        <p className="dim"><b>民心 {Math.round(s.goodwill)}：</b>{goodwillWord(s.goodwill)}。村镇里有人向着你，官兵一动就有人来报信，多出 {Math.round(s.goodwill * ESTATE.goodwill.warn)} 秒预备。</p>
         <button className="wide" onClick={onClose}>知道了</button>
       </div>
     </div>
@@ -296,10 +302,14 @@ function Council({ s }: { s: GameState }) {
   const open = openErrands(s)
   const sore = uneasy(s)
   const hot = s.heroes.find((h) => h.id === s.unrest?.hero)
-  if (!lines.length && !open.length && !s.errands.length && !sore.length) return null
+  const unpaid = isUnpaid(s)
+  const decaying = isDecaying(s)
+  if (!lines.length && !open.length && !s.errands.length && !sore.length && !unpaid && !decaying) return null
   return (
     <section className="council">
       <h4>议事</h4>
+      {unpaid && <p className="bad">钱帛见底，好汉们的月例发不出来，人人心里有怨气。多派人卖酒，或者下山讲数、放行养商路。</p>}
+      {decaying && <p className="bad">木材见底，房屋没钱修缮，渐渐失修，各样活计慢了下来。多派几个人砍柴。</p>}
       {hot && s.unrest && <p className="bad">{hot.name}在厅上按着刀（人心 {Math.round(hot.loyalty)}）。{clock(Math.max(1, s.unrest.left))}之内不安抚，就要火并。</p>}
       {sore.filter((h) => h !== hot).length > 0 && <p className="warn">{sore.filter((h) => h !== hot).map((h) => `${h.name}（${Math.round(h.loyalty)}）`).join('、')}心里不服。到好汉里赏赐，或者带着打几场胜仗。</p>}
       {lines.map((t) => <p key={t}>{t}</p>)}
@@ -517,13 +527,14 @@ const specMasters = (spec: SpecId) => HEROES.filter((d) => d.spec === spec).slic
 
 // ---------- 山寨 ----------
 
-function CampTab({ s, onWaylay, onVisit, onChronicle, onRaid, onGo }: { s: GameState; onWaylay: () => void; onVisit: () => void; onChronicle: () => void; onRaid: () => void; onGo: (t: Go) => void }) {
+function CampTab({ s, onWaylay, onVisit, onDebate, onChronicle, onRaid, onGo }: { s: GameState; onWaylay: () => void; onVisit: () => void; onDebate: () => void; onChronicle: () => void; onRaid: () => void; onGo: (t: Go) => void }) {
   const [place, setPlace] = useState<string | null>(null)
   const camera = useRef<CampCamera | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const jobs = JOB_ORDER.filter((j) => jobUnlocked(s, j))
   const per = grainPerRation(s)
   const visitor = currentVisitor(s)
+  const matter = currentMatter(s)
   // 点中一处：页面滚回顶上，镜头摇过去拉近；点空地或合上卡片：镜头摇回整座岛
   const pick = (spot: string | null) => {
     if (spot === place) return
@@ -541,8 +552,8 @@ function CampTab({ s, onWaylay, onVisit, onChronicle, onRaid, onGo }: { s: GameS
         <CampScene s={s} onPick={pick} picked={place} full={s.seized} camera={camera}>
           {/* 全景右侧的圆形悬浮按钮：来客（有人等候时亮红点）、山寨志；拉近之后多一个「全岛」回到整座岛 */}
           <div className="floats">
-            {visitor && (
-              <button className="float" onClick={onVisit} aria-label={`来客：${visitor.title}`}>
+            {(matter || visitor) && (
+              <button className="float" onClick={matter ? onDebate : onVisit} aria-label={matter ? `议大事：${matter.title}` : `来客：${visitor!.title}`}>
                 <span className="orb"><Icon name="visitor" /><i className="dot" /></span>
               </button>
             )}
@@ -560,9 +571,16 @@ function CampTab({ s, onWaylay, onVisit, onChronicle, onRaid, onGo }: { s: GameS
         {/* 寨中事务：接在地图下面，和地图一起滚动 */}
         <div className="campbody">
           <RaidAlert s={s} onOpen={onRaid} />
+          {matter && (
+            <button className="visitor matter" onClick={onDebate}>
+              <span>{hallName(s)}<br />议大事</span>
+              <b>{matter.title}</b>
+              <small aria-label="去议"><Icon name="chev" /></small>
+            </button>
+          )}
           {visitor && (
             <button className="visitor" onClick={onVisit}>
-              {visitor.id.startsWith('arc:') ? <span>寨中有事<br />等你拿主意</span> : <span>山门外<br />有人等候</span>}
+              <span>山门外<br />有人等候</span>
               <b>{visitor.title}</b>
               <small aria-label="去看看"><Icon name="chev" /></small>
             </button>
@@ -602,6 +620,8 @@ function CampTab({ s, onWaylay, onVisit, onChronicle, onRaid, onGo }: { s: GameS
                 ))}
               </Section>
 
+              <Estate s={s} />
+
               {s.buildings.kitchen > 0 && (
                 <Section title="伙房" right={`${per} 粮草 → 1 干粮`}>
                   <div className="row">
@@ -626,10 +646,55 @@ function CampTab({ s, onWaylay, onVisit, onChronicle, onRaid, onGo }: { s: GameS
   )
 }
 
-/** 营造列表里还能看到、还没建满的建筑 */
-const buildList = (s: GameState) => BUILDING_ORDER.filter((id) => buildingVisible(s, id) && s.buildings[id] < BUILDINGS[id].max)
-/** 现在就盖得起的有几处 */
-const buildableCount = (s: GameState) => buildList(s).filter((id) => canBuild(s, id)).length
+/** 营造列表里还能看到的建筑：还没建满的，和建满了还能升级的 */
+const buildList = (s: GameState) => BUILDING_ORDER.filter((id) => buildingVisible(s, id) && (s.buildings[id] < BUILDINGS[id].max || upgradable(s, id)))
+/** 现在就盖得起、升得起的有几处 */
+const buildableCount = (s: GameState) => buildList(s).filter((id) => canBuild(s, id) || canUpgrade(s, id)).length
+
+const CN = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九']
+/** 一季的收成写成人话：1.3 → 多三成，0.8 → 少两成，0.2 → 只有两成 */
+const chengs = (x: number) => (x > 1 ? `多${CN[Math.round((x - 1) * 10)]}成` : x <= 0.5 ? `只有${CN[Math.round(x * 10)]}成` : `少${CN[Math.round((1 - x) * 10)]}成`)
+const SEASON_TEXT: Record<Season, string> = {
+  spring: '春耕。青黄不接，逃荒的人多；路上的客商也多起来。',
+  summer: '夏天雨水足，田里、湖里都有出产。',
+  autumn: '秋收。田里的粮要趁这时候收足，存够了才好过冬。',
+  winter: '湖面结了冰，田里没有收成。人吃得多，还要烧柴取暖；逃荒的人一拨一拨往山上来。',
+}
+/** 时长写成「3 小时 20 分」 */
+const span = (sec: number) => {
+  const m = Math.ceil(sec / 60)
+  return m >= 60 ? `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}` : `${m} 分`
+}
+
+/** 四季与用度：这一季收成如何、每天要吃多少粮、修房要多少木材、月例要多少钱帛；秋天算一算够不够过冬 */
+function Estate({ s }: { s: GameState }) {
+  const cal = calendar(s.time)
+  const fx = seasonFx(s)
+  const next = SEASONS[(SEASONS.indexOf(cal.season) + 1) % 4]
+  const shifts = [
+    ...JOB_ORDER.filter((j) => fx[j] !== 1 && jobUnlocked(s, j)).map((j) => `${JOBS[j].name}${chengs(fx[j])}`),
+    ...(fx.eat !== 1 ? [`人吃粮${chengs(fx.eat)}`] : []),
+  ]
+  const day = (n: number) => Math.round(n * DAY_SECONDS)
+  // 秋天看冬天，冬天看眼下：照眼下的人手，一冬要倒亏多少粮
+  const winter = cal.season === 'autumn' ? { ...s, time: s.time + cal.seasonLeft + 1 } : cal.season === 'winter' ? s : null
+  const short = winter ? -rates(winter).grain : 0
+  return (
+    <Section title="四季与用度" right={`${monthLabel(cal)}${dayName(cal.monthDay)}`}>
+      <p className="note">{SEASON_TEXT[cal.season]}{shifts.length > 0 && <span className="dim">　{shifts.join('，')}。</span>}</p>
+      <div className="estate">
+        <p><ResIcon id="grain" /><span>每天吃粮草 <b>{day(grainUse(s))}</b>（{s.population} 口人）</span></p>
+        <p><ResIcon id="wood" /><span>修房每天木材 <b>{day(woodUse(s))}</b>{cal.season === 'winter' && s.population > 0 ? '，连烧柴在内' : ''}</span></p>
+        {s.heroes.length > 0 && <p><ResIcon id="stone" /><span>好汉月例每月钱帛 <b>{Math.round(wageUse(s) * DAY_SECONDS * 30)}</b>（{s.heroes.filter((h) => !h.away).length} 位）</span></p>}
+      </div>
+      {winter && short > 0 && (cal.season === 'autumn'
+        ? <p className={`note ${short * SEASON_DAYS * DAY_SECONDS > s.res.grain ? 'warn' : ''}`}>照眼下的人手，一冬要倒亏粮草 {Math.round(short * SEASON_DAYS * DAY_SECONDS)}，眼下存着 {Math.floor(s.res.grain)}。离入冬还有 {span(cal.seasonLeft)}。</p>
+        : <p className="note warn">冬天粮草每天倒亏 {day(short)}，存粮{s.res.grain > 0 ? `还撑得 ${span(s.res.grain / short)}` : '已经见底'}。离开春还有 {span(cal.seasonLeft)}。</p>)}
+      {(!winter || short <= 0) && <p className="dim note">离{SEASON_NAME[next]}天还有 {span(cal.seasonLeft)}。</p>}
+      <p className="dim note">民心 {Math.round(s.goodwill)} · {goodwillWord(s.goodwill)}。收留逃难的、放过穷人就涨；抢穷人、叫人挨饿、官兵上了山就落。民心高，流民来得勤，官兵来时有人报信。</p>
+    </Section>
+  )
+}
 
 // ---------- 建设 ----------
 
@@ -674,22 +739,31 @@ function Cost({ s, cost }: { s: GameState; cost: Res }) {
 function BuildRow({ s, id }: { s: GameState; id: BuildingId }) {
   const def = BUILDINGS[id]
   const built = s.buildings[id]
+  // 该盖的都盖齐了：这张卡改成升级
+  const up = built >= def.max && upgradable(s, id)
+  const lv = level(s, id)
   const need = specNeed(s, id)
-  const ready = specReady(s, id)
+  const ready = up || specReady(s, id)
   return (
     <div className={`u3-bcard${ready ? '' : ' locked'}`}>
       <img className={built > 0 ? '' : 'plan'} src={buildingImage(id)} alt="" draggable={false} />
       <div className="body">
-        <b>{nextBuildingName(s, id)}{def.max > 1 && <i className="lv">{built}/{def.max}</i>}</b>
-        <p>{def.desc}</p>
-        {def.spec && !ready && (
+        <b>{up ? def.name : nextBuildingName(s, id)}{def.max > 1 && <i className="lv">{built}/{def.max}</i>}{lv > 1 && <i className="lv">{lv} 级</i>}</b>
+        <p>{up ? `升到 ${lv + 1} 级：${UPGRADES[id]!.desc}。` : def.desc}</p>
+        {!ready && def.spec && (
           <p className="need">需{need > 1 ? ` ${need} 位` : ''}专精「{SPECS[def.spec].name}」的好汉，如{specMasters(def.spec)}</p>
         )}
-        <Cost s={s} cost={buildingCost(s, id)} />
+        <Cost s={s} cost={up ? upgradeCost(s, id)! : buildingCost(s, id)} />
       </div>
-      <button className="u3-raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
-        <span>{built > 0 ? '扩建' : '建造'}</span>
-      </button>
+      {up ? (
+        <button className="u3-raise" disabled={!canUpgrade(s, id)} onClick={() => act((g) => upgrade(g, id))} aria-label={`${def.name}升到 ${lv + 1} 级`}>
+          <span>升级</span>
+        </button>
+      ) : (
+        <button className="u3-raise" disabled={!canBuild(s, id)} onClick={() => act((g) => build(g, id))} aria-label={`建造${def.name}`}>
+          <span>{built > 0 ? '扩建' : '建造'}</span>
+        </button>
+      )}
     </div>
   )
 }
@@ -917,7 +991,7 @@ function HeroActs({ s, h, picking, setPicking }: { s: GameState; h: Hero; pickin
         <span className="desc">{trait ? traitDesc(trait) : skill.desc}</span>
         <em>{bonds.length ? `羁绊 ${bondsOn}/${bonds.length}` : '本事'}</em>
       </button>
-      <p className="hint">出战 {team.length} / {BALANCE.partySize}　点令牌{h.inParty ? '歇着' : '出战'}</p>
+      <p className="hint">出战 {team.length} / {BALANCE.partySize}　点令牌{h.inParty ? '歇着' : '出战'}　月例每月钱帛 {wage(h)}</p>
     </div>
   )
 }
@@ -1883,8 +1957,8 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
         <div className="item plain grab">
           {icon && <img className="bthumb" src={icon} alt="" />}
           <div>
-            <b>{spotName(place)}{b && def!.max > 1 && built > 0 && <em>{built} 座</em>}</b>
-            <span className="dim">{lm ? lm.text(s) : def!.desc}</span>
+            <b>{spotName(place)}{b && def!.max > 1 && built > 0 && <em>{built} 座</em>}{b && level(s, b) > 1 && <em>{level(s, b)} 级</em>}</b>
+            <span className="dim">{lm ? lm.text(s) : b === 'hut' && level(s, b) > 1 ? `每间住 ${BALANCE.popPerHut + level(s, b) - 1} 名流民。` : def!.desc}</span>
           </div>
         </div>
         {b === 'hut' && built > 0 && <p className="dim note">流民 {s.population} / {popCap(s)}，闲着的 {idlePop(s)} 人。</p>}
@@ -1922,6 +1996,12 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
             <p className="dim note">要先建成{BUILDINGS[def!.requires!].name}。</p>
           )
         )}
+        {b && upgradable(s, b) && (
+          <button className="wide" disabled={!canUpgrade(s, b)} onClick={() => act((g) => upgrade(g, b))}>
+            升到 {level(s, b) + 1} 级：{UPGRADES[b]!.desc}<small>{formatRes(upgradeCost(s, b)!)}</small>
+          </button>
+        )}
+        {b && built > 0 && <p className="dim note">每天修缮木材 {Math.round(upkeepOf(s, b) * built * 10) / 10}。</p>}
       </div>
     </div>
   )
@@ -1948,20 +2028,34 @@ function StoryCard({ art, kicker, title, text, note, extra, children }: { art: s
   )
 }
 
+/** 掷骰用的 3D 碗和骰子：带着 three.js 和物理引擎，只在要掷的时候才加载 */
+const DiceRoll = lazy(() => import('./dice/DiceRoll'))
+
 /** 剪径：撞见一拨过路人，四种做法各看得到几成把握；选完掷骰，看结果和山上人的脸色 */
 function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
   const m = currentMark(s)
   const [shown] = useState(m)
   const [res, setRes] = useState<WaylayResult | null>(null)
+  // 选完做法先掷骰，骰子落定、看过成败再翻到下文
+  const [rolled, setRolled] = useState(false)
+  const [chance, setChance] = useState<number | undefined>()
   useEffect(() => {
     if (!shown) onClose()
   }, [shown, onClose])
   if (!shown) return null
+  if (res?.roll && !rolled) {
+    const r = res.roll
+    return (
+      <Suspense fallback={<div className="overlay story dice" />}>
+        <DiceRoll kicker={`剪径 · ${APPROACH_NAME[res.how]}`} who={r.who} dice={r.dice} mod={r.mod} dc={r.dc} ok={res.ok} odds={chance} onDone={() => setRolled(true)} />
+      </Suspense>
+    )
+  }
   if (res) {
     const r = res.roll
     const got = formatRes(res.loot)
     const note = [
-      r && `${r.who}　掷出 ${r.die} + ${r.mod} = ${r.die + r.mod}，要过 ${r.dc}　${res.ok ? '成了' : '没成'}`,
+      r && `${r.who}　掷出 ${r.dice.join('·')} + ${r.mod} = ${r.die + r.mod}，要过 ${r.dc}　${res.ok ? '成了' : '没成'}`,
       got && `得 ${got}`,
       res.heat > 0 && `风声 +${res.heat}`,
       res.trade !== 0 && `商路 ${res.trade > 0 ? '+' : '−'}${Math.abs(res.trade)}`,
@@ -1988,9 +2082,10 @@ function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
         const hint = no ?? (how === 'pass' ? (yz ? '结个善缘' : '不动手，不结仇') : `${who.name}${how === 'toll' ? '出面' : '带队'}　${Math.round(odds(s, shown, how) * 100)}% 把握${how === 'toll' && !yz ? '　只收四成' : ''}`)
         return (
           <button key={how} className={i === 0 ? 'accent' : ''} disabled={!!no} onClick={() => {
+            const p = odds(s, shown, how)
             const r = act((g) => resolveWaylay(g, how))
             if (!r) onClose()
-            else setRes(r)
+            else { setChance(p); setRes(r) }
           }}>
             {label}<small>{hint}</small>
           </button>
@@ -2001,8 +2096,11 @@ function WaylayOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
   )
 }
 
-function VisitorOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
-  const v = currentVisitor(s)
+function VisitorOverlay({ s, kind, onClose }: { s: GameState; kind: 'visitor' | 'matter'; onClose: () => void }) {
+  const current = kind === 'matter' ? currentMatter : currentVisitor
+  const choose = kind === 'matter' ? chooseMatter : chooseVisitor
+  const kicker = kind === 'matter' ? `${hallName(s)} · 议大事` : '来客'
+  const v = current(s)
   // 选完之后来客就从存档里清掉了，所以把当时的来客和结局留在本地
   const [shown] = useState(v)
   const [result, setResult] = useState<string | null>(null)
@@ -2013,17 +2111,17 @@ function VisitorOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
   if (!shown) return null
   if (result !== null) {
     return (
-      <StoryCard art={shown.art} kicker={shown.id.startsWith('arc:') ? '梁山泊' : '来客'} title={shown.title} text={result}>
+      <StoryCard art={shown.art} kicker={kicker} title={shown.title} text={result}>
         <button className="accent big" onClick={onClose}>继续</button>
       </StoryCard>
     )
   }
   return (
-    <StoryCard art={shown.art} kicker={shown.id.startsWith('arc:') ? '梁山泊' : '来客'} title={shown.title} text={shown.text}>
+    <StoryCard art={shown.art} kicker={kicker} title={shown.title} text={shown.text}>
       {shown.options.map((o, i) => (
         <button key={i} className={i === 0 ? 'accent' : ''} disabled={!canChoose(s, o)} onClick={() => {
-          // 开着这张卡的时候，等着的人可能已经换了（主线的一幕排到了前头）：那就先合上
-          const r = act((g) => (currentVisitor(g)?.id === shown.id ? chooseVisitor(g, i) : null))
+          // 开着这张卡的时候，等着的人可能已经换了：那就先合上
+          const r = act((g) => (current(g)?.id === shown.id ? choose(g, i) : null))
           // 空话就是没有下文（比如这一句话招来了火并）
           if (!r) onClose()
           else setResult(r)
@@ -2032,7 +2130,7 @@ function VisitorOverlay({ s, onClose }: { s: GameState; onClose: () => void }) {
           {(o.cost || o.hint) && <small>{[o.cost && `花费 ${formatRes(o.cost)}`, o.hint].filter(Boolean).join('　')}</small>}
         </button>
       ))}
-      <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>{shown.id.startsWith('arc:') ? '回头再说' : '让他们再等等'}</button>
+      <button className="ghost" style={{ margin: '4px auto 0' }} onClick={onClose}>{kind === 'matter' ? '回头再议' : '让他们再等等'}</button>
     </StoryCard>
   )
 }
@@ -2064,6 +2162,16 @@ function ChronicleOverlay({ s, onClose }: { s: GameState; onClose: () => void })
           )
         })}
         {s.chronicle.length < BEATS.length && <p className="dim note" style={{ opacity: 1, animation: 'none' }}>后面的还没有发生。</p>}
+        {deedList(s).length > 0 && (
+          <div className="deeds">
+            <h4>要紧的决定</h4>
+            {deedList(s).map(([k, d]) => {
+              const c = calendar(d.t)
+              return <p key={k}><small>{c.year}{monthLabel(c)}</small>{d.text}</p>
+            })}
+            <p className="dim">这些事，往后都会有人记着。</p>
+          </div>
+        )}
       </div>
       <footer className="pad"><button className="big" onClick={onClose}>合上</button></footer>
     </div>

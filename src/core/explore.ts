@@ -1,7 +1,8 @@
 // 出征：迷雾格子地图、干粮消耗、遭遇战、战利品。
 import { simulateBattle, type BattleOptions, type BattleResult, type UnitInit } from './battle'
 import { activeBonds, addExp, addHeat, bondBonus, joinHero, sway, bondText, gain, gearTraits, has, heroAttrs, heroDef, heroSkill, heroStats, heroTrait, ownsRelic, party, restAll, say, formatRes } from './camp'
-import { BALANCE, CLASSES, HEAT, HEROES, ITEMS, LOYALTY, MAPS, MONSTERS, SPECS } from './data'
+import { BALANCE, CLASSES, FAME, HEAT, HEROES, ITEMS, LOYALTY, MAPS, MONSTERS, SPECS } from './data'
+import { addGoodwill } from './estate'
 import { ROAD_EVENTS, type Outcome, type RoadEvent, type RoadOption } from './events'
 import { makeRng, type Rng } from './rng'
 import { keyMissing, mapOpen, MAP_KEYS } from './saga'
@@ -409,6 +410,7 @@ export function move(s: GameState, dx: number, dy: number): MoveResult {
       s.mapsCleared[map.id] = true
       say(s, map.clearText)
       sway(s.heroes, LOYALTY.conquest)
+      addGoodwill(s, FAME.goodwill[map.id] ?? 0)
       const heat = HEAT.map[map.id] ?? 0
       if (heat) {
         addHeat(s, heat)

@@ -2,7 +2,8 @@
 // 只读写存档，不依赖界面；机器人和节奏测试不调用这里，所以不影响数值节奏。
 import { addExp, addHeat, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, seatsTaken, popCap, say } from './camp'
 import { BUILDINGS, CLASSES, FAME, HEAT, HEROES, SPECS, TRAITS, traitDesc, WANTED } from './data'
-import { acceptArc, ARCS, declineArc, nextArc, sagaTick, type Arc } from './saga'
+import { acceptArc, ARCS, declineArc, done, nextArc, sagaTick, type Arc } from './saga'
+import { addGoodwill } from './estate'
 import type { GameState, HeroDef, Res } from './types'
 
 export interface Beat {
@@ -150,13 +151,13 @@ export const VISITORS: Visitor[] = [
       {
         label: '收留她们', cost: { grain: 15 }, hint: '流民 +1',
         can: (s) => s.population < popCap(s),
-        run: (s) => { s.population++; return '你让人腾了半间草房。第三天孩子退了烧，在田埂上追蚂蚱。女人一声不吭，把山田里的草拔得干干净净。' },
+        run: (s) => { s.population++; addGoodwill(s, 3); return '你让人腾了半间草房。第三天孩子退了烧，在田埂上追蚂蚱。女人一声不吭，把山田里的草拔得干干净净。' },
       },
       {
         label: '给一袋粮', cost: { grain: 8 }, hint: '送她们上路',
-        run: (s) => { gain(s, { stone: 3 }); return '女人接过袋子，磕了个头，从怀里摸出一小串铜钱放在地上。她说孩子他爹被抓去运花石纲，人没回来，这是官府给的抚恤，她花不下去。' },
+        run: (s) => { gain(s, { stone: 3 }); addGoodwill(s, 1); return '女人接过袋子，磕了个头，从怀里摸出一小串铜钱放在地上。她说孩子他爹被抓去运花石纲，人没回来，这是官府给的抚恤，她花不下去。' },
       },
-      { label: '不让她们上山', run: () => '你没让船过去。夜里风很大，第二天早上，芦苇边上什么也没有。' },
+      { label: '不让她们上山', hint: '民心 −2', run: (s) => { addGoodwill(s, -2); return '你没让船过去。夜里风很大，第二天早上，芦苇边上什么也没有。' } },
     ],
   },
   {
@@ -174,7 +175,7 @@ export const VISITORS: Visitor[] = [
     when: (s) => s.population >= 4,
     text: '老妇背篓里只有一棵桃树苗，根上裹着湿布。她说家里原有一棵老桃树，长得好，被花石纲看上了，官差拆了半边院墙，连根挖去献给了官家。\n\n"这是从老树根上分出来的。树不能跟着我死在路上。你们这儿，种得活吗？"',
     options: [
-      { label: '种在寨中', cost: { wood: 10 }, hint: '山寨多一棵桃树', run: (s) => { s.landmarks.tree = true; return '树苗栽在寨子当中，用木头围了一圈篱笆。老妇摸了摸树干，第二天一早就走了，没告诉任何人去哪。' } },
+      { label: '种在寨中', cost: { wood: 10 }, hint: '山寨多一棵桃树', run: (s) => { s.landmarks.tree = true; addGoodwill(s, 1); return '树苗栽在寨子当中，用木头围了一圈篱笆。老妇摸了摸树干，第二天一早就走了，没告诉任何人去哪。' } },
       { label: '寨里不种闲树', run: () => '老妇点点头，把背篓重新背好。她下山的时候走得很慢，像是在等谁改主意。' },
     ],
   },
@@ -208,12 +209,13 @@ export const VISITORS: Visitor[] = [
         label: '派船去接', hint: '也许是人',
         run: (s) => {
           const room = Math.min(2, popCap(s) - s.population)
+          addGoodwill(s, 2)
           if (room > 0) { s.population += room; return `是从别的庄子逃出来的人。他们说那边被一支过路的官军"借"了粮，一夜之间，庄子就空了。你留下了他们（流民 +${room}）。` }
           gain(s, { wood: 25 })
           return '是从别的庄子逃出来的人。寨里住不下了，他们歇了一夜，留下一船木料当谢礼，天亮就继续赶路（木材 +25）。'
         },
       },
-      { label: '不理会', run: () => '响箭射到天亮才停。早上派人过去看，沙滩上整整齐齐摆着几双草鞋。' },
+      { label: '不理会', hint: '民心 −1', run: (s) => { addGoodwill(s, -1); return '响箭射到天亮才停。早上派人过去看，沙滩上整整齐齐摆着几双草鞋。' } },
     ],
   },
   {
@@ -288,7 +290,7 @@ ${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spe
 
 const ARC_VISITOR = 'arc:'
 
-/** 主线的一幕也走来客那张卡：随寨、归附、擒将的只有一个按钮；走投无路来投的可以不收 */
+/** 主线的一幕也画成来客那样一张卡：随寨、归附、擒将的只有一个按钮；走投无路来投的可以不收 */
 function arcVisitor(a: Arc, s: GameState): Visitor {
   const names = a.heroes.map((id) => HEROES.find((d) => d.id === id)?.name ?? id)
   const heat = a.heat ?? a.heroes.reduce((n, id) => n + (WANTED[id]?.heat ?? 0), 0)
@@ -322,19 +324,21 @@ export function dismissStory(s: GameState) {
 
 const eligible = (s: GameState) => VISITORS.filter((v) => v.when(s) && !(v.once && s.visitorSeen[v.id]))
 
+/** 议事的地方：聚义厅立起来之前，是开局那间草厅 */
+export const hallName = (s: GameState) => (s.buildings.hall > 0 ? '聚义厅' : '草厅')
+
 /** 每秒调用：推进剧情与来客 */
 export function storyTick(s: GameState, dt: number) {
   checkStory(s)
   sagaTick(s)
   if (!s.seized) return
-  // 主线的一幕到了时候就上演，排在别的来客前头（山门外等着的人先请到一边，过一会儿再来）；队伍在山下时先等着
-  if (!s.expedition && !s.visitor?.startsWith(ARC_VISITOR)) {
+  // 主线的一幕到了时候，摆到聚义厅里等着议；什么时候议由你定，不点就一直等着，来客照常上门
+  if (s.matter && done(s, s.matter)) s.matter = null
+  if (!s.matter) {
     const a = nextArc(s)
     if (a) {
-      if (s.visitor) s.visitorTimer = 60
-      s.visitor = ARC_VISITOR + a.id
-      say(s, `山寨里有事要你拿主意：${a.title}。`)
-      return
+      s.matter = a.id
+      say(s, `${hallName(s)}上有大事要议：${a.title}。`)
     }
   }
   if (s.visitor) return
@@ -366,11 +370,27 @@ export function storyTick(s: GameState, dt: number) {
   say(s, `山下酒店来报：${v.title}求见。`)
 }
 
-export function currentVisitor(s: GameState): Visitor | null {
-  if (s.visitor?.startsWith(ARC_VISITOR)) {
-    const a = ARCS.find((x) => ARC_VISITOR + x.id === s.visitor)
-    return a ? arcVisitor(a, s) : null
+/** 聚义厅里等着议的那件大事，画成一张卡；没有就是 null */
+export function currentMatter(s: GameState): Visitor | null {
+  const a = s.matter ? ARCS.find((x) => x.id === s.matter) : null
+  return a && !done(s, a.id) ? arcVisitor(a, s) : null
+}
+
+/** 议大事：拿了主意，返回结局文字；空话是没有下文（比如这一句话招来了火并） */
+export function chooseMatter(s: GameState, index: number): string | null {
+  const v = currentMatter(s)
+  const o = v?.options[index]
+  if (!v || !o || !canChoose(s, o)) return null
+  if (o.cost) pay(s, o.cost)
+  const text = o.run(s)
+  if (!s.coup) {
+    s.matter = null
+    say(s, `议定${v.title}：${o.label}${o.cost ? `（${formatRes(o.cost)}）` : ''}。`)
   }
+  return text
+}
+
+export function currentVisitor(s: GameState): Visitor | null {
   if (s.visitor?.startsWith(HERO_VISITOR)) {
     const d = HEROES.find((x) => HERO_VISITOR + x.id === s.visitor)
     return d ? heroVisitor(d) : null

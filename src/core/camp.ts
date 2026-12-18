@@ -1,5 +1,6 @@
 // 山寨：资源、建筑、流民、好汉、打造兵甲。
-import { BALANCE, BONDS, LOYALTY, WAYLAY, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
+import { BALANCE, BONDS, ESTATE, LOYALTY, UPGRADES, UPGRADE_BOOST, WAYLAY, BREAKTHROUGH_COST, BUILDINGS, CLASSES, FAME, HEAT, HEROES, HERO_NAMES, ITEMS, JOBS, JOB_ORDER, OWNER_MUL, REALMS, RELIC_ORDER, RES_NAME, SAGA_HEROES, TRAITS, WANTED } from './data'
+import { addGoodwill, goodwillArrival, level, MONTH_SECONDS, seasonFx, upgradable, upgradeCost, wagesPerMonth, woodUse } from './estate'
 import type { Attrs, BondDef, BuildingId, ClassId, GameState, Hero, HeroDef, JobId, Res, ResId, SkillDef, Slot, SpecId, Stats, TraitDef } from './types'
 
 export const SAVE_VERSION = 4
@@ -47,6 +48,10 @@ export function newGame(seed = 1): GameState {
     waylays: 0,
     trade: 0,
     fameTimer: FAME.firstHeroSeconds,
+    levels: {},
+    goodwill: ESTATE.goodwill.start,
+    deeds: {},
+    matter: null,
   }
 }
 
@@ -118,6 +123,16 @@ export function migrateSave(s: GameState & { lampLit?: boolean }) {
   s.trade ??= 0
   s.coup ??= null
   for (const h of s.heroes) h.loyalty ??= LOYALTY.plain
+  // 加入经营底子之前的存档：房屋都是 1 级，民心从开局的数算起，没有记事
+  s.levels ??= {}
+  s.goodwill ??= ESTATE.goodwill.start
+  s.deeds ??= {}
+  s.matter ??= null
+  // 主线的一幕原先占着来客的位置，现在挪到聚义厅里等着议
+  if (s.visitor?.startsWith('arc:')) {
+    s.matter = s.visitor.slice(4)
+    s.visitor = null
+  }
   if (s.version === 3) {
     const swap = (id: string) => (id === 'backhill' ? 'altar' : id === 'altar' ? 'backhill' : id)
     s.mapsCleared = Object.fromEntries(Object.entries(s.mapsCleared).map(([k, v]) => [swap(k), v]))
@@ -174,9 +189,9 @@ export function fame(s: GameState): number {
   return Math.floor(f)
 }
 
-/** 好汉名额：聚义厅里的交椅，每座关、寨再添几把 */
+/** 好汉名额：聚义厅里的交椅，每座关、寨再添几把；聚义厅扩建一级多两把 */
 export function maxHeroes(s: GameState): number {
-  return BALANCE.maxHeroes + s.buildings.pass + s.buildings.stockade * 3 + s.buildings.naval * 2
+  return BALANCE.maxHeroes + s.buildings.pass + s.buildings.stockade * 3 + s.buildings.naval * 2 + (level(s, 'hall') - 1) * 2
 }
 
 /** 占了几把交椅：照回目上山的好汉（见 saga.ts）是自家弟兄，不占请人的名额 */
@@ -212,6 +227,20 @@ export function nextBuildingName(s: GameState, id: BuildingId): string {
   return def.names?.[s.buildings[id]] ?? def.name
 }
 
+/** 扩建：该盖的几座盖齐了，就往上加一级 */
+export function canUpgrade(s: GameState, id: BuildingId): boolean {
+  const cost = upgradeCost(s, id)
+  return !!cost && s.seized && upgradable(s, id) && canAfford(s, cost)
+}
+
+export function upgrade(s: GameState, id: BuildingId): boolean {
+  if (!canUpgrade(s, id)) return false
+  pay(s, upgradeCost(s, id)!)
+  s.levels[id] = level(s, id) + 1
+  say(s, `${BUILDINGS[id].name}升到了 ${s.levels[id]} 级：${UPGRADES[id]!.desc}。`)
+  return true
+}
+
 export function build(s: GameState, id: BuildingId): boolean {
   if (!canBuild(s, id)) return false
   const name = nextBuildingName(s, id)
@@ -223,8 +252,9 @@ export function build(s: GameState, id: BuildingId): boolean {
 
 // ---------- 流民 ----------
 
+/** 草房住得下几口人：每间两口，扩建一级每间多住一口 */
 export function popCap(s: GameState): number {
-  return s.buildings.hut * BALANCE.popPerHut
+  return s.buildings.hut * (BALANCE.popPerHut + level(s, 'hut') - 1)
 }
 
 export function idlePop(s: GameState): number {
@@ -243,9 +273,12 @@ export function assign(s: GameState, job: JobId, delta: number): boolean {
   return true
 }
 
-/** 每秒净产出（用于界面显示），与 tick 使用同一套计算 */
-/** 各工种的产出倍率，来自四店、酒坊、账房、钱粮库、水寨 */
+/** 各工种的产出倍率：四店、酒坊、账房、钱粮库、水寨，扩建的等级，再乘这一季的收成 */
 export function jobBoost(s: GameState, job: JobId): number {
+  return buildingBoost(s, job) * (1 + UPGRADE_BOOST * (level(s, JOBS[job].building) - 1)) * seasonFx(s)[job]
+}
+
+function buildingBoost(s: GameState, job: JobId): number {
   if (job === 'farmer') return has(s, 'granary') ? 1.2 : 1
   if (job === 'fisher') return 1 + 0.25 * Math.max(0, s.buildings.naval - 1)
   if (job === 'gatherer') {
@@ -255,24 +288,47 @@ export function jobBoost(s: GameState, job: JobId): number {
   return 1
 }
 
+/** 每秒吃掉的粮草：冬天冷，吃得多 */
+export const grainUse = (s: GameState) => s.population * BALANCE.grainPerPop * seasonFx(s).eat
+
+/** 每秒发出去的月例（钱帛） */
+export const wageUse = (s: GameState) => wagesPerMonth(s) / MONTH_SECONDS
+
+/**
+ * 每秒净产出（界面显示和 tick 用同一套）。
+ * 粮草：种田、打鱼减去人吃的；木材：砍柴减去修房、烧柴的；钱帛：卖酒、买路钱减去好汉的月例。
+ * 断了粮，除了种田打鱼，别的活计饿着肚子干不动；木材见底修不了房，房屋失修，活计也慢下来。
+ */
 export function rates(s: GameState): Record<ResId, number> {
   const r: Record<ResId, number> = { wood: 0, grain: 0, iron: 0, stone: 0, ration: 0, core: 0 }
-  const eat = s.population * BALANCE.grainPerPop
-  // 种田、打鱼得来的粮不受断粮影响，其余活计饿着肚子干不动
+  const eat = grainUse(s)
   const food = (['farmer', 'fisher'] as JobId[]).reduce((n, j) => n + s.jobs[j] * (JOBS[j].produces.grain ?? 0) * jobBoost(s, j), 0)
   const starving = s.res.grain <= 0 && food < eat
-  const factor = starving ? 0.3 : 1
   for (const j of JOB_ORDER) {
     if (j === 'farmer' || j === 'fisher') continue
     const p = JOBS[j].produces
-    for (const k of Object.keys(p) as ResId[]) r[k] += s.jobs[j] * (p[k] ?? 0) * factor * jobBoost(s, j)
+    for (const k of Object.keys(p) as ResId[]) r[k] += s.jobs[j] * (p[k] ?? 0) * (starving ? 0.3 : 1) * jobBoost(s, j)
   }
+  const wood = woodUse(s)
+  if (s.res.wood <= 0 && r.wood < wood) for (const k of Object.keys(r) as ResId[]) r[k] *= ESTATE.decay
   r.grain = food - eat
+  r.wood -= wood
+  r.stone += s.trade * WAYLAY.tradeIncome - wageUse(s)
   return r
 }
 
 export function isStarving(s: GameState): boolean {
   return s.population > 0 && s.res.grain <= 0 && rates(s).grain < 0
+}
+
+/** 木材见底，修不了房：房屋失修，各样活计都慢下来 */
+export function isDecaying(s: GameState): boolean {
+  return s.res.wood <= 0 && rates(s).wood < 0
+}
+
+/** 钱帛见底，发不出月例：好汉们的人心一天天往下落 */
+export function isUnpaid(s: GameState): boolean {
+  return s.heroes.length > 0 && s.res.stone <= 0 && rates(s).stone < 0
 }
 
 export function tick(s: GameState, dt: number) {
@@ -285,9 +341,11 @@ export function tick(s: GameState, dt: number) {
     s.time += step
     const r = rates(s)
     for (const k of Object.keys(r) as ResId[]) s.res[k] = Math.max(0, s.res[k] + r[k] * step)
+    // 山上的人饿着肚子，山下都传开了
+    if (s.population > 0 && s.res.grain <= 0 && r.grain < 0) addGoodwill(s, -step * ESTATE.hunger)
     if (s.population < popCap(s)) {
-      // 名望越高，来投的流民越多
-      s.arrival += (step / BALANCE.arrivalSeconds) * (1 + (fame(s) / 100) * FAME.arrivalPer100)
+      // 名望越高、民心越向着你，来投的流民越多；冬天逃荒的人多，春天青黄不接也多
+      s.arrival += (step / BALANCE.arrivalSeconds) * (1 + (fame(s) / 100) * FAME.arrivalPer100) * seasonFx(s).arrival * goodwillArrival(s)
       if (s.arrival >= 1) {
         s.arrival = 0
         s.population++
@@ -298,9 +356,8 @@ export function tick(s: GameState, dt: number) {
     }
     // 下山办差事的人在路上（办成了由 saga.ts 的 sagaTick 记一笔）
     for (const e of s.errands) e.left -= step
-    // 剪径之后路上要清静一阵；商路的买路钱
+    // 剪径之后路上要清静一阵（商路的买路钱算在 rates 里）
     if (s.waylayCd > 0) s.waylayCd = Math.max(0, s.waylayCd - step)
-    if (s.trade > 0) s.res.stone += s.trade * WAYLAY.tradeIncome * step
   }
 }
 

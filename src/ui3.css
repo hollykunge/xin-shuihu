@@ -790,3 +790,16 @@ button.chapter { border-width: 8px 10px; border-image: var(--u4-card) 40 48 fill
 .sways li.plus { color: #d9c48a; }
 .sways li.minus { color: #ff9c86; }
 .sways li span { opacity: 0.75; font-size: 13px; }
+
+/* ---- 经营的底子：四季与用度、议大事、山寨志里的要紧决定 ---- */
+.estate { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 4px; }
+.estate p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; line-height: 1.5; }
+.estate p .icon, .estate p img { width: 20px; height: 20px; flex: none; }
+.estate b { font-variant-numeric: tabular-nums; }
+.scroll.camp p.note.warn { color: #e0b86a; }
+/* 议大事的榜比来客的榜朱字更重一点 */
+.visitor.matter b { color: #8c1d10; }
+.deeds { margin-top: 18px; }
+.deeds h4 { margin: 0 0 10px; font-size: 17px; letter-spacing: 0.2em; color: var(--gold); }
+.storytext .deeds p { margin: 0 0 10px; line-height: 1.7; opacity: 1; animation: none; }
+.deeds p small { display: block; font-size: 12px; letter-spacing: 0.1em; color: var(--dim); }

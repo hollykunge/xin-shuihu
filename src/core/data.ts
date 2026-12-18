@@ -16,6 +16,7 @@ import type {
   SpecId,
   TraitDef,
 } from './types'
+import type { Season } from './calendar'
 
 export const RES_NAME: Record<ResId, string> = {
   wood: '木材',
@@ -74,6 +75,8 @@ export const FAME = {
   seized: 5,
   /** 每打通一张图添的名望 */
   map: { altar: 10, valley: 15, backhill: 20 } as Record<string, number>,
+  /** 打下一处添的民心：祝家庄每家留了一石米，高唐州放了死牢里的人，青州开了仓 */
+  goodwill: { altar: 3, valley: 2, backhill: 2 } as Record<string, number>,
   /** 每位好汉把自己声望的几分之一带给山寨 */
   heroShare: 1 / 8,
   /** 名望每高 100，流民来得快一倍 */
@@ -121,6 +124,9 @@ export const HEAT = {
   loss: [0.2, 0.3, 0.4],
   lossPerFort: 0.02,
   lossMin: 0.1,
+  /** 民心：打退官兵，乡里扬眉吐气；官兵上了山，连着山下的村子一起遭殃 */
+  repelGoodwill: 2,
+  sackedGoodwill: 3,
 }
 
 /** 来剿寨的三路官兵 */
@@ -196,6 +202,49 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   masonry: B('masonry', '石作场', 'works', '监筑一应城垣。筑关、扎寨的花费 −30%。', { wood: 40, iron: 20 }, { requires: 'mine', spec: 'wall' }),
   banner: B('banner', '帅旗台', 'works', '专一把捧帅字旗。帅旗所在，士气高涨：出征时攻击 +8%，名望 +3。', { wood: 50, iron: 10, stone: 20 }, { requires: 'hall', spec: 'banner', fame: 3 }),
 }
+/**
+ * 经营的底子：四季的起落、房屋的养护、好汉的月例、扩建、民心。
+ * 粮草养人（冬天多吃），木材修房（冬天还要烧柴），钱帛发月例：每样东西都有去处，攒不成一座死山。
+ */
+export const ESTATE = {
+  /** 四季：各工种的产出乘多少；eat 是人吃粮乘多少，arrival 是流民来得快慢 */
+  season: {
+    spring: { farmer: 1, fisher: 1, woodcutter: 1, miner: 1, gatherer: 1.1, eat: 1, arrival: 1.2 },
+    summer: { farmer: 1.2, fisher: 1.2, woodcutter: 1, miner: 1, gatherer: 1, eat: 1, arrival: 1 },
+    autumn: { farmer: 1.3, fisher: 1, woodcutter: 1, miner: 1, gatherer: 1.1, eat: 1, arrival: 1 },
+    winter: { farmer: 0.3, fisher: 0.4, woodcutter: 0.8, miner: 1, gatherer: 0.7, eat: 1.2, arrival: 1.5 },
+  } satisfies Record<Season, Record<JobId | 'eat' | 'arrival', number>>,
+  /** 冬天每口人每秒烧多少柴 */
+  firewood: 0.005,
+  /** 养护：每座房屋每天要修缮的木材，是它造价（各样加起来）的这么多；扩建过的再乘等级 */
+  upkeep: 0.05,
+  /** 木材不够修缮，房屋失修，各工种产出打这个折 */
+  decay: 0.75,
+  /** 月例：每位好汉每月的钱帛 = base + 江湖声望 × perFame，名位每高一级多 perRealm 倍 */
+  wage: { base: 10, perFame: 0.5, perRealm: 0.5 },
+  /** 欠饷时，山上每位好汉的人心每秒落多少 */
+  unpaid: 1 / 120,
+  /** 流民挨饿时，民心每秒落多少 */
+  hunger: 1 / 120,
+  /** 扩建一级比上一级贵多少倍 */
+  growth: 1.7,
+  /** 民心：开局的数；每一点让流民来得快多少（30 时不快不慢）；每一点让官兵来时多几秒预警（村镇报信） */
+  goodwill: { start: 30, arrival: 0.01, warn: 0.6 },
+}
+
+/** 能扩建的房屋：扩建一级的本钱（再往上每级乘 ESTATE.growth），和每级多出来的好处 */
+export const UPGRADES: Partial<Record<BuildingId, { cost: Res; desc: string }>> = {
+  hut: { cost: { wood: 120, stone: 10 }, desc: '每间草房多住一人' },
+  field: { cost: { wood: 60, grain: 40 }, desc: '农夫产出 +25%' },
+  lumber: { cost: { wood: 80, iron: 10 }, desc: '樵夫产出 +25%' },
+  mine: { cost: { wood: 100, grain: 30, iron: 20 }, desc: '矿工产出 +25%' },
+  array: { cost: { wood: 100, iron: 20, stone: 20 }, desc: '酒保产出 +25%' },
+  naval: { cost: { wood: 150, iron: 30, stone: 30 }, desc: '渔户产出 +25%' },
+  hall: { cost: { wood: 200, stone: 60 }, desc: '好汉名额 +2' },
+}
+/** 扩建一级，产出多几成 */
+export const UPGRADE_BOOST = 0.25
+
 export const BUILDING_ORDER: BuildingId[] = [
   'hut', 'field', 'lumber', 'kitchen', 'mine', 'array', 'forge', 'hall', 'gate',
   'pass', 'stockade', 'naval',
@@ -769,6 +818,9 @@ export const WAYLAY = {
   taste: 2,
   like: 1,
   likeCap: 60,
+  /** 民心：放过穷人涨多少，抢了穷人落多少 */
+  sparePoor: 2,
+  robPoor: 3,
 }
 
 /** 人心：每位好汉对寨主服不服（0~100），规则见 loyalty.ts */

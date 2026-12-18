@@ -2,10 +2,11 @@
 // 只在游戏开着的时候走（heatTick 和 storyTick 一样由界面每秒调用），离线时风声不涨，官兵也不来。
 import { simulateBattle, type BattleResult, type UnitInit } from './battle'
 import { addExp, canAfford, formatRes, gain, has, heroStats, isAway, pay, party, say, sway } from './camp'
-import { HEAT, LOYALTY, JOB_ORDER, MONSTERS, RAID_FORCE, RAID_TIERS } from './data'
+import { ESTATE, HEAT, LOYALTY, JOB_ORDER, MONSTERS, RAID_FORCE, RAID_TIERS } from './data'
 import { allyUnits, battleOptions, foeUnits, rateOdds } from './explore'
 import { makeRng } from './rng'
 import { done } from './saga'
+import { addGoodwill } from './estate'
 import type { GameState, Hero, Res, ResId } from './types'
 
 /** 风声到了哪一档：0 平静，1~3 对应来的是哪一路官兵 */
@@ -16,10 +17,10 @@ export function heatLevel(heat: number): 0 | 1 | 2 | 3 {
 /** 关、寨的座数：守寨时每座都给守方添攻防，打输了也少丢东西 */
 export const forts = (s: GameState) => s.buildings.pass + s.buildings.stockade + s.buildings.naval
 
-/** 从得到消息到官兵杀到山门，有多少秒：酒店越多、有神行驿，消息来得越早 */
+/** 从得到消息到官兵杀到山门，有多少秒：酒店越多、有神行驿、民心越向着你（村镇有人报信），消息来得越早 */
 export function warnSeconds(s: GameState): number {
   const inns = s.buildings.innE + s.buildings.innW + s.buildings.innN
-  return HEAT.warn + inns * HEAT.warnPerInn + (has(s, 'relay') ? HEAT.warnRelay : 0)
+  return Math.round(HEAT.warn + inns * HEAT.warnPerInn + (has(s, 'relay') ? HEAT.warnRelay : 0) + (s.goodwill ?? 0) * ESTATE.goodwill.warn)
 }
 
 /** 有名有姓的一路官兵：书里谁来打过梁山，就照那个先后来。风声只管来得早晚，不管来的是谁 */
@@ -233,6 +234,7 @@ export function fightRaid(s: GameState): RaidResult | null {
     const ups = team.filter((h) => addExp(h, share) > 0).map((h) => h.name)
     s.repelled++
     sway(s.heroes, LOYALTY.repel)
+    addGoodwill(s, HEAT.repelGoodwill)
     s.heat = Math.max(0, s.heat - HEAT.winDrop)
     text = `打退了${name}。得到${formatRes(loot)}，守寨的每人历练 +${share}。${ups.length ? `${ups.join('、')}升级了。` : ''}`
     if (c) {
@@ -249,6 +251,7 @@ export function fightRaid(s: GameState): RaidResult | null {
     s.buildings.hut -= loss.huts
     losePeople(s, loss.people)
     sway(s.heroes, -LOYALTY.sacked)
+    addGoodwill(s, -HEAT.sackedGoodwill)
     s.heat = Math.max(0, s.heat - HEAT.loseDrop)
     const bits = [formatRes(gone) && `抢走${formatRes(gone)}`, loss.huts && `烧了 ${loss.huts} 间草房`, loss.people && `走了 ${loss.people} 个流民`].filter(Boolean)
     text = `${team.length ? `没守住，${name}上了山` : `寨里没人守，${name}上了山`}。${bits.length ? `${bits.join('，')}。` : ''}`

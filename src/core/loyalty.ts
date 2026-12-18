@@ -1,8 +1,8 @@
 // 人心：每位好汉对寨主服不服。你是王伦，本事和名头都不如后来上山的人，交椅坐不坐得稳全看这个数。
 // 名望大的好汉闲着就往下落；带他们打胜仗、升座、赏赐能涨。落到底有人按刀，再不安抚就是火并。
 // 和风声一样只在游戏开着的时候走（loyaltyTick 由界面每秒调用），离线时人心不动。
-import { canAfford, formatRes, heroFame, isAway, pay, say, sway } from './camp'
-import { LOYALTY } from './data'
+import { canAfford, formatRes, heroFame, isAway, isUnpaid, pay, say, sway } from './camp'
+import { ESTATE, LOYALTY } from './data'
 import type { GameState, Hero, Res } from './types'
 
 /** 人心到了哪一档，说成人话 */
@@ -50,6 +50,8 @@ export function loyaltyTick(s: GameState, dt: number) {
   for (const h of s.heroes) {
     if (!h.inParty && !isAway(s, h) && heroFame(h) >= LOYALTY.proud) sway([h], -dt / LOYALTY.drift)
   }
+  // 发不出月例，人人心里有怨气
+  if (isUnpaid(s)) sway(s.heroes.filter((h) => !h.away), -dt * ESTATE.unpaid)
   // 人不在山上的动不了手
   const hot = s.heroes.filter((h) => h.loyalty < LOYALTY.mutiny && !isAway(s, h)).sort((a, b) => a.loyalty - b.loyalty)
   const cur = hot.find((h) => h.id === s.unrest?.hero) ?? hot[0]

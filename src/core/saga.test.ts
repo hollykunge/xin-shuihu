@@ -6,8 +6,8 @@ import { chooseRoad, mapFoes, mapUnlocked, move, scout, startExpedition } from '
 import { CAMPAIGNS, defenders, fightRaid, heatTick, pendingCampaign, raidInfo, scoutRaid } from './raid'
 import { acceptArc, agenda, alignOldSave, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './loyalty'
-import { chooseVisitor, currentVisitor, storyTick } from './story'
-import { blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay } from './waylay'
+import { chooseMatter, chooseVisitor, currentMatter, currentVisitor, storyTick } from './story'
+import { blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay, throwOk } from './waylay'
 import type { GameState } from './types'
 
 const has = (s: GameState, id: string) => s.heroes.some((h) => h.who === id)
@@ -18,8 +18,8 @@ const rich = (s: GameState) => { s.res = { wood: 9999, grain: 9999, iron: 9999, 
 function play(s: GameState) {
   for (let i = 0; i < 20; i++) {
     storyTick(s, 1)
-    if (!s.visitor?.startsWith('arc:')) return
-    chooseVisitor(s, 0)
+    if (!s.matter) return
+    chooseMatter(s, 0)
   }
 }
 
@@ -46,9 +46,9 @@ function upTo(arc: string): GameState {
   const s = start()
   for (let i = 0; i < 200; i++) {
     storyTick(s, 1)
-    if (s.visitor?.startsWith('arc:')) chooseVisitor(s, 0)
+    if (s.matter) chooseMatter(s, 0)
     if (done(s, arc)) return s
-    if (s.visitor || nextArc(s)) continue
+    if (s.matter || nextArc(s)) continue
     tick(s, 100) // 林冲不是当天到的
     if (done(s, 'lizhai')) s.buildings.array = 1
     if (done(s, 'linchong')) s.buildings.hall = 1
@@ -93,8 +93,8 @@ describe('上山', () => {
     const s = start()
     expect(nextArc(s)?.id).toBe('lizhai')
     storyTick(s, 1)
-    expect(currentVisitor(s)!.options).toHaveLength(1) // 随寨的推不掉
-    chooseVisitor(s, 0)
+    expect(currentMatter(s)!.options).toHaveLength(1) // 随寨的推不掉
+    chooseMatter(s, 0)
     expect(s.heroes.map((h) => h.who)).toEqual(['duqian', 'songwan'])
     expect(s.heroes[0].loyalty).toBe(90)
     s.buildings.array = 1
@@ -102,26 +102,26 @@ describe('上山', () => {
     expect(has(s, 'zhugui')).toBe(true)
     // 林冲不是当天到的
     play(s)
-    expect(s.visitor).toBeNull()
+    expect(s.matter).toBeNull()
     tick(s, 90)
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:linchong')
-    expect(currentVisitor(s)!.options.map((o) => o.label)).toEqual(['留下，坐第四把交椅', '要他纳投名状', '送五十两银子，请他另投别处'])
+    expect(s.matter).toBe('linchong')
+    expect(currentMatter(s)!.options.map((o) => o.label)).toEqual(['留下，坐第四把交椅', '要他纳投名状', '送五十两银子，请他另投别处'])
   })
 
   it('林冲三条路：痛快留下人心高些；要投名状引出杨志、他心里记着；送客全山寒心，他还会再来', () => {
     const at = () => { const s = upTo('zhugui'); tick(s, 90); storyTick(s, 1); return s }
     const a = at()
-    expect(chooseVisitor(a, 0)).toContain('效死力')
+    expect(chooseMatter(a, 0)).toContain('效死力')
     expect(hero(a, 'linchong').loyalty).toBe(45)
     const b = at()
-    expect(chooseVisitor(b, 1)).toContain('青记')
+    expect(chooseMatter(b, 1)).toContain('青记')
     expect(hero(b, 'linchong').loyalty).toBe(25)
     // 那挑担的汉子还在山下：下一趟下山撞见的就是他
     expect(meet(b)?.id).toBe('yangzhi')
     const c = at()
     const before = c.heroes.map((h) => h.loyalty)
-    chooseVisitor(c, 2)
+    chooseMatter(c, 2)
     expect(has(c, 'linchong')).toBe(false)
     expect(c.heroes.map((h) => h.loyalty)).toEqual(before.map((n) => n - 5))
     expect(nextArc(c)).toBeNull()
@@ -130,9 +130,9 @@ describe('上山', () => {
   })
 
   it('晁盖七人：留下风声 +35；分钱粮人心高；林冲在山上还要送客，就是书里那个下场', () => {
-    const at = () => { const s = upTo('linchong'); s.buildings.hall = 1; storyTick(s, 1); expect(s.visitor).toBe('arc:qixing'); return s }
+    const at = () => { const s = upTo('linchong'); s.buildings.hall = 1; storyTick(s, 1); expect(s.matter).toBe('qixing'); return s }
     const a = at()
-    chooseVisitor(a, 0)
+    chooseMatter(a, 0)
     for (const id of ['chaogai', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi']) expect(has(a, id), id).toBe(true)
     expect(a.heat).toBe(55) // 林冲的案底 20，生辰纲 35
     expect(hero(a, 'chaogai').loyalty).toBe(40)
@@ -140,28 +140,36 @@ describe('上山', () => {
     expect(party(a)).toHaveLength(4)
     const b = at()
     const stone = b.res.stone
-    chooseVisitor(b, 1)
+    chooseMatter(b, 1)
     expect(b.res.stone).toBeLessThan(stone * 0.71)
     expect(hero(b, 'chaogai').loyalty).toBe(60)
     const c = at()
-    chooseVisitor(c, 2)
+    chooseMatter(c, 2)
     expect(c.coup).toBe('林冲')
     expect(has(c, 'chaogai')).toBe(false)
     // 惊醒：回到开口之前，那七个人还在席上等你说话
     expect(wake(c)).toBe(true)
     expect(c.coup).toBeNull()
-    expect(c.visitor).toBe('arc:qixing')
+    expect(c.matter).toBe('qixing')
     expect(done(c, 'qixing')).toBe(false)
   })
 
-  it('队伍在山下时不上演；人已经在山上的不会再来一个', () => {
+  it('大事摆在聚义厅里等着议，不点就一直等，来客照常上门；人已经在山上的不会再来一个', () => {
     const s = upTo('yangxiong')
     s.buildings.gate = 1
     s.heroes.push({ ...s.heroes[0], id: s.nextHeroId++, who: 'xiezhen', name: '解珍', inParty: false })
     expect(startExpedition(s, 'altar', 10)).toBe(true)
     storyTick(s, 5)
-    expect(s.visitor).toBeNull()
+    expect(s.matter).toBe('dengzhou')
     s.expedition = null
+    // 等多久都还在，来客也照样来
+    s.visitorTimer = 1
+    storyTick(s, 2)
+    tick(s, 3000)
+    storyTick(s, 1)
+    expect(s.matter).toBe('dengzhou')
+    expect(s.visitor).not.toBeNull()
+    expect(done(s, 'dengzhou')).toBe(false)
     play(s)
     expect(done(s, 'dengzhou')).toBe(true)
     expect(s.heroes.filter((h) => h.who === 'xiezhen')).toHaveLength(1)
@@ -172,9 +180,9 @@ describe('上山', () => {
     const s = upTo('yangxiong')
     s.marches.altar = 1
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:dengzhou')
-    expect(currentVisitor(s)!.options).toHaveLength(2)
-    chooseVisitor(s, 1)
+    expect(s.matter).toBe('dengzhou')
+    expect(currentMatter(s)!.options).toHaveLength(2)
+    chooseMatter(s, 1)
     expect(has(s, 'xiezhen')).toBe(false)
     expect(nextArc(s)).toBeNull()
     tick(s, 601)
@@ -413,7 +421,7 @@ describe('旧存档对上主线', () => {
     expect([s.heat, s.visitor]).toEqual([0, null])
     expect(new Set(s.heroes.map((h) => h.who)).size).toBe(s.heroes.length)
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:zhujia')
+    expect(s.matter).toBe('zhujia')
     // 打下高唐州，柴进带着原来的等级回来
     s.saga.zhujia = s.saga.leave = 0
     s.mapsCleared.valley = true
@@ -448,16 +456,29 @@ describe('旧存档对上主线', () => {
 })
 
 describe('和别的来客', () => {
-  it('山门外有人等着，主线的一幕也照样排到前头；那人过一会儿再来', () => {
+  it('主线的一幕和山门外的来客各走各的：谁也不挡谁', () => {
     const s = start()
     s.visitor = 'refugee'
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:lizhai')
-    expect(s.visitorSeen.refugee).toBeUndefined()
-    // 正演着的一幕不会被下一幕顶掉
+    expect([s.matter, s.visitor]).toEqual(['lizhai', 'refugee'])
+    expect(currentMatter(s)!.title).toBe('白衣秀士')
+    expect(currentVisitor(s)!.id).toBe('refugee')
+    // 正等着议的一幕不会被下一幕顶掉；打发了来客，那一幕还在
     s.buildings.array = 1
     storyTick(s, 1)
-    expect(s.visitor).toBe('arc:lizhai')
+    chooseVisitor(s, 2)
+    expect([s.matter, s.visitor]).toEqual(['lizhai', null])
+    // 议过了，下一幕才摆上来
+    chooseMatter(s, 0)
+    storyTick(s, 1)
+    expect(s.matter).toBe('zhugui')
+  })
+
+  it('老存档里占着来客位置的一幕，挪到聚义厅里等着议', () => {
+    const s = start()
+    s.visitor = 'arc:lizhai'
+    migrateSave(s)
+    expect([s.matter, s.visitor]).toEqual(['lizhai', null])
   })
 })
 
@@ -549,9 +570,14 @@ describe('剪径', () => {
     expect(meet(s)?.id).toBe('grain')
     expect(lead(s, 'force').name).toBe('杜迁')
     expect(blocked(s, currentMark(s)!, 'trick')).toContain('酒店')
-    expect(odds(s, currentMark(s)!, 'force')).toBeCloseTo(0.7)
+    // 杜迁 +2，粮车要过 9：三颗骰子掷出 7 点以上（196 种），再加两样小豹子（一一一、二二二）
+    expect(odds(s, currentMark(s)!, 'force')).toBeCloseTo(198 / 216)
+    // 豹子必成，幺二三必败
+    expect(throwOk([1, 1, 1], 0, 18)).toBe(true)
+    expect(throwOk([3, 1, 2], 10, 9)).toBe(false)
     const { s: won, r } = until(() => facing(newGame(5), 'grain'), 'force', true)
-    expect(r.roll!.die + r.roll!.mod).toBeGreaterThanOrEqual(r.roll!.dc)
+    expect(r.roll!.dice.reduce((a, b) => a + b)).toBe(r.roll!.die)
+    expect(r.roll!.die + r.roll!.mod >= r.roll!.dc || new Set(r.roll!.dice).size === 1).toBe(true)
     expect(won.res.grain).toBe(15 + 16)
     // 头一趟不叫人空手回去：哪颗种子都成
     for (let seed = 1; seed < 40; seed++) { const n = newGame(seed); meet(n); expect(resolveWaylay(n, 'force')!.ok).toBe(true) }
@@ -591,10 +617,12 @@ describe('剪径', () => {
     expect(lead(upTo('qixing'), 'trick').name).toBe('吴用')
     const silk = MARKS.find((m) => m.id === 'silk')!
     expect(odds(s, silk, 'force')).toBeGreaterThan(odds(start(), silk, 'force'))
+    // 买路钱：同样的山寨，有商路的比没商路的多进账（月例两边一样发）
+    const quiet = JSON.parse(JSON.stringify(s)) as GameState
     s.trade = 50
-    const stone = s.res.stone
     tick(s, 100)
-    expect(s.res.stone - stone).toBeGreaterThanOrEqual(50 * WAYLAY.tradeIncome * 100 - 0.001)
+    tick(quiet, 100)
+    expect(s.res.stone - quiet.res.stone).toBeCloseTo(50 * WAYLAY.tradeIncome * 100, 3)
     const poor = start()
     expect(lootOf(s, silk).stone!).toBeGreaterThan(lootOf(poor, silk).stone!)
   })

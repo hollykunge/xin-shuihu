@@ -1,0 +1,52 @@
+/* 掷骰 */
+.overlay.dice {
+  z-index: 250; justify-content: space-between; align-items: center; cursor: pointer;
+  padding: calc(env(safe-area-inset-top) + 18px) 22px calc(env(safe-area-inset-bottom) + 18px);
+  background: var(--ink-tex) 0 0 / 240px, radial-gradient(70% 45% at 50% 46%, #3a1d12, transparent 75%), #0f0c09;
+  -webkit-tap-highlight-color: transparent;
+  font-variant-numeric: lining-nums tabular-nums; font-feature-settings: 'lnum' 1, 'tnum' 1;
+}
+.dice-head { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.dice-head > small { padding: 1px 10px; font-size: 12px; letter-spacing: 0.3em; color: var(--ink); background: var(--paper-tex) 0 0 / 256px, var(--paper); border-radius: 1px; }
+.dice-dc { display: flex; flex-direction: column; align-items: center; min-width: 92px; padding: 6px 16px 8px; border: 1px solid #b08a4a; outline: 1px solid #b08a4a55; outline-offset: 3px; background: linear-gradient(#2a1a10, #1a110b); box-shadow: 0 4px 18px #000c; }
+.dice-dc span { font-size: 12px; letter-spacing: 0.5em; text-indent: 0.5em; color: #b9a07a; }
+.dice-dc b { font-size: 40px; line-height: 1; font-weight: 800; color: #f2d68c; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px #000; }
+
+.dice-stage { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; }
+.dice-stage canvas { display: block; width: min(100vw, 58dvh, 520px); aspect-ratio: 1 / 0.9; touch-action: none; }
+.dice-glow { position: absolute; left: 50%; top: 58%; width: min(60vw, 300px); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(#d6b06a33, transparent 65%); transition: background 0.5s, transform 0.5s; pointer-events: none; }
+.dice.hi .dice-glow, .dice.ok .dice-glow { background: radial-gradient(#f2c55a66, transparent 65%); transform: translate(-50%, -50%) scale(1.15); }
+.dice.lo .dice-glow, .dice.no .dice-glow { background: radial-gradient(#a8321f55, transparent 65%); }
+.dice.no canvas { filter: saturate(0.55) brightness(0.8); transition: filter 0.6s; }
+
+
+.dice-foot { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 10px; width: min(100%, 420px); min-height: 226px; cursor: default; } /* 高度固定：掷的前后碗不跟着上下跳 */
+.dice-sum { display: flex; align-items: baseline; justify-content: center; gap: 12px; min-height: 44px; color: #e8d5ae; font-variant-numeric: tabular-nums; }
+.dice-sum .one { display: inline-flex; align-items: baseline; gap: 6px; }
+.dice-sum .one em { font-style: normal; font-size: 20px; color: #8a7a5e; }
+.dice-sum .one b { display: inline-block; font-size: 30px; font-weight: 800; color: #f2d68c; }
+.dice-sum .one b.on { animation: die-pop 0.4s ease-out backwards; }
+.dice-sum .one:nth-child(2) b.on { animation-delay: 0.08s; }
+.dice-sum .one:nth-child(3) b.on { animation-delay: 0.16s; }
+@keyframes die-pop { from { transform: scale(1.7); opacity: 0; } }
+.dice-sum .m { display: inline-flex; flex-direction: column; align-items: center; font-size: 22px; font-weight: 700; color: #8fc27a; opacity: 0.85; }
+.dice-sum .m.neg { color: #e0846c; }
+.dice-sum .m small { font-size: 11px; font-weight: 400; letter-spacing: 0.1em; color: #b9a07a; }
+.dice-sum.on .m { animation: die-mod 0.5s ease-out; opacity: 1; }
+.dice-sum .t { font-size: 34px; font-weight: 800; color: #fff0c8; animation: die-total 0.45s 0.15s ease-out backwards; }
+@keyframes die-mod { from { transform: translateY(-16px) scale(1.3); opacity: 0; } }
+@keyframes die-total { from { transform: scale(1.6); opacity: 0; } }
+
+.dice-verdict { display: flex; flex-direction: column; align-items: center; animation: die-verdict 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.dice-verdict b { font-family: 'GameKai', var(--font, serif); font-size: 56px; line-height: 1.05; letter-spacing: 0.2em; text-indent: 0.2em; }
+.dice-verdict.ok b { color: #f2c55a; text-shadow: 0 0 18px #f2c55a88, 0 3px 6px #000; }
+.dice-verdict.no b { color: #c9452c; text-shadow: 0 0 14px #a8321f88, 0 3px 6px #000; }
+.dice-verdict small { font-size: 13px; letter-spacing: 0.15em; color: #b9a07a; }
+@keyframes die-verdict { from { transform: scale(2.2); opacity: 0; filter: blur(4px); } }
+.dice-hint { margin: 0; min-height: 1.5em; text-align: center; font-size: 13px; letter-spacing: 0.08em; color: #a8946f; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dice-sum .one b.on, .dice-sum.on .m, .dice-sum .t, .dice-verdict { animation: none; }
+}
+/* 楷体的数字是旧式的（9 会往下掉），点数一律用宋体 */
+.dice-dc b, .dice-sum, .dice-sum b { font-family: 'GameSerif', 'Noto Serif SC', 'Songti SC', serif; }

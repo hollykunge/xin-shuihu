@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.feishengpianju.sanguo',
-  appName: '我是王伦',
+  appName: '新水浒',
   webDir: 'dist',
   // 启动和切页时露出的底色与游戏一致，不闪白
   backgroundColor: '#12110f',

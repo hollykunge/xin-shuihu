@@ -19,6 +19,12 @@ Python 依赖：Pillow、numpy、scipy。
 - `review.py`：把几张图拼在一起，方便对比。
 - `camp.py <out.png> [git-rev]`：按游戏的方式把山寨全景全部建成的样子渲染成一张图。
 
+## App 图标（`app_icon.py`）
+
+原图 `out/app-icon.webp`：宣纸底、竖排「水浒传」加「新」字印。`python3 art-src/app_icon.py` 生成 iOS 的 AppIcon、安卓各密度的
+`ic_launcher*`（自适应图标的前景是抠掉纸色的墨层，底色写进 `values/ic_launcher_background.xml`），以及网页的 `public/favicon.png`、
+`public/apple-touch-icon.png`。换图标只要替换原图再跑一遍。
+
 ## 战斗立绘、战斗背景、寨主像（本地 Qwen Image 2.1，`out/qwen/`）
 
 这几组不走 Codex，用本地 ComfyUI 里的 Qwen Image 2.1 出图，画风照第四版的好汉头像（木刻浮世绘）。条目在 `qwen_spec.py`：
