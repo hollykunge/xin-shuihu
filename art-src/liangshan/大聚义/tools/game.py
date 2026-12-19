@@ -47,6 +47,9 @@ for l in layout['layers']:
     name = stem(l['file'])
     spot = owner_of.get(stem(l['with'])) if 'with' in l else owner_of.get(name)
     spot = spot or '*'
+    # 堂前校场切成了好几片，各跟着旁边的建筑；校场其实是大殿的，聚义厅还是草厅时一片都不铺
+    if name.startswith('地面/校场-'):
+        spot = 'hall'
     kind = name.split('/')[0]
     if kind == '建筑' and spot != '*' and name == '建筑/' + main_of[spot]:
         key = spot
@@ -104,6 +107,16 @@ pole.save(DEST / 'p' / 'pole.webp', lossless=True, exact=True)
 outline(pole).save(DEST / 'sel' / 'pole.webp', lossless=True)
 sel['pole'] = sel['flag']
 
+# 被前面房子挡掉一截的建筑，Codex 补完整的那截（../补全）：紧跟在这座建筑后面、前面那座底下，全建成时看不见，照样参与回拼校验
+fix_cfg = json.loads((HERE.parent / '补全' / 'items.json').read_text())
+for spot, it in fix_cfg.items():
+    if not it.get('layer'):
+        continue
+    x, y, w, h = it['layer']
+    Image.open(HERE.parent / '补全' / spot / 'layer.png').save(DEST / 'p' / f'{spot}.k0.webp', lossless=True, quality=100, method=4, exact=True)
+    at = next(i for i, p in enumerate(pieces) if p[0] == spot)
+    pieces.insert(at + 1, [f'{spot}.k0', spot, pct(x, W), pct(y, H), pct(w, W)])
+
 # 原画里没有、Codex 局部补画的几样（../补画）：叠在最上面，不改母版
 original = list(pieces)
 extra_cfg = json.loads((HERE.parent / '补画' / 'items.json').read_text())
@@ -123,12 +136,39 @@ for spot, it in extra_cfg.items():
     spots[spot] = [pct(x + box[0], W), pct(y + box[1], H), pct(x + box[2], W), pct(y + box[3], H)]
     outline(im).save(DEST / 'sel' / f'{spot}.webp', lossless=True)
     sel[spot] = [pct(x, W), pct(y, H), pct(w, W)]
+# 聚义厅一级时是一座草厅（../补全/caoting），扩建以后才换成原画里的大殿
+alt = {}
+ct = json.loads((HERE.parent / '补全' / 'caoting' / 'item.json').read_text())
+if ct.get('layer'):
+    x, y, w, h = ct['layer']
+    im = Image.open(HERE.parent / '补全' / 'caoting' / 'layer.png')
+    im.save(DEST / 'p' / 'hall.c0.webp', lossless=True, quality=100, method=4, exact=True)
+    pieces.append(['hall.c0', 'hall', pct(x, W), pct(y, H), pct(w, W)])
+    box = im.getchannel('A').point(lambda a: 255 if a > 96 else 0).getbbox()
+    alt['hall'] = {'layer': 'hall.c0', 'rect': [pct(x + box[0], W), pct(y + box[1], H), pct(x + box[2], W), pct(y + box[3], H)]}
+    outline(im).save(DEST / 'sel' / 'hall.c0.webp', lossless=True)
+    sel['hall.c0'] = [pct(x, W), pct(y, H), pct(w, W)]
+# 草房、山田、伐木场、铁矿、山下酒店、水寨一级时的简陋样子（../一级）：紧跟在原画正身后面，一级时只露它
+lv = json.loads((HERE.parent / '一级' / 'items.json').read_text())
+for spot, it in lv.items():
+    if not it.get('layer'):
+        continue
+    x, y, w, h = it['layer']
+    im = Image.open(HERE.parent / '一级' / spot / 'layer.png')
+    im.save(DEST / 'p' / f'{spot}.l0.webp', lossless=True, quality=100, method=4, exact=True)
+    at = next(i for i, p in enumerate(pieces) if p[0] == spot)
+    pieces.insert(at + 1, [f'{spot}.l0', spot, pct(x, W), pct(y, H), pct(w, W)])
+    box = im.getchannel('A').point(lambda a: 255 if a > 96 else 0).getbbox()
+    alt[spot] = {'layer': f'{spot}.l0', 'rect': [pct(x + box[0], W), pct(y + box[1], H), pct(x + box[2], W), pct(y + box[3], H)]}
+    outline(im).save(DEST / 'sel' / f'{spot}.l0.webp', lossless=True)
+    sel[f'{spot}.l0'] = [pct(x, W), pct(y, H), pct(w, W)]
 still_missing = [k for k in cfg['缺图'] + ['mine', 'firearm', 'masonry', 'banner', 'tree', 'stele'] if k not in spots]
 
 rows = ',\n'.join('  ' + json.dumps(p, ensure_ascii=False) for p in pieces)
 (DEST / 'scene.json').write_text(f'{{"width": {W}, "height": {H}, "pieces": [\n{rows}\n]}}\n')
 (DEST / 'spots.json').write_text(json.dumps(spots, indent=1) + '\n')
 (DEST / 'sel.json').write_text(json.dumps(sel, indent=1) + '\n')
+(DEST / 'alt.json').write_text(json.dumps(alt, indent=1) + '\n')
 used = {p[1] for p in pieces}
 print(f'{len(pieces)} 张图层（补画 {len(pieces) - len(original)} 张），{len(spots)} 处可点；地块：{len(used)}；还缺图：{still_missing}')
 
@@ -137,11 +177,15 @@ import numpy as np
 res = np.asarray(Image.open(DEST / 'base.webp').convert('RGB'), float)
 for key, _, x, y, w in original:
     t = np.asarray(Image.open(DEST / 'p' / f'{key}.webp').convert('RGBA'), float)
-    l = next(l for l in layout['layers'] if round(100 * l['x'] / W, 6) == x and round(100 * l['y'] / H, 6) == y and l['width'] == t.shape[1] and l['height'] == t.shape[0])
+    X, Y = round(x * W / 100), round(y * H / 100)
     a = t[..., 3:] / 255
-    region = res[l['y']:l['y'] + l['height'], l['x']:l['x'] + l['width']]
+    region = res[Y:Y + t.shape[0], X:X + t.shape[1]]
     region[:] = np.where(a > 0, np.round(t[..., :3] * a + region * (1 - a)), region)
 master = np.asarray(Image.open(HERE.parent / '母版.png').convert('RGB'), float)
 diff = int((res != master).any(2).sum())
 print(f'游戏素材回拼：和母版不同的像素 {diff} 个')
 assert diff == 0
+
+# 高清大旗、云（../补全/sprites.py）：回拼校验之后再换上
+import runpy
+runpy.run_path(str(HERE.parent / "补全" / "sprites.py"))

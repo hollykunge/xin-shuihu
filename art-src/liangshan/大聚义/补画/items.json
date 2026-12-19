@@ -18,13 +18,20 @@
   "desc": "a small iron mine entrance: a dark timber-framed tunnel mouth dug into the grey rock cliff, a few wicker baskets of dark ore, a small heap of black ore and a short wooden plank track",
   "pick": 1,
   "layer": [
-   339,
-   237,
-   72,
-   54
+   347,
+   246,
+   62,
+   45
   ],
   "align": 6.75,
-  "site": "keep the small cleared dirt ledge and the short cart track on the ground in front of the cliff, but remove the timber-framed tunnel entrance (paint plain natural cliff rock where it was), the ore baskets and the ore heap"
+  "site": "keep the small cleared dirt ledge and the short cart track on the ground in front of the cliff, but remove the timber-framed tunnel entrance (paint plain natural cliff rock where it was), the ore baskets and the ore heap",
+  "site_pick": 1,
+  "site_layer": [
+   339,
+   236,
+   72,
+   55
+  ]
  },
  "masonry": {
   "box": [
@@ -45,13 +52,20 @@
   "desc": "a small stone quarry and stonemason yard: a stepped cut face in the rock, neatly stacked dressed grey stone blocks, a simple wooden tripod hoist and a tiny open-sided thatched work shed",
   "pick": 1,
   "layer": [
+   1039,
+   216,
+   77,
+   39
+  ],
+  "align": 8.51,
+  "site": "keep the pale stepped quarry cuts in the rock face and the bare cleared yard in front of them, but remove the wooden hoist, the small shed, the stacked cut stone blocks and the little workers",
+  "site_pick": 1,
+  "site_layer": [
    1034,
    184,
    82,
    72
-  ],
-  "align": 8.51,
-  "site": "keep the pale stepped quarry cuts in the rock face and the bare cleared yard in front of them, but remove the wooden hoist, the small shed, the stacked cut stone blocks and the little workers"
+  ]
  },
  "firearm": {
   "box": [
@@ -73,12 +87,19 @@
   "pick": 2,
   "layer": [
    954,
+   556,
+   100,
+   61
+  ],
+  "align": 7.57,
+  "site": "keep the bare leveled dirt yard on the slope, but remove the storehouse, the fence, the barrels, the weapon racks and the pennant",
+  "site_pick": 1,
+  "site_layer": [
+   954,
    554,
    102,
    72
-  ],
-  "align": 7.57,
-  "site": "keep the bare leveled dirt yard on the slope, but remove the storehouse, the fence, the barrels, the weapon racks and the pennant"
+  ]
  },
  "banner": {
   "box": [
@@ -126,12 +147,19 @@
   "pick": 1,
   "layer": [
    686,
-   597,
+   605,
    42,
-   44
+   36
   ],
   "align": 6.1,
-  "site": "keep the small ring of stones on the ground and the little patch of bare earth inside it, but remove the peach tree itself"
+  "site": "keep the small ring of stones on the ground and the little patch of bare earth inside it, but remove the peach tree itself",
+  "site_pick": 1,
+  "site_layer": [
+   685,
+   596,
+   44,
+   45
+  ]
  },
  "stele": {
   "box": [

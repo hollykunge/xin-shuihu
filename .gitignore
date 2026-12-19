@@ -40,3 +40,7 @@ art-src/ukiyoe3/check4-*.png
 
 # 大聚义分层的原始压缩包，解开的文件夹已经在仓库里
 art-src/liangshan/大聚义分层.zip
+
+# 大聚义补图时 Codex 的运行日志和对比预览
+art-src/liangshan/大聚义/**/run.log
+art-src/liangshan/大聚义/一级/一级对比.png

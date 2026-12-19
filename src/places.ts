@@ -4,10 +4,32 @@ import { BUILDINGS } from './core/data'
 import { FLAG_HEROES, flagRaised } from './core/story'
 import type { BuildingId, GameState } from './core/types'
 import spotsJson from './assets/dajuyi/spots.json'
+import altJson from './assets/dajuyi/alt.json'
+import { level } from './core/estate'
 
 /** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/liangshan/大聚义/tools/game.py 生成 */
 export type Rect = [number, number, number, number]
 export const SPOTS = spotsJson as unknown as Record<string, Rect>
+/** 有的地块早期是另一副样子（聚义厅一级是草厅），可点范围和图层都换成这一套 */
+const ALT = altJson as unknown as Record<string, { layer: string; rect: Rect }>
+
+/** 这处还没扩建：全景里是一级的简陋样子（聚义厅是草厅、草房是单间草棚……），扩建到二级才换成原画里的样子 */
+export function spotSmall(s: GameState, spot: string): boolean {
+  const b = spotBuilding(spot)
+  return !!b && !!ALT[spot] && s.buildings[b] > 0 && level(s, b) < 2
+}
+/** 一级样子用的图层（没有就是 null） */
+export const smallLayer = (spot: string): string | null => ALT[spot]?.layer ?? null
+
+/** 这处眼下用哪张图层当正身（点选描边跟着它） */
+export function spotLayer(s: GameState, spot: string): string {
+  return spotSmall(s, spot) ? ALT[spot].layer : spot
+}
+
+/** 这处眼下的可点范围 */
+export function spotRect(s: GameState, spot: string): Rect {
+  return spotSmall(s, spot) ? ALT[spot].rect : SPOTS[spot]
+}
 
 /** 一种建筑能盖好几座的，全景里每座各占一块地：hut1…hut6、pass1…pass6、stockade1…4、naval1…4 */
 const MULTI = /^(hut|pass|stockade|naval)(\d)$/

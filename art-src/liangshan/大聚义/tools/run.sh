@@ -10,6 +10,7 @@ node build.cjs
 cp -R "$STAGE"/. "$OUT"/
 node wild.cjs
 python3 ../补路/fill.py "$OUT"
+python3 ../抠图/split.py "$OUT"
 node view.cjs
 rm -rf "$STAGE"
 node check.cjs

@@ -431,6 +431,9 @@ main.scroll.camp .float .orb { width: 42px; height: 42px; }
 .mist { top: 34%; width: 34%; height: 15%; border-radius: 50%; background: radial-gradient(closest-side, #fffdf7b0, #fffdf755 55%, transparent); opacity: calc(0.9 - var(--dark, 0) * 0.65); animation: drift 90s linear infinite; }
 .mist.b { top: 60%; width: 28%; height: 12%; animation-duration: 120s; animation-delay: -55s; }
 @keyframes drift { from { transform: translateX(-110%); } to { transform: translateX(400%); } }
+/* 云：几朵画出来的云从左往右慢慢飘过，天黑了淡下去 */
+.cloud { position: absolute; left: 0; height: auto; pointer-events: none; opacity: calc(var(--o, 0.7) * (1 - var(--dark, 0) * 0.7)); animation: cloud var(--t, 180s) linear var(--d, 0s) infinite; will-change: transform; }
+@keyframes cloud { from { transform: translateX(-100%); } to { transform: translateX(calc(100% * var(--k, 5))); } }
 /* 飞鸟：一小群从天边掠过，翅膀一扇一扇 */
 .birds { left: 0; top: 9%; width: 4%; animation: fly 26s linear 3s infinite; }
 .birds svg { display: block; width: 100%; overflow: visible; fill: none; stroke: #1d2530; stroke-width: 1.6; stroke-linecap: round; animation: flap 0.5s ease-in-out infinite alternate; transform-origin: 50% 40%; }

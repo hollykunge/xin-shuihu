@@ -1,0 +1,366 @@
+{
+ "hut1": {
+  "kind": "hut",
+  "desc": "ONE small humble single-room peasant hut with a thin straw thatched roof, rough mud walls and a tiny wooden door, no yard, no fence; clearly smaller and poorer than a full farmhouse",
+  "origin": [
+   1099,
+   372
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1224,
+   467,
+   1274,
+   501
+  ],
+  "pick": 2,
+  "layer": [
+   1218,
+   461,
+   62,
+   46
+  ],
+  "align": 8.11
+ },
+ "hut2": {
+  "kind": "hut",
+  "desc": "ONE small humble single-room peasant hut with a thin straw thatched roof, rough mud walls and a tiny wooden door, no yard, no fence; clearly smaller and poorer than a full farmhouse",
+  "origin": [
+   1096,
+   447
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1208,
+   540,
+   1284,
+   579
+  ],
+  "pick": 1,
+  "layer": [
+   1202,
+   534,
+   88,
+   51
+  ],
+  "align": 7.91
+ },
+ "hut3": {
+  "kind": "hut",
+  "desc": "ONE small humble single-room peasant hut with a thin straw thatched roof, rough mud walls and a tiny wooden door, no yard, no fence; clearly smaller and poorer than a full farmhouse",
+  "origin": [
+   1286,
+   425
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1410,
+   518,
+   1474,
+   556
+  ],
+  "pick": 1,
+  "layer": [
+   1415,
+   519,
+   65,
+   43
+  ],
+  "align": 4.85
+ },
+ "hut4": {
+  "kind": "hut",
+  "desc": "ONE small humble single-room peasant hut with a thin straw thatched roof, rough mud walls and a tiny wooden door, no yard, no fence; clearly smaller and poorer than a full farmhouse",
+  "origin": [
+   1186,
+   325
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1313,
+   421,
+   1359,
+   454
+  ],
+  "pick": 2,
+  "layer": [
+   1312,
+   423,
+   53,
+   37
+  ],
+  "align": 8.38
+ },
+ "hut5": {
+  "kind": "hut",
+  "desc": "ONE small humble single-room peasant hut with a thin straw thatched roof, rough mud walls and a tiny wooden door, no yard, no fence; clearly smaller and poorer than a full farmhouse",
+  "origin": [
+   1261,
+   348
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1373,
+   437,
+   1450,
+   483
+  ],
+  "pick": 2,
+  "layer": [
+   1367,
+   437,
+   76,
+   52
+  ],
+  "align": 7.1
+ },
+ "hut6": {
+  "kind": "hut",
+  "desc": "ONE small humble single-room peasant hut with a thin straw thatched roof, rough mud walls and a tiny wooden door, no yard, no fence; clearly smaller and poorer than a full farmhouse",
+  "origin": [
+   1278,
+   354
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1402,
+   448,
+   1454,
+   484
+  ],
+  "pick": 1,
+  "layer": [
+   1396,
+   442,
+   64,
+   48
+  ],
+  "align": 7.63
+ },
+ "field1": {
+  "kind": "field",
+  "desc": "a few small newly cleared and freshly tilled crop plots on the slope, irregular in shape, with low earth ridges and a narrow dirt path between them; only a few small plots, nothing built",
+  "origin": [
+   1109,
+   341
+  ],
+  "size": [
+   477,
+   357
+  ],
+  "box": [
+   1217,
+   453,
+   1498,
+   586
+  ],
+  "pick": 2,
+  "layer": [
+   1211,
+   447,
+   292,
+   145
+  ],
+  "align": 8.76
+ },
+ "lumber": {
+  "kind": "lumber",
+  "desc": "a small open-air woodcutters' camp: a few stacks of cut logs, a sawhorse, a chopping block with an axe in it, and one tiny lean-to shelter of bark and branches; no proper building",
+  "origin": [
+   229,
+   396
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   342,
+   486,
+   416,
+   531
+  ],
+  "pick": 2,
+  "layer": [
+   336,
+   480,
+   82,
+   57
+  ],
+  "align": 7.17
+ },
+ "mine": {
+  "kind": "mine",
+  "desc": "only a small rough mine entrance dug into the cliff face, held up by a few crude timber props, with a little heap of rubble beside it; nothing else",
+  "origin": [
+   228,
+   158
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   350,
+   249,
+   406,
+   291
+  ],
+  "pick": 2,
+  "layer": [
+   350,
+   249,
+   62,
+   48
+  ],
+  "align": 7.46
+ },
+ "array": {
+  "kind": "array",
+  "desc": "a small humble roadside tavern: one low single-storey thatched cottage with a tall bamboo pole flying a small cloth wine banner, and a rough bench outside",
+  "origin": [
+   0,
+   717
+  ],
+  "size": [
+   367,
+   275
+  ],
+  "box": [
+   21,
+   830,
+   237,
+   936
+  ],
+  "pick": 1,
+  "layer": [
+   21,
+   830,
+   219,
+   95
+  ],
+  "align": 8.0
+ },
+ "naval1": {
+  "kind": "naval",
+  "desc": "a small simple wooden raft platform standing on stilts in the water, with one plain wooden watchtower and a small yellow flag; much smaller than a full water fortress",
+  "origin": [
+   1253,
+   545
+  ],
+  "size": [
+   333,
+   249
+  ],
+  "box": [
+   1328,
+   606,
+   1524,
+   732
+  ],
+  "pick": 1,
+  "layer": [
+   1389,
+   624,
+   79,
+   92
+  ],
+  "align": 6.04
+ },
+ "naval2": {
+  "kind": "naval",
+  "desc": "a small simple wooden raft platform standing on stilts in the water, with one plain wooden watchtower and a small yellow flag; much smaller than a full water fortress",
+  "origin": [
+   0,
+   529
+  ],
+  "size": [
+   346,
+   259
+  ],
+  "box": [
+   60,
+   599,
+   264,
+   718
+  ],
+  "pick": 1,
+  "layer": [
+   153,
+   628,
+   62,
+   78
+  ],
+  "align": 7.13
+ },
+ "naval3": {
+  "kind": "naval",
+  "desc": "a small simple wooden raft platform standing on stilts in the water, with one plain wooden watchtower and a small yellow flag; much smaller than a full water fortress",
+  "origin": [
+   1272,
+   75
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   1340,
+   134,
+   1505,
+   241
+  ],
+  "pick": 1,
+  "layer": [
+   1401,
+   159,
+   51,
+   60
+  ],
+  "align": 7.58
+ },
+ "naval4": {
+  "kind": "naval",
+  "desc": "a small simple wooden raft platform standing on stilts in the water, with one plain wooden watchtower and a small yellow flag; much smaller than a full water fortress",
+  "origin": [
+   14,
+   67
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "box": [
+   77,
+   127,
+   252,
+   232
+  ],
+  "pick": 1,
+  "layer": [
+   177,
+   152,
+   45,
+   56
+  ],
+  "align": 7.84
+ }
+}

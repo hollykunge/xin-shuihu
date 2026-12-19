@@ -34,7 +34,7 @@ import {
 import { calendar, DAY_SECONDS, dayName, monthLabel, SEASON_DAYS, SEASON_NAME, SEASONS, type Season } from './core/calendar'
 import { clampView, coverWorld, defaultView, elasticView, FLING_DECAY, focusView, labelZoom, scaleAbout, settleView, SPRING_MS, ZOOM_DEFAULT, ZOOM_FOCUS, ZOOM_NEAR, zoomAt, zoomMax, type View, type World } from './panzoom'
 import { CampAir, CampWater } from './campfx'
-import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
+import { LANDMARKS, smallLayer, spotSmall, sceneSpots, spotIndex, spotLabeled, spotBuilding, spotLayer, spotName, spotRect } from './places'
 import { act, exportSave, importSave, onResChange, resetGame, save, useGame } from './store'
 import { ask, ConfirmHost } from './feel/confirm'
 import { haptic } from './feel/haptics'
@@ -540,7 +540,7 @@ function CampTab({ s, onWaylay, onVisit, onDebate, onChronicle, onRaid, onGo }: 
     if (spot === place) return
     setPlace(spot)
     if (spot) {
-      const [x0, y0, x1, y1] = SPOTS[spot]
+      const [x0, y0, x1, y1] = spotRect(s, spot)
       scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })
       camera.current?.focus((x0 + x1) / 200, (y0 + y1) / 200)
     } else camera.current?.home()
@@ -1589,7 +1589,15 @@ function ownerShown(s: GameState, owner: string): boolean {
 }
 /** 已经出现在全景里的图层 */
 function sceneLayers(s: GameState): string[] {
-  return LAYER_ORDER.filter((id) => ownerShown(s, CAMP_OWNER[id]))
+  // 能扩建的几处一级时是简陋样子（聚义厅是草厅……）：只露那一张，原画的正身连同院地、校场等扩建以后；路照旧
+  return LAYER_ORDER.filter((id) => {
+    const owner = CAMP_OWNER[id]
+    if (!ownerShown(s, owner)) return false
+    const alt = smallLayer(owner)
+    if (!alt) return true
+    if (id === alt) return spotSmall(s, owner)
+    return !spotSmall(s, owner) || /\.r\d+$/.test(id)
+  })
 }
 
 function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean; picked?: string | null; pressed?: string | null; life?: boolean }) {
@@ -1602,7 +1610,7 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
         const [x, y, w] = art.layout[id]
         // 院地、道路、船和附属的小建筑：不能点。盖起一处时先铺地面和路（淡入），再立起建筑；附属建筑和船跟正身一起弹起来
         if (id.includes('.')) {
-          const up = /\.[xb]\d+$/.test(id)
+          const up = /\.[xbkcl]\d+$/.test(id)
           return (
             <div key={id} className={up ? 'gnd up' : 'gnd'} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
               <img src={art.layer[id]} alt="" draggable={false} />
@@ -1619,16 +1627,14 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
         )
       })}
       {life && <CampAir layers={layers} />}
-      {picked && layers.includes(picked) && CAMP_OUTLINE[picked] && CAMP_OUTLINE_LAYOUT[picked] && (
-        <img
-          key={`sel-${picked}`}
-          className="selring"
-          src={CAMP_OUTLINE[picked === 'flag' && !flagRaised(s) ? 'pole' : picked]}
-          alt=""
-          draggable={false}
-          style={{ left: `${CAMP_OUTLINE_LAYOUT[picked][0]}%`, top: `${CAMP_OUTLINE_LAYOUT[picked][1]}%`, width: `${CAMP_OUTLINE_LAYOUT[picked][2]}%` }}
-        />
-      )}
+      {(() => {
+        // 点中的那处描个边；聚义厅一级时描的是草厅
+        const ring = picked ? (picked === 'flag' && !flagRaised(s) ? 'pole' : spotLayer(s, picked)) : null
+        const box = ring && CAMP_OUTLINE_LAYOUT[ring]
+        return ring && layers.includes(spotLayer(s, picked!)) && CAMP_OUTLINE[ring] && box && (
+          <img key={`sel-${ring}`} className="selring" src={CAMP_OUTLINE[ring]} alt="" draggable={false} style={{ left: `${box[0]}%`, top: `${box[1]}%`, width: `${box[2]}%` }} />
+        )
+      })()}
     </>
   )
 }
@@ -1921,11 +1927,11 @@ function CampScene({ s, onPick, picked, full, camera, children }: { s: GameState
         ? cal.dark > 0 && <div className="nightart" style={{ opacity: cal.dark }}><Scenery art={night} layers={layers} s={s} badges /></div>
         : <div className="night" style={{ opacity: cal.dark }} />}
       {sceneSpots(s).map(({ spot, state }) => {
-        const [x0, y0, x1, y1] = SPOTS[spot]
+        const [x0, y0, x1, y1] = spotRect(s, spot)
         return (
           <button
             key={spot}
-            className={`spot ${state} s-${spot}${spot === picked ? ' sel' : ''}${layers.includes(spot) ? '' : ' bare'}`}
+            className={`spot ${state} s-${spot}${spot === picked ? ' sel' : ''}${layers.includes(spotLayer(s, spot)) ? '' : ' bare'}`}
             style={{ left: `${x0}%`, top: `${y0}%`, width: `${x1 - x0}%`, height: `${y1 - y0}%` }}
             onClick={() => onPick(spot)}
             onPointerDown={() => setPressed(spot)}
