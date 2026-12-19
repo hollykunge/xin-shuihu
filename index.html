@@ -13,19 +13,10 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <style>
       html, body { margin: 0; height: 100%; background: #080807; }
-      /* 启动画面：黄昏梁山泊，一面空白的杏黄大旗（public/splash.webp，Codex 画的），旗面上再写「替天行道」。
-         .art 始终按 2:3 铺满屏幕（同 cover），字按图里那面旗的位置放，换什么屏幕都落在旗上 */
-      .boot { position: fixed; inset: 0; overflow: hidden; background: #2a160c linear-gradient(#e0763a, #f0a050 40%, #4a2a18 62%, #15120e); }
-      .boot .art { position: absolute; left: 50%; top: 50%; width: max(100vw, 66.667vh); height: max(100vh, 150vw); transform: translate(-50%, -50%); background: url(/splash.webp) center / cover no-repeat; }
-      .boot b { position: absolute; left: 23.5%; width: 55%; top: 27%; height: 14%; display: flex; align-items: center; justify-content: center; letter-spacing: 0.18em; text-indent: 0.18em;
-        color: #2a1a08; font: 700 calc(max(100vw, 66.667vh) * 0.082) / 1 'STKaiti', 'Kaiti SC', 'Songti SC', 'Noto Serif SC', STSong, serif; text-shadow: 0 1px 0 #f7dc9a88;
-        transform-origin: left center; animation: boot 2.2s ease-in-out infinite alternate; }
-      @keyframes boot { from { transform: skewY(-1.2deg) scaleY(0.98); } to { transform: skewY(1.2deg); } }
     </style>
   </head>
   <body>
-    <!-- 脚本加载前先显示启动画面，避免白屏和闪烁；React 挂载后会替换掉 -->
-    <div id="root"><div class="boot"><div class="art"><b>替天行道</b></div></div></div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
