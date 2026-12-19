@@ -96,6 +96,9 @@ def refs_for(kind, key=''):
     if kind in ('sprite_r', 'sprite_l'):
         return ([style_ref('hr-linchong'), style_ref('hr-wuyong')],
                 '两张附图是游戏里已有的好汉立绘，只参考它们的画风、笔触、配色和人物画法，不要照抄人物和服饰。')
+    if kind == 'ui_bg':  # 全局背景：照山寨全景（大聚义）的画风
+        return ([os.path.join(HERE, 'liangshan', '大聚义', '母版.png')],
+                '附图是游戏里的山寨全景，只参考它的画风：宋代青绿山水的笔墨、绢本质感和设色，不要照抄构图、不要画里的房子和人。')
     if kind in ('ui_tex', 'ui_bar', 'ui_wide', 'ui_tall', 'icon'):  # 界面美术：参考游戏里已有的装备图和建筑图
         return ([style_ref('it-ironSword'), style_ref('bd-forge')],
                 '两张附图是游戏里已有的装备图和建筑图，只参考它们的画风、质感、配色和描边，不要照抄内容。')
@@ -162,7 +165,7 @@ def run_batch(i, keys):
     v3 = kind.startswith(('v3_', 'v4_', 'v5_'))
     uk = not v3 and key.startswith(tuple(UK_PREFIX)) and not os.environ.get('OLDSTYLE')
     refs, about = v3_refs(kind) if v3 else ukiyoe_refs(key) if uk else refs_for(kind, key)
-    style = {'uk_sprite': UKIYOE_STYLE, 'uk_full': UKIYOE_STYLE, 'uk_empty': UKIYOE_STYLE, 'ukiyoe_camp': UKIYOE_STYLE, 'try_obj': UKIYOE_STYLE, 'try_hero': UKIYOE_STYLE, 'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
+    style = {'uk_sprite': UKIYOE_STYLE, 'uk_full': UKIYOE_STYLE, 'uk_empty': UKIYOE_STYLE, 'ukiyoe_camp': UKIYOE_STYLE, 'try_obj': UKIYOE_STYLE, 'try_hero': UKIYOE_STYLE, 'hero': HERO_STYLE, 'card_bg': CARD_STYLE, 'ui_bg': '画风：宋代绢本青绿山水（照附图），细墨线、矿物颜料的柔和设色、绢丝质感；但整幅压得很暗、很素，像夜里挂在暗处的一幅画。', 'camp_full': CAMP_STYLE, 'camp_add': CAMP_SEASON_STYLE, 'camp2_empty': CAMP_SEASON_STYLE, 'camp3_edit': CAMP_SEASON_STYLE, 'camp3_real': '画风：真实航拍照片。', 'camp3_sites': CAMP_SEASON_STYLE, 'camp2_add': CAMP_SEASON_STYLE, 'camp2_real': '画风：真实航拍照片。', 'camp2_season': CAMP_SEASON_STYLE, 'camp2_season_empty': CAMP_SEASON_STYLE, 'camp_concept': '画风：照片级写实。', 'camp_concept_b': '画风：照片级写实，与附图一致。', 'camp_season': CAMP_SEASON_STYLE, 'camp_season_empty': CAMP_SEASON_STYLE}.get(kind, STYLE)
     if uk:
         style = UKIYOE_STYLE
     if v3:

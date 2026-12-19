@@ -81,6 +81,9 @@ def tone(im, gamma, mul):
     return Image.fromarray((a * 255).astype('uint8'))
 
 
+# 全局背景拉开明暗的倍数
+BG_CONTRAST = 2.4
+
 # 界面美术的导出尺寸（长边像素）：小图标按显示尺寸的约 3 倍
 UI_CAP = {'ui-paper': 512, 'ui-wood': 512, 'ui-btn': 384, 'ui-btn-red': 384, 'ui-btn-gold': 384, 'ui-plaque': 960,
           'ui-rod': 720, 'ui-flag': 240, 'ui-seal': 96, 'splash': 1200}
@@ -119,6 +122,13 @@ for key in keys:
             im = seamless(crop_aspect(src.convert('RGB'), 1).resize((512, 512), Image.LANCZOS)).resize((ow, oh), Image.LANCZOS)
         elif kind == 'route':
             im = crop_aspect(src.convert('RGB'), 2 / 3)
+        elif kind == 'ui_bg':  # 全局背景：做成无缝平铺，存 1024 像素，界面上按 512 铺（高清屏一比一）
+            im = seamless(crop_aspect(src.convert('RGB'), 1).resize((1024, 1024), Image.LANCZOS))
+            # Codex 画得太淡，远山云气几乎看不出：围着平均色把明暗拉开一些，整体仍压在深靛青
+            import numpy as np
+            a = np.asarray(im, dtype=np.float32)
+            m = a.reshape(-1, 3).mean(0)
+            im = Image.fromarray(np.clip(m + (a - m) * BG_CONTRAST, 0, 255).astype('uint8'))
         elif kind == 'ui_tex':
             im = seamless(crop_aspect(src.convert('RGB'), 1).resize((512, 512), Image.LANCZOS))
         elif kind == 'splash':

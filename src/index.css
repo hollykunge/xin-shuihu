@@ -41,8 +41,8 @@
   /* 宣纸、木纹：Codex 画的可平铺材质（art-src/spec.py 的 ui-paper、ui-wood）。用的地方都在后面垫着原来的颜色渐变，图没加载出来时兜底 */
   --paper-tex: url("./assets/ui-paper.webp");
   --wood-tex: url("./assets/ui-wood.webp");
+  --bg-tex: url("./assets/ui-bg.webp");
   /* 墨底的淡淡晕染 */
-  --ink-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .45 0 0 0 0 .3 0 0 0 .22 -.06'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   /* 游戏字体固定用打包进来的思源宋体子集（art-src/font_subset.py），每台手机显示一样；缺字时才退回系统宋体 */
   --font-kai: 'GameKai', 'GameSerif', 'Kaiti SC', STKaiti, KaiTi, serif;
   font-family: 'GameSerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
@@ -71,7 +71,8 @@ button:focus:not(:focus-visible) { outline: none; }
   height: 100dvh;
   max-width: 480px;
   margin: 0 auto;
-  background: var(--ink-tex) 0 0 / 240px, radial-gradient(120% 60% at 50% 0%, #22304a, transparent 70%), var(--bg);
+  /* 全局底：Codex 照山寨全景画风画的深靛青绢本远山（art-src/spec.py 的 ui-bg），无缝平铺；顶上一层淡淡的天光 */
+  background: radial-gradient(120% 60% at 50% 0%, #22304a88, transparent 70%), var(--bg-tex) 0 0 / 512px, var(--bg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
