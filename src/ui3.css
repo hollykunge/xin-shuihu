@@ -442,7 +442,27 @@ main.scroll.camp .float .orb { width: 42px; height: 42px; }
 /* 山门外的船 */
 .boat { position: absolute; height: auto; pointer-events: none; transform-origin: 50% 92%; animation: bob var(--t, 3.6s) ease-in-out var(--d, 0s) infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(4%) rotate(1.2deg); } }
-@media (prefers-reduced-motion: reduce) { .life *, .boat, .bld img { animation: none !important; } }
+/* 湖面波光：一小道亮光闪一下就没了 */
+.glint { width: 1.1%; height: 0.35%; margin-left: -0.55%; border-radius: 50%; background: radial-gradient(closest-side, #fffef2ee, #fffef200); mix-blend-mode: screen; opacity: 0; animation: glint var(--t, 4s) ease-in-out var(--d, 0s) infinite; }
+@keyframes glint { 0%, 100% { opacity: 0; transform: scaleX(0.3); } 18% { opacity: calc(0.9 - var(--dark, 0) * 0.6); transform: scaleX(1); } 40% { opacity: 0; transform: scaleX(1.4); } }
+/* 桃花瓣：打着旋儿往下飘 */
+.petal { width: 0.32%; height: 0.32%; border-radius: 60% 0; background: #f4b9c6; opacity: 0; animation: petal var(--t, 7s) linear var(--d, 0s) infinite; }
+@keyframes petal { 0% { opacity: 0; transform: translate(0, 0) rotate(0); } 10% { opacity: 0.95; } 100% { opacity: 0; transform: translate(1.6vw, 3.2vw) rotate(540deg); } }
+/* 行人、行船：整张 SVG 跟着全景缩放；人走路一颠一颠，船轻轻起伏 */
+.movers { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: calc(1 - var(--dark, 0) * 0.5); }
+.walker .stride { animation: stride 0.55s ease-in-out infinite alternate; }
+@keyframes stride { from { transform: translateY(0); } to { transform: translateY(-0.6px); } }
+.sailer .stride { animation: stride 1.8s ease-in-out infinite alternate; }
+/* 原画里的船：船身在水上一起一伏、左右轻摇 */
+.bobbing { transform-origin: 50% 85%; animation: boatbob 4s ease-in-out infinite; }
+@keyframes boatbob { 0%, 100% { transform: none; } 25% { transform: translateY(-2.5%) rotate(-1.4deg); } 75% { transform: translateY(2.5%) rotate(1.2deg); } }
+/* 旗面：从旗杆那边起，一阵阵被风吹得鼓起又落下 */
+.flapcloth { position: absolute; left: 0; top: 0; animation: flap 3.2s ease-in-out infinite; }
+@keyframes flap { 0%, 100% { transform: skewY(0deg) scaleX(1); } 25% { transform: skewY(-2.5deg) scaleX(0.96); } 50% { transform: skewY(1deg) scaleX(1.02); } 75% { transform: skewY(-1.2deg) scaleX(0.98); } }
+/* 桃树：树冠在风里轻轻摆，树根不动 */
+.swaying { transform-origin: 50% 100%; animation: sway 5s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(1.6deg); } 65% { transform: rotate(-1deg); } }
+@media (prefers-reduced-motion: reduce) { .life *, .boat, .bld img, .gnd img { animation: none !important; } }
 
 /* ---- 点中地点后的卡片：不压暗、不挡地图，下滑收起 ---- */
 .sheet-bg.pass { background: none; pointer-events: none; animation: none; }

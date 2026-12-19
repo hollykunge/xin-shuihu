@@ -188,4 +188,5 @@ assert diff == 0
 
 # 高清大旗、云（../补全/sprites.py）：回拼校验之后再换上
 import runpy
-runpy.run_path(str(HERE.parent / "补全" / "sprites.py"))
+runpy.run_path(str(HERE.parent / "补全" / "sprites.py"), run_name="__main__")
+runpy.run_path(str(HERE.parent / "动景" / "cut.py"), run_name="__main__")

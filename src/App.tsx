@@ -33,7 +33,7 @@ import {
 } from './art'
 import { calendar, DAY_SECONDS, dayName, monthLabel, SEASON_DAYS, SEASON_NAME, SEASONS, type Season } from './core/calendar'
 import { clampView, coverWorld, defaultView, elasticView, FLING_DECAY, focusView, labelZoom, scaleAbout, settleView, SPRING_MS, ZOOM_DEFAULT, ZOOM_FOCUS, ZOOM_NEAR, zoomAt, zoomMax, type View, type World } from './panzoom'
-import { CampAir, CampWater } from './campfx'
+import { CampAir, CampWater, LayerImg } from './campfx'
 import { LANDMARKS, smallLayer, spotSmall, sceneSpots, spotIndex, spotLabeled, spotBuilding, spotLayer, spotName, spotRect } from './places'
 import { act, exportSave, importSave, onResChange, resetGame, save, useGame } from './store'
 import { ask, ConfirmHost } from './feel/confirm'
@@ -1613,7 +1613,7 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
           const up = /\.[xbkcl]\d+$/.test(id)
           return (
             <div key={id} className={up ? 'gnd up' : 'gnd'} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
-              <img src={art.layer[id]} alt="" draggable={false} />
+              <LayerImg id={id} src={art.layer[id]} />
             </div>
           )
         }
@@ -1621,7 +1621,7 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
         return (
           <div key={id} className={`bld b-${id}${id === picked ? ' sel' : ''}${id === pressed ? ' press' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
             {/* 堂前的旗：聚齐好汉之前只有一根空杆 */}
-            <img src={art.layer[id === 'flag' && !flagRaised(s) ? 'pole' : id]} alt="" draggable={false} />
+            <LayerImg id={id} src={art.layer[id === 'flag' && !flagRaised(s) ? 'pole' : id]} still={id === 'flag' && !flagRaised(s)} />
             {badges && job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
           </div>
         )

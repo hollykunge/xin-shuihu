@@ -41,6 +41,8 @@ for k, it in items.items():
 Image.fromarray(mask).save(HERE / 'mask-all.png')
 
 owned = {'建筑/' + n for names in cfg['spots'].values() for n in names} | {'舟船/' + n for n in cfg['boats']}
+# 湖上的船不管归谁都拆开：船身单独一张才能在水上晃，水面留在周边那张
+owned |= {l['file'][:-4] for l in layout['layers'] if l['file'].startswith('舟船/')}
 # 山田本身就是一片地，不拆
 owned -= {'建筑/山田'}
 
@@ -77,6 +79,16 @@ for l in layout['layers']:
         sizes = np.bincount(lab.ravel())
         s[(lab > 0) & (sizes[lab] < 12)] = 0
         s[(s <= 128) & (distance_transform_edt(lab == 0) > 2)] = 0
+    if name.startswith('舟船/') and (s > 128).sum() < 0.08 * (a0 > 0).sum():
+        # 远处的小船遮罩认不出：按颜色分，木头、篷、帆偏暖偏暗，水面偏蓝
+        rgb = im[..., :3].astype(int)
+        warm = (rgb[..., 0] > rgb[..., 2] + 12) | (rgb.sum(-1) < 300)
+        lab, n = label(warm & (a0 == 255))
+        if n:
+            sizes = np.bincount(lab.ravel())
+            sizes[0] = 0
+            big = sizes >= max(12, 0.25 * sizes.max())
+            s = np.where(big[lab] & (a0 == 255), 255, 0)
     if (s > 128).sum() < 0.08 * (a0 > 0).sum():
         kept.append(name)
         layers.append(l)
