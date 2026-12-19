@@ -355,7 +355,9 @@ button.wide { width: 100%; margin-top: 10px; }
 .campframe { position: relative; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; touch-action: none; cursor: grab; }
 .campworld { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; --lbl: 1; }
 /* 地名和人数的字只跟着放大到默认倍数，再放大就不变了 */
-.campworld .bld i, .campworld .spot em, .campworld .spot span { zoom: var(--lbl); }
+/* 地名、人数角标拉近拉远保持同样大小：用 scale（= 1/倍数）而不是 zoom。zoom 每一帧都要重新排版、取整到整像素，
+   缩放时名字会一跳一跳地抖；scale 只是变换，连续平滑。scale 属性和 transform 叠加，不会被木匾自己的动画盖掉 */
+.campworld .bld i, .campworld .spot em, .campworld .spot span { scale: var(--lbl); }
 .campscene .base { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* 盖起一处：地面、道路先淡入铺好（.gnd），建筑稍后再立起来 */
 .bld { position: absolute; animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.45s both; }
@@ -375,6 +377,8 @@ button.wide { width: 100%; margin-top: 10px; }
 /* 天色：夜景是另画的一整套图，淡入盖在白天上面；没有夜景图时用一层淡淡的月色蓝正片叠底，墨线和房子仍然看得清 */
 .nightart { position: absolute; inset: 0; z-index: 90; pointer-events: none; transition: opacity 1.2s linear; }
 .nightart .bld { animation: none; }
+/* 早就在图上的，重新挂上来时不再放「盖起来」的动画 */
+.bld.still, .gnd.still { animation: none; }
 .night { position: absolute; inset: 0; z-index: 100; pointer-events: none; background: linear-gradient(#6f83ad, #8494b8 55%, #73859f); mix-blend-mode: multiply; transition: opacity 1.2s linear; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
 

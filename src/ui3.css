@@ -384,15 +384,15 @@ main.scroll.camp .campbody .log { min-height: 0; margin: 0 0 12px; }
 
 /* 地名：拉近拉远都是同样大小（--lbl = 1/倍数），点名字也算点到这处 */
 /* 这几处木匾挂左边：断金亭右边是关口，山下酒店右边是画框，旗杆名字别压住旗，钱粮库右边是伙房 */
-main.scroll.camp .campscene .spot.built:is(.s-flag, .s-pavilion, .s-array, .s-granary) em { left: auto; right: calc(100% - 2px); }
+main.scroll.camp .campscene .spot.built:is(.s-flag, .s-pavilion, .s-array, .s-granary) em { left: auto; right: calc(100% - 2px); transform-origin: 100% 100%; }
 main.scroll.camp .campscene .spot.built.s-pavilion em { bottom: -90%; } /* 和旁边铁矿的木匾错开 */
 main.scroll.camp .campscene .spot.built.s-lumber em { bottom: -16%; } /* 和上面铁匠铺的木匾错开 */
 main.scroll.camp .campscene .spot.built.s-hall em { bottom: 28%; }
 /* 木匾挂在房子右边，不压在房子上 */
-main.scroll.camp .campscene .spot.built em { position: absolute; left: calc(100% - 2px); bottom: 0; font-size: 9px; line-height: 10px; border-width: 6px 4px; border-image-width: 6px 4px; margin: 0; pointer-events: auto; }
+main.scroll.camp .campscene .spot.built em { position: absolute; left: calc(100% - 2px); bottom: 0; transform-origin: 0 100%; font-size: 9px; line-height: 10px; border-width: 6px 4px; border-image-width: 6px 4px; margin: 0; pointer-events: auto; }
 main.scroll.camp .campscene .spot.plan span { font-size: 9px; line-height: 10px; border-width: 7px 4px; border-image-width: 7px 4px; }
 main.scroll.camp .campscene .spot.plan span .icon { width: 9px; height: 9px; }
-main.scroll.camp .campscene .bld > i { left: 12%; right: auto; top: 14%; min-width: 12px; font-size: 9px; line-height: 12px; zoom: var(--lbl); }
+main.scroll.camp .campscene .bld > i { left: 12%; right: auto; top: 14%; min-width: 12px; font-size: 9px; line-height: 12px; transform-origin: 0 0; }
 /* 小地方的名字：拉近之后才浮出来 */
 .campworld .spot em.minor { display: none; }
 .campworld.near .spot em.minor { display: block; animation: fade 0.25s both; }
@@ -432,8 +432,9 @@ main.scroll.camp .float .orb { width: 42px; height: 42px; }
 .mist.b { top: 60%; width: 28%; height: 12%; animation-duration: 120s; animation-delay: -55s; }
 @keyframes drift { from { transform: translateX(-110%); } to { transform: translateX(400%); } }
 /* 云：几朵画出来的云从左往右慢慢飘过，天黑了淡下去 */
-.cloud { position: absolute; left: 0; height: auto; pointer-events: none; opacity: calc(var(--o, 0.7) * (1 - var(--dark, 0) * 0.7)); animation: cloud var(--t, 180s) linear var(--d, 0s) infinite; will-change: transform; }
-@keyframes cloud { from { transform: translateX(-100%); } to { transform: translateX(calc(100% * var(--k, 5))); } }
+.cloudlane { height: 0; animation: cloud var(--t, 180s) linear var(--d, 0s) infinite; will-change: transform; }
+.cloud { position: absolute; left: 0; top: 0; height: auto; pointer-events: none; opacity: calc(var(--o, 0.7) * (1 - var(--dark, 0) * 0.7)); }
+@keyframes cloud { from { transform: translateX(0); } to { transform: translateX(100%); } }
 /* 飞鸟：一小群从天边掠过，翅膀一扇一扇 */
 .birds { left: 0; top: 9%; width: 4%; animation: fly 26s linear 3s infinite; }
 .birds svg { display: block; width: 100%; overflow: visible; fill: none; stroke: #1d2530; stroke-width: 1.6; stroke-linecap: round; animation: flap 0.5s ease-in-out infinite alternate; transform-origin: 50% 40%; }
@@ -442,9 +443,10 @@ main.scroll.camp .float .orb { width: 42px; height: 42px; }
 /* 山门外的船 */
 .boat { position: absolute; height: auto; pointer-events: none; transform-origin: 50% 92%; animation: bob var(--t, 3.6s) ease-in-out var(--d, 0s) infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(4%) rotate(1.2deg); } }
-/* 湖面波光：一小道亮光闪一下就没了 */
+/* 湖面波光：一小道亮光闪一下就没了；天黑了整片一起淡 */
+.glints { inset: 0; opacity: calc(1 - var(--dark, 0) * 0.65); }
 .glint { width: 1.1%; height: 0.35%; margin-left: -0.55%; border-radius: 50%; background: radial-gradient(closest-side, #fffef2ee, #fffef200); mix-blend-mode: screen; opacity: 0; animation: glint var(--t, 4s) ease-in-out var(--d, 0s) infinite; }
-@keyframes glint { 0%, 100% { opacity: 0; transform: scaleX(0.3); } 18% { opacity: calc(0.9 - var(--dark, 0) * 0.6); transform: scaleX(1); } 40% { opacity: 0; transform: scaleX(1.4); } }
+@keyframes glint { 0%, 100% { opacity: 0; transform: scaleX(0.3); } 18% { opacity: 0.9; transform: scaleX(1); } 40% { opacity: 0; transform: scaleX(1.4); } }
 /* 桃花瓣：打着旋儿往下飘 */
 .petal { width: 0.32%; height: 0.32%; border-radius: 60% 0; background: #f4b9c6; opacity: 0; animation: petal var(--t, 7s) linear var(--d, 0s) infinite; }
 @keyframes petal { 0% { opacity: 0; transform: translate(0, 0) rotate(0); } 10% { opacity: 0.95; } 100% { opacity: 0; transform: translate(1.6vw, 3.2vw) rotate(540deg); } }
@@ -467,9 +469,12 @@ main.scroll.camp .float .orb { width: 42px; height: 42px; }
 /* ---- 点中地点后的卡片：不压暗、不挡地图，下滑收起 ---- */
 .sheet-bg.pass { background: none; pointer-events: none; animation: none; }
 .sheet-bg.pass .sheet { pointer-events: auto; max-height: 62%; }
-.sheet.placecard { padding-top: 0; animation: sheet-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; will-change: transform; }
-.sheet.placecard .grip { height: 18px; }
-.sheet.placecard .grip i { margin: 7px auto; background: #7a5a36; }
+.sheet.placecard { padding-top: 12px; animation: sheet-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; will-change: transform; }
+/* 卡片右上角的「合上」：朱红小印，压在卡片边框里 */
+.sheet.placecard { position: relative; }
+.sheet.placecard .item.plain { padding-right: 52px; }
+.sheetclose { position: absolute; top: 10px; right: 10px; z-index: 2; min-height: 0; margin: 0; padding: 3px 6px 2px; font-size: 13px; font-weight: 800; line-height: 1.2; letter-spacing: 0.12em; color: #b3271a; background: #f4e8cf; border: 1.5px solid #b3271a; border-radius: 3px; box-shadow: inset 0 0 0 1.5px #f4e8cf, inset 0 0 0 2.5px #b3271a88; clip-path: none; filter: none; cursor: pointer; }
+.sheetclose:active { transform: scale(0.94); background: #ecd9b4; }
 .sheet .grab { touch-action: none; }
 .grip { display: block; width: 100%; min-height: 0; margin: 0; padding: 0; border: none; background: none; box-shadow: none; clip-path: none; filter: none; touch-action: none; }
 .grip i { display: block; width: 42px; height: 4px; border-radius: 2px; opacity: 0.7; }

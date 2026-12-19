@@ -1,6 +1,6 @@
 // 让山寨全景“活”起来的小动静：湖面水纹和波光、飘过的云和薄雾、飞鸟、炊烟、桃花瓣；原画里的船在水上晃，旗在风里飘，桃树轻轻摇。
 // 全部是叠在画上的 CSS 动画，坐标都是全景的百分比，跟着画面一起拖动缩放；只动 transform 和 opacity，不卡。
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import motionJson from './assets/dajuyi/motion.json'
 import sceneJson from './assets/dajuyi/scene.json'
 
@@ -55,15 +55,15 @@ export function LayerImg({ id, src, still }: { id: string; src: string; still?: 
     const c = FLAP[id]
     return (
       <>
-        <img src={src} alt="" draggable={false} style={{ clipPath: `inset(0 ${100 - c}% 0 0)` }} />
-        <img className="flapcloth" src={src} alt="" draggable={false} style={{ clipPath: `inset(0 0 0 ${c - 0.5}%)`, transformOrigin: `${c}% 30%`, animationDelay: inSync(3.2, id.length * 0.4) }} />
+        <img src={src} alt="" draggable={false} decoding="sync" style={{ clipPath: `inset(0 ${100 - c}% 0 0)` }} />
+        <img className="flapcloth" src={src} alt="" draggable={false} decoding="sync" style={{ clipPath: `inset(0 0 0 ${c - 0.5}%)`, transformOrigin: `${c}% 30%`, animationDelay: inSync(3.2, id.length * 0.4) }} />
       </>
     )
   }
   const bob = BOB[id]
-  if (bob) return <img className="bobbing" src={src} alt="" draggable={false} style={{ animationDuration: `${bob[0]}s`, animationDelay: inSync(bob[0], bob[1]) }} />
-  if (SWAY.has(id)) return <img className="swaying" src={src} alt="" draggable={false} style={{ animationDelay: inSync(5) }} />
-  return <img src={src} alt="" draggable={false} />
+  if (bob) return <img className="bobbing" src={src} alt="" draggable={false} decoding="sync" style={{ animationDuration: `${bob[0]}s`, animationDelay: inSync(bob[0], bob[1]) }} />
+  if (SWAY.has(id)) return <img className="swaying" src={src} alt="" draggable={false} decoding="sync" style={{ animationDelay: inSync(5) }} />
+  return <img src={src} alt="" draggable={false} decoding="sync" />
 }
 
 /** 路上来往的行人、湖上来往的小船：art-src/liangshan/大聚义/动景 抠出来的小图和路线（全景像素坐标） */
@@ -147,24 +147,54 @@ export function CampWater() {
       {RIPPLES.map(([x, y], i) => (
         <i key={i} className="ripple" style={{ left: pct(x), top: pct(y), '--d': `${(i * 0.73) % 6}s`, '--t': `${5 + (i % 5) * 0.7}s` } as CSSProperties} />
       ))}
-      {GLINTS.map(([x, y], i) => (
-        <i key={`g${i}`} className="glint" style={{ left: pct(x), top: pct(y), '--d': `${(i * 1.37) % 7}s`, '--t': `${3.5 + (i % 4) * 0.9}s` } as CSSProperties} />
-      ))}
+      {/* 天黑了整片波光一起变淡（淡在外层，里面的闪烁关键帧是固定值，才能交给合成器） */}
+      <span className="glints">
+        {GLINTS.map(([x, y], i) => (
+          <i key={`g${i}`} className="glint" style={{ left: pct(x), top: pct(y), '--d': `${(i * 1.37) % 7}s`, '--t': `${3.5 + (i % 4) * 0.9}s` } as CSSProperties} />
+        ))}
+      </span>
     </div>
   )
 }
 
 /** 叠在建筑上面的：炊烟、薄雾、飞鸟 */
 export function CampAir({ layers }: { layers: string[] }) {
+  // 全景滚出屏幕（往下翻议事、卡片盖住）时，画里所有动画一起停；滚回来接着动。看不见的东西不占手机的主线程和电
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const world = root.current?.closest('.campworld')
+    const frame = root.current?.closest('.campframe')
+    if (!world || !frame) return
+    // 只停正在跑的，回来时也只放这些（已经放完的「盖起来」动画不能再放一遍）
+    let held: Animation[] = []
+    const io = new IntersectionObserver(([e]) => {
+      // 行人行船是 SVG 自带的动画，不在 getAnimations 里，单独停
+      const svgs = [...world.querySelectorAll<SVGSVGElement>('svg.movers')]
+      if (e.isIntersecting) {
+        held.forEach((a) => a.play())
+        held = []
+        svgs.forEach((v) => v.unpauseAnimations())
+      } else {
+        held = world.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')
+        held.forEach((a) => a.pause())
+        svgs.forEach((v) => v.pauseAnimations())
+      }
+    })
+    io.observe(frame)
+    return () => io.disconnect()
+  }, [])
   return (
-    <div className="life over" aria-hidden>
+    <div ref={root} className="life over" aria-hidden>
       {SMOKE.filter(([id]) => layers.includes(id)).map(([id, x, y], n) => (
         <span key={id} className="smoke" style={{ left: pct(x), top: pct(y) }}>
           {[0, 1, 2].map((k) => <i key={k} style={{ '--d': `${k * 1.6 + n * 0.5}s` } as CSSProperties} />)}
         </span>
       ))}
       {CLOUD_IMG.length > 0 && CLOUDS.map(([n, y, w, t, d, o], i) => (
-        <img key={`c${i}`} className="cloud" src={CLOUD_IMG[n % CLOUD_IMG.length]} alt="" draggable={false} style={{ top: pct(y), width: pct(w), '--t': `${t}s`, '--d': `-${d}s`, '--k': 100 / w, '--o': o } as CSSProperties} />
+        // 外层一条比全景宽出一朵云的「航道」整条平移，云从左边外面飘到右边外面；关键帧是固定的百分比
+        <span key={`c${i}`} className="cloudlane" style={{ top: pct(y), left: pct(-w), width: pct(100 + w), '--t': `${t}s`, '--d': `-${d}s` } as CSSProperties}>
+          <img className="cloud" src={CLOUD_IMG[n % CLOUD_IMG.length]} alt="" draggable={false} decoding="sync" style={{ width: pct((w / (100 + w)) * 100), '--o': o } as CSSProperties} />
+        </span>
       ))}
       <CampMovers layers={layers} />
       {/* 桃树开着花时，飘下几片花瓣 */}

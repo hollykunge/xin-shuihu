@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BattleResult, BattleUnit } from './core/battle'
 import {
@@ -1600,10 +1600,36 @@ function sceneLayers(s: GameState): string[] {
   })
 }
 
-function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean; picked?: string | null; pressed?: string | null; life?: boolean }) {
+/** 全景里已经露过面的图层：切到别的页再回来，这些不再重放「盖起来」的动画（否则整片房子会先消失再冒出来） */
+const seenLayers = new Set<string>()
+/** 头一次打开全景时已经在的那些也不放动画，只有之后新盖的才放 */
+let sceneOpened = false
+
+type SceneryProps = { art: CampArt; layers: string[]; s: GameState; badges?: boolean; picked?: string | null; pressed?: string | null; life?: boolean }
+
+/** 全景这一帧要画的东西有没有变：图层、点中的、按下的、旗升没升、各处的人数角标。游戏时钟走一下不用把两百多张图层重比一遍 */
+function sameScene(a: SceneryProps, b: SceneryProps): boolean {
+  if (a.art !== b.art || a.badges !== b.badges || a.picked !== b.picked || a.pressed !== b.pressed || a.life !== b.life) return false
+  if (a.layers.length !== b.layers.length || a.layers.some((id, i) => id !== b.layers[i])) return false
+  if (flagRaised(a.s) !== flagRaised(b.s)) return false
+  if (a.badges && Object.values(JOB_OF).some((j) => a.s.jobs[j] !== b.s.jobs[j])) return false
+  return true
+}
+
+const Scenery = memo(SceneryView, sameScene)
+
+function SceneryView({ art, layers, s, badges, picked, pressed, life }: SceneryProps) {
+  // 每张图层第一次挂到这个画面上时就定下要不要放动画，之后重画不再改，免得动画放到一半被掐掉
+  const [fresh] = useState(() => new Map<string, boolean>())
+  for (const id of layers) if (!fresh.has(id)) fresh.set(id, sceneOpened && !seenLayers.has(id))
+  useEffect(() => {
+    for (const id of layers) seenLayers.add(id)
+    sceneOpened = true
+  }, [layers])
+  const still = (id: string) => (fresh.get(id) ? '' : ' still')
   return (
     <>
-      <img className="base" src={art.base} alt="" draggable={false} />
+      <img className="base" src={art.base} alt="" draggable={false} decoding="sync" />
       {life && <CampWater />}
       {layers.map((id) => {
         if (!art.layout[id]) return null // 这一套全景还没画这座建筑
@@ -1612,14 +1638,14 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
         if (id.includes('.')) {
           const up = /\.[xbkcl]\d+$/.test(id)
           return (
-            <div key={id} className={up ? 'gnd up' : 'gnd'} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+            <div key={id} className={(up ? 'gnd up' : 'gnd') + still(id)} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
               <LayerImg id={id} src={art.layer[id]} />
             </div>
           )
         }
         const job = JOB_OF[id]
         return (
-          <div key={id} className={`bld b-${id}${id === picked ? ' sel' : ''}${id === pressed ? ' press' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+          <div key={id} className={`bld b-${id}${still(id)}${id === picked ? ' sel' : ''}${id === pressed ? ' press' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
             {/* 堂前的旗：聚齐好汉之前只有一根空杆 */}
             <LayerImg id={id} src={art.layer[id === 'flag' && !flagRaised(s) ? 'pole' : id]} still={id === 'flag' && !flagRaised(s)} />
             {badges && job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
@@ -1632,7 +1658,7 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
         const ring = picked ? (picked === 'flag' && !flagRaised(s) ? 'pole' : spotLayer(s, picked)) : null
         const box = ring && CAMP_OUTLINE_LAYOUT[ring]
         return ring && layers.includes(spotLayer(s, picked!)) && CAMP_OUTLINE[ring] && box && (
-          <img key={`sel-${ring}`} className="selring" src={CAMP_OUTLINE[ring]} alt="" draggable={false} style={{ left: `${box[0]}%`, top: `${box[1]}%`, width: `${box[2]}%` }} />
+          <img key={`sel-${ring}`} className="selring" src={CAMP_OUTLINE[ring]} alt="" draggable={false} decoding="sync" style={{ left: `${box[0]}%`, top: `${box[1]}%`, width: `${box[2]}%` }} />
         )
       })()}
     </>
@@ -1966,7 +1992,8 @@ function PlaceSheet({ s, place, onClose, onGo }: { s: GameState; place: string; 
     // 不压暗、不挡地图：卡片浮在底下，地图照样能拖，点空地就收起
     <div className="sheet-bg pass">
       <div className="sheet placecard" ref={card}>
-        <div className="grab grip" aria-hidden><i /></div>
+        {/* 右上角一方朱印似的「合上」；往下一甩也照样能收起 */}
+        <button className="sheetclose" onClick={() => { setGone(true); window.setTimeout(onClose, 260) }} aria-label="合上">合上</button>
         <div className="item plain grab">
           {icon && <img className="bthumb" src={icon} alt="" />}
           <div>
