@@ -37,3 +37,6 @@ art-src/ukiyoe3/check4-*.png
 
 # 其他工具留下的附件
 .codex-attachments/
+
+# 大聚义分层的原始压缩包，解开的文件夹已经在仓库里
+art-src/liangshan/大聚义分层.zip
