@@ -1,0 +1,99 @@
+<!doctype html><meta charset="utf-8"><title>水泊梁山</title>
+<style>body{margin:0;background:#29251d}canvas{width:100%;display:block}</style>
+<canvas width="3362" height="1872"></canvas>
+<script type="module">
+const canvas=document.querySelector('canvas')
+const ctx=canvas.getContext('2d')
+ctx.scale(2,2)
+async function load(url){
+  const image=new Image()
+  image.src=url
+  await image.decode()
+  return image
+}
+const [terrain,master,hall,pass,naval]=await Promise.all(['../terrain.png','../master.png','hall.png',...['山前第一关','东南水寨'].map(n=>'../samples/'+n+'-地块.png')].map(load))
+const plots={hall,pass,naval}
+const names=[
+ 'council scribe court seal ledger granary clinic kitchen feast',
+ 'forge works lumber mine firearm masonry tailor butcher brewery',
+ 'stockade guardpost scouts relay stable field shipyard hut cottage',
+ 'inn tavern willow gate banner pavilion tree stele pier'
+]
+await Promise.all(names.join(' ').split(' ').map(async key=>{
+  plots[key]=await load(key+'.png')
+}))
+// 坐标用原画像素，定位点在建筑的地基中心。负宽度表示朝向院内。
+const sites=[
+ ['willow',131,103,78],['inn',1627,112,-85],['inn',289,49,51],['tavern',149,854,180],
+ ['naval',180,189,-140],['naval',1530,194,146],['naval',111,646,-186],['naval',1552,654,226],
+ ['stockade',810,90,103],['pass',889,94,-64],
+ ['stockade',430,245,139],['stockade',1261,248,-138],['stockade',1560,411,-111],
+ ['hall',859,220,255],['council',742,229,-79],['scribe',665,248,-68],['court',643,299,-73],
+ ['seal',719,291,-62],['banner',784,284,46],['ledger',978,226,63],['granary',1055,240,80],
+ ['clinic',1004,286,64],['kitchen',1079,285,62],['feast',940,293,75],['tree',748,326,64],
+ ['gate',859,299,65],['pass',869,373,105],['pass',866,492,-150],['pass',835,628,201],
+ ['pavilion',737,662,60],['stele',919,683,38],
+ ['scouts',449,336,48],['pass',304,416,-77],['pass',1437,417,80],
+ ['forge',368,410,-80],['works',453,421,78],['firearm',545,421,84],['masonry',361,476,-78],
+ ['mine',257,493,-85],['lumber',461,492,88],['tailor',565,478,80],['guardpost',628,451,64],
+ ['stable',1236,452,163],['relay',1365,451,89],['hut',1136,435,-64],['field',1280,564,166],
+ ['cottage',1139,542,-78],['brewery',1400,534,82],['butcher',1080,606,-73],
+ ['hut',367,595,-63],['hut',524,554,60],['cottage',591,588,70],['hut',639,638,68],
+ ['shipyard',446,651,150],['pier',614,679,76],['pier',1477,465,57]
+]
+ctx.drawImage(terrain,0,0,1681,936)
+ctx.save()
+ctx.clip(new Path2D('M754 707 L832 681 L875 685 L911 704 L943 676 L982 697 L1013 726 L1003 746 L954 752 L891 756 L840 769 L823 725 L754 731Z'))
+ctx.drawImage(master,0,0)
+ctx.restore()
+const roads=document.createElement('canvas')
+roads.width=canvas.width
+roads.height=canvas.height
+const brush=roads.getContext('2d')
+brush.scale(2,2)
+brush.lineCap='round'
+const routes=[
+ [17,'M859 222 L859 321 Q859 337 855 354'],
+ [7,'M438 233 Q493 197 550 237 T686 265 Q732 250 820 269 Q930 252 1006 264 T1171 237 L1262 246'],
+ [7,'M649 298 Q702 314 756 288 T864 282 Q959 326 1077 291 M664 246 L657 275 L649 298 M742 230 L730 267 L715 292 M969 224 L982 263 L995 290 M1056 240 L1069 283'],
+ [5,'M821 83 Q867 78 900 99 C963 112 953 143 1010 144 S1011 183 1064 194 L1064 235'],
+ [7,'M448 235 Q491 262 448 317 T411 434 M484 314 Q550 318 639 281'],
+ [5,'M306 414 Q401 435 479 445 T641 443 Q720 424 790 440 M258 491 Q304 437 369 441 M362 415 L362 475 M459 407 L452 486 M540 405 Q533 452 561 480'],
+ [5,'M471 447 Q517 492 473 542 T477 603 Q520 617 588 644 L626 648 M368 592 Q421 560 520 570 L550 596 Q580 590 621 632 M472 607 L443 646 M612 644 L734 653 Q771 669 812 656'],
+ [5,'M1260 236 Q1310 268 1280 332 T1250 457 M909 400 C953 405 954 382 981 388 S1005 419 1032 414 S1065 377 1091 393 L1142 439 Q1206 474 1309 461 T1436 420 L1560 409 M1360 444 L1371 462 L1468 448'],
+ [5,'M1198 455 Q1168 478 1170 523 T1081 609 C1057 652 1006 620 989 646 S933 673 841 675 M1138 542 Q1201 504 1286 494 T1405 538 M1194 519 L1240 563'],
+ [5,'M117 107 Q77 93 32 116 M1618 111 L1652 134 M284 50 L194 40 M148 856 Q215 819 337 843'],
+]
+let seed=133
+function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}
+for(const [width,d] of routes){
+  const path=new Path2D(d)
+  for(const [delta,color] of [[4,'#86532c35'],[2,'#a57749aa'],[0,'#e2b986'],[-2,'#f1cea0']]){
+    brush.lineWidth=width+delta
+    brush.strokeStyle=color
+    brush.stroke(path)
+  }
+  const trace=document.createElementNS('http://www.w3.org/2000/svg','path')
+  trace.setAttribute('d',d)
+  const length=trace.getTotalLength()
+  for(let j=0;j<length*4;j++){
+    const p=trace.getPointAtLength(rand()*length)
+    brush.fillStyle=rand()<.5?'#99744f43':'#fff0c877'
+    brush.fillRect(p.x+(rand()-.5)*width,p.y+(rand()-.5)*width,rand()*3,rand()*1.4)
+  }
+}
+ctx.globalAlpha=.62
+ctx.drawImage(roads,0,0,1681,936)
+ctx.globalAlpha=1
+for(const [name,x,y,width] of sites.sort((a,b)=>a[2]-b[2])){
+  const sprite=plots[name]
+  const w=Math.abs(width)
+  const h=w*sprite.height/sprite.width
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.scale(Math.sign(width),1)
+  ctx.drawImage(sprite,-w/2,-h*.79,w,h)
+  ctx.restore()
+}
+window.sprites={...plots,roads,panorama:canvas}
+</script>

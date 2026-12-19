@@ -357,7 +357,13 @@ button.wide { width: 100%; margin-top: 10px; }
 /* 地名和人数的字只跟着放大到默认倍数，再放大就不变了 */
 .campworld .bld i, .campworld .spot em, .campworld .spot span { zoom: var(--lbl); }
 .campscene .base { position: absolute; inset: 0; width: 100%; height: 100%; }
-.bld { position: absolute; animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+/* 盖起一处：地面、道路先淡入铺好（.gnd），建筑稍后再立起来 */
+.bld { position: absolute; animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.45s both; }
+/* 院地、道路、船、附属小建筑：跟着地块一起淡入，不弹、不能点 */
+.gnd { position: absolute; pointer-events: none; animation: fade 0.6s ease-out both; }
+.gnd.up { animation: rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.45s both; }
+.gnd img { display: block; width: 100%; }
+.nightart .gnd { animation: none; }
 .bld img { display: block; width: 100%; }
 /* 点中的建筑：沿着房子的轮廓描一圈金边（drop-shadow 跟着图片的透明边走） */
 .bld.sel { z-index: 80; }

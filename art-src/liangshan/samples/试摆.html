@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8">
+<style>*{margin:0}canvas{display:block;width:100%}</style>
+<canvas width="3362" height="1872"></canvas>
+<script type="module">
+const ctx = document.querySelector('canvas').getContext('2d')
+ctx.scale(2,2)
+const [terrain,full,hall,gate,port] = await Promise.all(['../terrain.png','../master.png','忠义堂-地块.png','山前第一关-地块.png','东南水寨-地块.png'].map(async src=>{
+  const img=new Image()
+  img.src=src
+  await img.decode()
+  return img
+}))
+ctx.drawImage(terrain,0,0,1681,936)
+// 逐行取原画渡头的土路纹理，顺着台阶铺到山道，首尾淡入。
+for(let y=231;y<349;y++){
+  const t=(y-231)/118
+  const x=825+33*t-13*Math.sin(2*Math.PI*t)
+  const width=26-9*t
+  ctx.globalAlpha=Math.min(1,(349-y)/33,(y-231)/16)
+  ctx.drawImage(terrain,840,711+(y%30),34,1,x-width/2-3,y,width+6,1)
+}
+ctx.globalAlpha=1
+// 取原画中渡头的木桥和船，接南岸驿道。
+function detail(path){
+  ctx.save()
+  ctx.clip(new Path2D(path))
+  ctx.drawImage(full,0,0)
+  ctx.restore()
+}
+detail('M754 707 L832 681 L875 685 L911 704 L943 676 L982 697 L1013 726 L1003 746 L954 752 L891 756 L840 769 L823 725 L754 731Z')
+function place(sprite,x,y,w){
+  ctx.drawImage(sprite,x,y,w,w*sprite.height/sprite.width)
+}
+place(hall,731,62,266)
+place(gate,733,508,208)
+place(port,1433,513,235)
+</script>

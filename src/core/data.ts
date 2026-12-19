@@ -81,11 +81,6 @@ export const FAME = {
   heroShare: 1 / 8,
   /** 名望每高 100，流民来得快一倍 */
   arrivalPer100: 1,
-  /** 好汉闻名来投：头一位在聚义厅建成后这么多秒来，之后每位的间隔（名望越高越快） */
-  firstHeroSeconds: 180,
-  heroSeconds: 360,
-  /** 名望每高 40，来投的间隔缩短一倍 */
-  heroPer40: 1,
   /** 每打退一回官兵添的名望，和最多添到多少 */
   repel: 2,
   repelMax: 20,
@@ -99,7 +94,7 @@ export const HEAT = {
   decay: 1 / 60,
   /** 风声刚到头一档时，官府点齐兵马要多少秒；风声越紧越快 */
   muster: 480,
-  /** 从响箭报信到杀到山门的秒数；东西北三家酒店每家、神行驿再各添一些 */
+  /** 从酒店报信到杀到山门的秒数；东西北三家酒店每家、神行驿再各添一些 */
   warn: 120,
   warnPerInn: 30,
   warnRelay: 60,
@@ -169,7 +164,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       names: ['东南水寨', '西南水寨', '东北水寨', '西北水寨'] }),
 
   // ---- 四店：打听声息，邀接来宾 ----
-  array: B('array', '山下酒店', 'inn', '南山酒店。开在水泊对岸，流民在此卖酒，换回钱帛；有落难的好汉，响箭一放就派船去接。', { wood: 50, iron: 15 }, { requires: 'mine', fame: 4 }),
+  array: B('array', '山下酒店', 'inn', '南山酒店。开在水泊对岸，流民在此卖酒，换回钱帛；也替山寨探听往来的消息。', { wood: 50, iron: 15 }, { requires: 'mine', fame: 4 }),
   innE: B('innE', '东山酒店', 'inn', '东山路口的酒店，打听声息、邀接来宾。酒保赚的钱帛 +20%，名望 +3。要有一位会开店的好汉。',
     { wood: 50, iron: 10, stone: 15 }, { requires: 'array', spec: 'inn', specCount: 1, fame: 3 }),
   innW: B('innW', '西山酒店', 'inn', '西山岔路上的酒店。酒保赚的钱帛 +20%，名望 +3。要有两位会开店的好汉。',
@@ -197,7 +192,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   firearm: B('firearm', '火器营', 'works', '专造大小号炮。出征时每场仗开打前先放一轮炮，敌人各掉一成生命（最多 150）。', { wood: 40, iron: 80, stone: 30 }, { requires: 'forge', spec: 'cannon' }),
   works: B('works', '营造司', 'works', '起造修缉房舍。往后建造一切房屋花费 −20%。', { wood: 60 }, { requires: 'lumber', spec: 'build' }),
   butcher: B('butcher', '宰牲房', 'works', '屠宰牛马猪羊。伙房做一份干粮少用 1 份粮草。', { wood: 40, grain: 20 }, { requires: 'kitchen', spec: 'butcher' }),
-  feast: B('feast', '筵宴厅', 'works', '排设筵宴、款待来宾。好汉闻名来投快五成，名望 +5。', { wood: 60, grain: 60, stone: 20 }, { requires: 'hall', spec: 'feast', fame: 5 }),
+  feast: B('feast', '筵宴厅', 'works', '排设筵宴、款待来宾。名望 +5。', { wood: 60, grain: 60, stone: 20 }, { requires: 'hall', spec: 'feast', fame: 5 }),
   brewery: B('brewery', '酒坊', 'works', '监造供应一切酒醋。山下的酒出了名，酒保赚的钱帛 +40%。', { wood: 40, grain: 50 }, { requires: 'array', spec: 'brew' }),
   masonry: B('masonry', '石作场', 'works', '监筑一应城垣。筑关、扎寨的花费 −30%。', { wood: 40, iron: 20 }, { requires: 'mine', spec: 'wall' }),
   banner: B('banner', '帅旗台', 'works', '专一把捧帅字旗。帅旗所在，士气高涨：出征时攻击 +8%，名望 +3。', { wood: 50, iron: 10, stone: 20 }, { requires: 'hall', spec: 'banner', fame: 3 }),
@@ -321,7 +316,7 @@ export const CLASS_ORDER: ClassId[] = ['sword', 'body', 'talisman', 'pill']
 
 /**
  * 好汉名册。每位好汉有天生属性、江湖声望和专精（第七十一回排座次后分派的职司）。
- * 山寨名望到了好汉的声望，他才会出现在聚义厅的「闻名而来」里，也可能自己上门投奔。
+ * 有名有姓的好汉不会自己上门，都照主线的回目上山（见 saga.ts）；还没写到的那几卷里的人，眼下先不来。
  * id 同时是立绘的文件名（hr-<id>、cb-<id>）；还没画立绘的好汉，界面用职业立绘代替。
  * 宋江、卢俊义（总兵都头领）不在名册里：寨主就是玩家自己。
  */
@@ -855,7 +850,7 @@ export const LOYALTY = {
   } as Record<string, number>,
 }
 
-/** 主线里有份的好汉：这些人不会「闻名来投」，也花钱请不来，只照回目上山（见 saga.ts） */
+/** 主线已经写到的好汉：只照回目上山，花钱请不来，也不占招募的交椅（见 saga.ts） */
 export const SAGA_HEROES = new Set([
   'duqian', 'songwan', 'chaogai', 'linchong', 'zhugui', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi', 'baisheng',
   'yangxiong', 'shixiu', 'xiezhen', 'xiebao', 'sunxin', 'gudasao', 'yuehe', 'shiqian', 'husanniang', 'liying',

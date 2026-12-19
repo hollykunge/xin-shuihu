@@ -1,0 +1,162 @@
+{
+ "mine": {
+  "box": [
+   345,
+   225,
+   405,
+   285
+  ],
+  "origin": [
+   225,
+   143
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "scale": 4,
+  "desc": "a small iron mine entrance: a dark timber-framed tunnel mouth dug into the grey rock cliff, a few wicker baskets of dark ore, a small heap of black ore and a short wooden plank track",
+  "pick": 1,
+  "layer": [
+   339,
+   237,
+   72,
+   54
+  ],
+  "align": 6.75,
+  "site": "keep the small cleared dirt ledge and the short cart track on the ground in front of the cliff, but remove the timber-framed tunnel entrance (paint plain natural cliff rock where it was), the ore baskets and the ore heap"
+ },
+ "masonry": {
+  "box": [
+   1040,
+   190,
+   1110,
+   250
+  ],
+  "origin": [
+   925,
+   108
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "scale": 4,
+  "desc": "a small stone quarry and stonemason yard: a stepped cut face in the rock, neatly stacked dressed grey stone blocks, a simple wooden tripod hoist and a tiny open-sided thatched work shed",
+  "pick": 1,
+  "layer": [
+   1034,
+   184,
+   82,
+   72
+  ],
+  "align": 8.51,
+  "site": "keep the pale stepped quarry cuts in the rock face and the bare cleared yard in front of them, but remove the wooden hoist, the small shed, the stacked cut stone blocks and the little workers"
+ },
+ "firearm": {
+  "box": [
+   960,
+   560,
+   1050,
+   620
+  ],
+  "origin": [
+   855,
+   478
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "scale": 4,
+  "desc": "a small Song dynasty gunpowder and fire-weapon camp: a low wooden palisade enclosing one small grey-tiled storehouse, a few wooden barrels, a rack of fire lances and one small black-and-red pennant",
+  "pick": 2,
+  "layer": [
+   954,
+   554,
+   102,
+   72
+  ],
+  "align": 7.57,
+  "site": "keep the bare leveled dirt yard on the slope, but remove the storehouse, the fence, the barrels, the weapon racks and the pennant"
+ },
+ "banner": {
+  "box": [
+   514,
+   470,
+   571,
+   510
+  ],
+  "origin": [
+   392,
+   378
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "scale": 4,
+  "desc": "a small raised square grey stone platform with a few front steps, with one tall wooden pole flying a large crimson commander banner with a black border, no writing",
+  "pick": 1,
+  "layer": [
+   514,
+   464,
+   63,
+   52
+  ],
+  "align": 7.01
+ },
+ "tree": {
+  "box": [
+   690,
+   595,
+   730,
+   635
+  ],
+  "origin": [
+   560,
+   503
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "scale": 4,
+  "desc": "one young peach tree in full pink blossom, slender dark trunk, with a small ring of stones around its base",
+  "pick": 1,
+  "layer": [
+   686,
+   597,
+   42,
+   44
+  ],
+  "align": 6.1,
+  "site": "keep the small ring of stones on the ground and the little patch of bare earth inside it, but remove the peach tree itself"
+ },
+ "stele": {
+  "box": [
+   885,
+   535,
+   910,
+   568
+  ],
+  "origin": [
+   747,
+   439
+  ],
+  "size": [
+   300,
+   225
+  ],
+  "scale": 4,
+  "desc": "one small upright grey stone stele tablet with a rounded top, standing on a low stone base, faint engraved lines",
+  "pick": 2,
+  "layer": [
+   880,
+   543,
+   36,
+   31
+  ],
+  "align": 6.66
+ }
+}

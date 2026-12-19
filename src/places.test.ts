@@ -1,13 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { CAMP_LAYOUT } from './art'
+import { CAMP_LAYER, CAMP_LAYOUT, CAMP_OUTLINE, CAMP_OUTLINE_LAYOUT, CAMP_OWNER } from './art'
 import { build, joinHero, newGame, seizeCamp } from './core/camp'
 import { HEROES } from './core/data'
 import { checkStory, FLAG_HEROES, flagRaised } from './core/story'
 import { LANDMARKS, sceneSpots, SPOTS, spotBuilding } from './places'
 
 describe('全景里可点的地点', () => {
-  it('每个全景图层都有可点的范围，每个范围都对应建筑或地标', () => {
-    for (const layer of Object.keys(CAMP_LAYOUT)) expect(SPOTS[layer], layer).toBeDefined()
+  it('每个全景图层都有图、归一处有可点范围的地块（或一直都在），每个范围都对应建筑或地标', () => {
+    for (const layer of Object.keys(CAMP_LAYOUT)) {
+      expect(CAMP_LAYER[layer], layer).toBeDefined()
+      const owner = CAMP_OWNER[layer]
+      if (owner !== '*') expect(SPOTS[owner], `${layer} 归 ${owner}`).toBeDefined()
+    }
+    // 每处有图的地块都有自己的正身图层（key 就是地块 id）和点选描边
+    for (const owner of new Set(Object.values(CAMP_OWNER))) {
+      if (owner === '*') continue
+      expect(CAMP_LAYOUT[owner], owner).toBeDefined()
+      expect(CAMP_OUTLINE[owner] && CAMP_OUTLINE_LAYOUT[owner], owner).toBeTruthy()
+    }
+    // 杏黄旗没升起来时换成只有旗杆的图，和整面旗同一个框
+    expect(CAMP_LAYER.pole).toBeDefined()
+    expect(CAMP_OUTLINE_LAYOUT.pole).toEqual(CAMP_OUTLINE_LAYOUT.flag)
     for (const spot of Object.keys(SPOTS)) expect(!!spotBuilding(spot) || spot in LANDMARKS, spot).toBe(true)
   })
 

@@ -6,7 +6,7 @@
 // 讲数放行，养出「商路」，客商肯走梁山脚下，日日有买路钱进账。
 import { addHeat, fame, formatRes, gain, has, heroDef, isAway, joinHero, popCap, say, sway } from './camp'
 import { HEROES, WAYLAY } from './data'
-import { addGoodwill, note } from './estate'
+import { addGoodwill, deed, note } from './estate'
 import { makeRng } from './rng'
 import type { GameState, Hero, Res } from './types'
 
@@ -255,6 +255,12 @@ export function resolveWaylay(s: GameState, how: Approach): WaylayResult | null 
   // 抢了穷人，乡里都知道；放过穷人，也都知道
   if (m.poor && how === 'pass') addGoodwill(s, WAYLAY.sparePoor)
   else if (m.poor && res.ok && (how === 'force' || how === 'trick')) addGoodwill(s, -WAYLAY.robPoor)
+  // 草厅上立过的规矩，自己坏了，山上的人都看着
+  const rule = deed(s, '寨规')
+  const broke = res.ok && m.id !== 'yangzhi' && (
+    (rule === 'spare' && !!m.poor && (how === 'force' || how === 'trick')) ||
+    (rule === 'toll' && !m.poor && !m.official && how === 'force'))
+  if (broke) pushSway(res, s, onHill(s), -2, '你自己立的规矩，自己坏了')
   // 好汉看在眼里
   if (m.id !== 'yangzhi') {
     const did = deeds(m, how, res.ok)

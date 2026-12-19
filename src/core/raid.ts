@@ -6,7 +6,8 @@ import { ESTATE, HEAT, LOYALTY, JOB_ORDER, MONSTERS, RAID_FORCE, RAID_TIERS } fr
 import { allyUnits, battleOptions, foeUnits, rateOdds } from './explore'
 import { makeRng } from './rng'
 import { done } from './saga'
-import { addGoodwill } from './estate'
+import { addGoodwill, deed } from './estate'
+import { calendar } from './calendar'
 import type { GameState, Hero, Res, ResId } from './types'
 
 /** 风声到了哪一档：0 平静，1~3 对应来的是哪一路官兵 */
@@ -20,7 +21,7 @@ export const forts = (s: GameState) => s.buildings.pass + s.buildings.stockade +
 /** 从得到消息到官兵杀到山门，有多少秒：酒店越多、有神行驿、民心越向着你（村镇有人报信），消息来得越早 */
 export function warnSeconds(s: GameState): number {
   const inns = s.buildings.innE + s.buildings.innW + s.buildings.innN
-  return Math.round(HEAT.warn + inns * HEAT.warnPerInn + (has(s, 'relay') ? HEAT.warnRelay : 0) + (s.goodwill ?? 0) * ESTATE.goodwill.warn)
+  return Math.round(HEAT.warn + inns * HEAT.warnPerInn + (has(s, 'relay') ? HEAT.warnRelay : 0) + (s.goodwill ?? 0) * ESTATE.goodwill.warn + (deed(s, '柜上') === 'spy' ? 60 : 0))
 }
 
 /** 有名有姓的一路官兵：书里谁来打过梁山，就照那个先后来。风声只管来得早晚，不管来的是谁 */
@@ -34,6 +35,8 @@ export interface Campaign {
   text: string
   win: string
   lose: string
+  /** 不在书里那几路的先后里：到了时令自己来，打退了也不往下翻 */
+  side?: true
   /** 这一路的破法：没有它，ids 里的那些兵攻击和生命要乘上去 */
   key?: { ok: (s: GameState) => boolean; ids: string[]; atk: number; hp: number; note: string; okNote: string }
 }
@@ -67,14 +70,29 @@ export const CAMPAIGNS: Campaign[] = [
   },
 ]
 
-/** 眼下该来的那一路（前一路打退了才轮到下一路） */
+/** 卷一的大仗：冰封水泊。湖面冻实了，水不再挡人，县里的土兵踩着冰过来 */
+export const ICE: Campaign = {
+  id: 'ice', name: '郓城县的土兵', tier: 1, force: ['militia', 'militia', 'militia', 'militia', 'militia', 'militia'], side: true,
+  when: (s) => done(s, 'ice') && !done(s, 'camp:ice') && calendar(s.time).season === 'winter',
+  text: '郓城县的县尉点了三百土兵，带着挠钩、长梯，踩着冰朝金沙滩来了。\n\n没有芦苇港汊拦着，冰面上一马平川。',
+  win: '土兵在冰上站不住脚，吃了一阵亏，丢下挠钩长梯退回了对岸。县尉的马在冰上摔断了腿。\n\n开春之前，郓城县没有再来。',
+  lose: '土兵踩着冰上了金沙滩，放了一把火，抢了些粮食回去请赏。\n\n冰化之前，他们随时还能再来。',
+  key: {
+    ok: (s) => done(s, 'ice:ready'), ids: ['militia'], atk: 1.6, hp: 1.8,
+    note: '冰面冻得结实，土兵排开了阵势，一拥而上。',
+    okNote: '冰上早做了手脚，土兵走到湖心，阵脚先乱了。',
+  },
+}
+
+/** 眼下该来的那一路（前一路打退了才轮到下一路）；冰上那一路到了冬天先来 */
 export function pendingCampaign(s: GameState): Campaign | null {
+  if (ICE.when(s)) return ICE
   const c = CAMPAIGNS[s.campaign]
   return c && c.when(s) ? c : null
 }
 
 /** 正在路上的这一路要是有名有姓，是谁 */
-export const raidCampaign = (s: GameState): Campaign | null => CAMPAIGNS.find((c) => c.id === s.raid?.who) ?? null
+export const raidCampaign = (s: GameState): Campaign | null => [...CAMPAIGNS, ICE].find((c) => c.id === s.raid?.who) ?? null
 
 /** 来的这一路叫什么、探马怎么说 */
 export function raidInfo(s: GameState): { name: string; text: string } | null {
@@ -108,7 +126,7 @@ export function heatTick(s: GameState, dt: number) {
       const stage = Math.min(RAID_FORCE.length - 1, Object.keys(s.mapsCleared).length)
       s.raid = { tier, stage, eta: warnSeconds(s), ...(c ? { who: c.id } : {}) }
       s.raidTimer = HEAT.muster
-      say(s, `山下酒店放了响箭：${raidInfo(s)!.name}朝梁山泊来了。`)
+      say(s, `山下酒店来报：${raidInfo(s)!.name}朝梁山泊来了。`)
     }
   }
   s.heat = Math.max(0, s.heat - dt * HEAT.decay)
@@ -240,7 +258,7 @@ export function fightRaid(s: GameState): RaidResult | null {
     if (c) {
       // 这一路打退了，书才往下翻
       s.saga[`camp:${c.id}`] = s.time
-      s.campaign++
+      if (!c.side) s.campaign++
       text = `${c.win}\n\n${text}`
     }
   } else {

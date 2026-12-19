@@ -3,23 +3,29 @@ import { canRecruitHero, heroesInReach, isAway, joinHero, maxHeroes, migrateSave
 import { HEROES, LOYALTY, MAPS, MONSTERS, SAGA_HEROES, WAYLAY } from './data'
 import { ROAD_EVENTS } from './events'
 import { chooseRoad, mapFoes, mapUnlocked, move, scout, startExpedition } from './explore'
-import { CAMPAIGNS, defenders, fightRaid, heatTick, pendingCampaign, raidInfo, scoutRaid } from './raid'
+import { CAMPAIGNS, defenders, fightRaid, heatTick, ICE, pendingCampaign, raidInfo, raidKeyMissing, scoutRaid, warnSeconds } from './raid'
 import { acceptArc, agenda, alignOldSave, ARCS, done, ERRANDS, errandBlocked, errandCrew, keyMissing, nextArc, openErrands, startErrand } from './saga'
 import { canGift, gift, giftCost, loyaltyTick, mood, uneasy, wake } from './loyalty'
 import { chooseMatter, chooseVisitor, currentMatter, currentVisitor, storyTick } from './story'
 import { baseOf, blocked, canWaylay, currentMark, lead, lootOf, MARKS, meet, odds, resolveWaylay, throwOk } from './waylay'
+import { deed } from './estate'
+import { calendar, DAY_SECONDS, SEASON_DAYS } from './calendar'
 import type { GameState } from './types'
 
 const has = (s: GameState, id: string) => s.heroes.some((h) => h.who === id)
 const hero = (s: GameState, id: string) => s.heroes.find((h) => h.who === id)!
 const rich = (s: GameState) => { s.res = { wood: 9999, grain: 9999, iron: 9999, stone: 9999, ration: 200, core: 99 } }
 
+/** 卷一那几幕有几条路：演到后头去的时候，挑后果最少的那条（寨规一概留下、开客栈、渔户抽一成） */
+const PICK: Record<string, number> = { lizhai: 2, zhugui: 1, fish: 1 }
+const settle = (s: GameState) => chooseMatter(s, PICK[s.matter ?? ''] ?? 0)
+
 /** 把眼下到了时候的各幕都应下（走来客那张卡，和界面一样） */
 function play(s: GameState) {
   for (let i = 0; i < 20; i++) {
     storyTick(s, 1)
     if (!s.matter) return
-    chooseMatter(s, 0)
+    settle(s)
   }
 }
 
@@ -46,7 +52,7 @@ function upTo(arc: string): GameState {
   const s = start()
   for (let i = 0; i < 200; i++) {
     storyTick(s, 1)
-    if (s.matter) chooseMatter(s, 0)
+    if (s.matter) settle(s)
     if (done(s, arc)) return s
     if (s.matter || nextArc(s)) continue
     tick(s, 100) // 林冲不是当天到的
@@ -93,24 +99,27 @@ describe('上山', () => {
     const s = start()
     expect(nextArc(s)?.id).toBe('lizhai')
     storyTick(s, 1)
-    expect(currentMatter(s)!.options).toHaveLength(1) // 随寨的推不掉
+    expect(currentMatter(s)!.options).toHaveLength(3) // 随寨的推不掉，只问寨规怎么立
     chooseMatter(s, 0)
     expect(s.heroes.map((h) => h.who)).toEqual(['duqian', 'songwan'])
     expect(s.heroes[0].loyalty).toBe(90)
     s.buildings.array = 1
     play(s)
     expect(has(s, 'zhugui')).toBe(true)
-    // 林冲不是当天到的
+    // 林冲不是当天到的；先来的是石碣村打鱼的
     play(s)
     expect(s.matter).toBeNull()
     tick(s, 90)
     storyTick(s, 1)
+    expect(s.matter).toBe('fish')
+    settle(s)
+    storyTick(s, 1)
     expect(s.matter).toBe('linchong')
-    expect(currentMatter(s)!.options.map((o) => o.label)).toEqual(['留下，坐第四把交椅', '要他纳投名状', '送五十两银子，请他另投别处'])
+    expect(currentMatter(s)!.options.map((o) => o.label)).toEqual(['留下，坐第四把交椅', '要他纳投名状', '把担心当面说破', '送五十两银子，请他另投别处'])
   })
 
-  it('林冲三条路：痛快留下人心高些；要投名状引出杨志、他心里记着；送客全山寒心，他还会再来', () => {
-    const at = () => { const s = upTo('zhugui'); tick(s, 90); storyTick(s, 1); return s }
+  it('林冲四条路：痛快留下人心高些；要投名状引出杨志、他心里记着；说破了他信得过；送客全山寒心，他还会再来', () => {
+    const at = () => { const s = upTo('fish'); tick(s, 90); storyTick(s, 1); expect(s.matter).toBe('linchong'); return s }
     const a = at()
     expect(chooseMatter(a, 0)).toContain('效死力')
     expect(hero(a, 'linchong').loyalty).toBe(45)
@@ -119,9 +128,15 @@ describe('上山', () => {
     expect(hero(b, 'linchong').loyalty).toBe(25)
     // 那挑担的汉子还在山下：下一趟下山撞见的就是他
     expect(meet(b)?.id).toBe('yangzhi')
+    const d = at()
+    const [du, song] = [hero(d, 'duqian').loyalty, hero(d, 'songwan').loyalty]
+    expect(chooseMatter(d, 2)).toContain('信得过')
+    expect(hero(d, 'linchong').loyalty).toBe(55)
+    expect([hero(d, 'duqian').loyalty, hero(d, 'songwan').loyalty]).toEqual([du - 5, song - 5])
+    expect(deed(d, '林冲')).toBe('frank')
     const c = at()
     const before = c.heroes.map((h) => h.loyalty)
-    chooseMatter(c, 2)
+    chooseMatter(c, 3)
     expect(has(c, 'linchong')).toBe(false)
     expect(c.heroes.map((h) => h.loyalty)).toEqual(before.map((n) => n - 5))
     expect(nextArc(c)).toBeNull()
@@ -359,9 +374,177 @@ describe('有名有姓的官兵', () => {
   })
 })
 
+describe('卷一　立寨', () => {
+  /** 演到某一幕摆上厅来，停在还没拿主意的时候 */
+  const before = (arc: string, prep?: (s: GameState) => void) => {
+    const s = start()
+    for (let i = 0; i < 60; i++) {
+      storyTick(s, 1)
+      if (s.matter === arc) return s
+      if (s.matter) { settle(s); continue }
+      tick(s, 100)
+      if (done(s, 'lizhai')) s.buildings.array = 1
+      prep?.(s)
+    }
+    throw new Error(`没等到 ${arc}`)
+  }
+  /** 拨到头一个冬天的某个月（十月、冬月、腊月） */
+  const toWinter = (s: GameState, month: 10 | 11 | 12) => { s.time = (SEASON_DAYS + (month - 10) * 30 + 1) * DAY_SECONDS }
+
+  it('寨规三条路都记下；立了规矩自己坏了，山上的人看在眼里', () => {
+    const a = before('lizhai'); const gw = a.goodwill
+    chooseMatter(a, 0)
+    expect([deed(a, '寨规'), a.goodwill]).toEqual(['spare', gw + 5])
+    const b = before('lizhai')
+    chooseMatter(b, 1)
+    expect([deed(b, '寨规'), b.trade]).toEqual(['toll', 8])
+    const c = before('lizhai'); const stone = c.res.stone
+    chooseMatter(c, 2)
+    expect([deed(c, '寨规'), c.res.stone, c.goodwill]).toEqual(['all', stone + 15, gw - 5])
+    // 说了不动穷苦人，又去劫逃荒的
+    a.waylays = 1
+    a.waylay = 'refugees'
+    const loyal = a.heroes.map((h) => h.loyalty)
+    for (let i = 0; i < 40 && a.waylay; i++) { const r = resolveWaylay(a, 'force'); if (r && !r.ok) a.waylay = 'refugees' }
+    expect(a.heroes.map((h) => h.loyalty)).toEqual(loyal.map((n) => n - 2))
+  })
+
+  it('酒店：黑店来钱、招风声；客栈养商路。开了黑店，日后柜上有一笔不该有的账', () => {
+    const a = before('zhugui'); const stone = a.res.stone
+    chooseMatter(a, 0)
+    expect([deed(a, '酒店'), a.res.stone, a.heat]).toEqual(['black', stone + 25, 3])
+    tick(a, 300)
+    for (let i = 0; i < 10 && !done(a, 'guest'); i++) { storyTick(a, 1); if (a.matter === 'guest') { const warn = warnSeconds(a); chooseMatter(a, 2); expect(warnSeconds(a)).toBe(warn + 60) } else if (a.matter) settle(a) }
+    expect(deed(a, '柜上')).toBe('spy')
+    const b = before('zhugui')
+    chooseMatter(b, 1)
+    expect([deed(b, '酒店'), b.trade, b.heat]).toEqual(['inn', 8, 0])
+    tick(b, 400)
+    expect(ARCS.find((x) => x.id === 'guest')!.when(b)).toBe(false)
+  })
+
+  it('水泊归谁：不许打鱼，阮家兄弟上山时还记着；随便打，他们心里向着你', () => {
+    const ruan = (pick: number) => {
+      const s = before('fish')
+      chooseMatter(s, pick)
+      for (let i = 0; i < 30 && !done(s, 'qixing'); i++) { storyTick(s, 1); if (s.matter) settle(s); else { tick(s, 100); s.buildings.hall = 1 } }
+      return hero(s, 'ruanxiaoer').loyalty
+    }
+    const base = ruan(1)
+    expect(ruan(0)).toBe(base - 15)
+    expect(ruan(2)).toBe(base + 10)
+  })
+
+  it('卷一的节点：寨规、酒店、渔户、林冲四件事都拿了主意才算过；没过，晁盖不来', () => {
+    const s = before('linchong')
+    s.buildings.hall = 1
+    expect(done(s, 'vol1')).toBe(false)
+    expect(ARCS.find((x) => x.id === 'qixing')!.when(s)).toBe(false)
+    chooseMatter(s, 0)
+    storyTick(s, 1)
+    expect(done(s, 'vol1')).toBe(true)
+    expect(s.chronicle).toContain('vol1')
+    expect(s.matter).toBe('qixing')
+    // 打发林冲走也算拿了主意
+    const t = before('linchong')
+    chooseMatter(t, 3)
+    storyTick(t, 1)
+    expect(done(t, 'vol1')).toBe(true)
+  })
+
+  it('林冲的家眷：他信得过你才开口；派了人，娘子接得上山；拖着不办，等来的是一封迟了的信', () => {
+    const asked = () => { const s = before('linchong'); chooseMatter(s, 2); tick(s, 130); storyTick(s, 1); expect(s.matter).toBe('letter'); return s }
+    const a = asked()
+    chooseMatter(a, 0)
+    expect(openErrands(a).map((e) => e.id)).toEqual(['wife'])
+    startErrand(a, 'wife', errandCrew(a, ERRANDS.find((e) => e.id === 'wife')!)[0].id)
+    tick(a, 300)
+    const lin = hero(a, 'linchong').loyalty
+    play(a)
+    expect([deed(a, '林娘子'), hero(a, 'linchong').loyalty]).toEqual(['saved', lin + 30])
+    // 接上来了，往后不会再有那封信
+    a.buildings.hall = 1
+    play(a); tick(a, 200); play(a)
+    expect(done(a, 'qixing') && !done(a, 'late')).toBe(true)
+    const b = asked()
+    chooseMatter(b, 1)
+    expect(deed(b, '林娘子')).toBe('wait')
+    b.buildings.hall = 1
+    play(b); tick(b, 200)
+    const cold = hero(b, 'linchong').loyalty
+    play(b)
+    expect([deed(b, '林娘子'), hero(b, 'linchong').loyalty]).toEqual(['late', cold - 15])
+    // 要投名状的，林冲信不过你，这话他不会开口
+    const c = before('linchong')
+    chooseMatter(c, 1)
+    tick(c, 500)
+    expect(ARCS.find((x) => x.id === 'letter')!.when(c)).toBe(false)
+  })
+
+  it('头一个冬天：逃荒的人到了金沙滩，四条路', () => {
+    const s = upTo('linchong')
+    expect(ARCS.find((x) => x.id === 'winter')!.when(s)).toBe(false)
+    toWinter(s, 10)
+    storyTick(s, 1)
+    expect(s.matter).toBe('winter')
+    expect(currentMatter(s)!.options).toHaveLength(4)
+    const [pop, gw] = [s.population, s.goodwill]
+    s.buildings.hut = 10
+    chooseMatter(s, 0)
+    expect([s.population, s.goodwill, deed(s, '过冬')]).toEqual([pop + 3, gw + 6, 'open'])
+  })
+
+  it('冰封水泊：冬月湖面冻实，预备了的好打；不许渔户打鱼的请不动人；使了钱就没有这一仗', () => {
+    const frozen = (fish: number) => {
+      const s = before('fish'); chooseMatter(s, fish); play(s); tick(s, 100); play(s)
+      toWinter(s, 10); play(s)
+      expect(pendingCampaign(s)).toBeNull()
+      toWinter(s, 11); storyTick(s, 1)
+      expect(s.matter).toBe('ice')
+      return s
+    }
+    // 林冲一条枪就够打发这些土兵，比的是他没上山、只有杜迁宋万朱贵守寨的时候
+    const march = (s: GameState) => { s.heroes = s.heroes.filter((h) => h.who !== 'linchong'); for (let i = 0; i < 3000 && !s.raid; i++) heatTick(s, 1); return s.raid }
+    // 不预备：土兵凶得多
+    const a = frozen(1)
+    chooseMatter(a, 4)
+    expect(pendingCampaign(a)).toBe(ICE)
+    expect(march(a)?.who).toBe('ice')
+    expect(raidKeyMissing(a)).toContain('冰面')
+    const bare = scoutRaid(a, 40)!.odds
+    // 凿了冰
+    const b = frozen(1)
+    chooseMatter(b, 0)
+    march(b)
+    expect(raidKeyMissing(b)).toBeNull()
+    expect(scoutRaid(b, 40)!.odds).toBeGreaterThan(bare)
+    const campaign = b.campaign
+    b.heroes.forEach((h) => { h.level = 12 })
+    expect(fightRaid(b)!.win).toBe(true)
+    expect([done(b, 'camp:ice'), b.campaign]).toEqual([true, campaign])
+    expect(pendingCampaign(b)).toBeNull()
+    // 渔户：许他们打鱼的肯来指路，不许的请不动
+    expect(currentMatter(frozen(2))!.options[2].can!(a)).toBe(true)
+    const banned = frozen(0)
+    expect(chooseMatter(banned, 2)).toBeNull()
+    // 使钱
+    chooseMatter(banned, 3)
+    expect(deed(banned, '冰')).toBe('bribe')
+    expect(march(banned)).toBeNull()
+    // 开了春冰就化了
+    const c = frozen(1)
+    chooseMatter(c, 4)
+    c.time = SEASON_DAYS * 2 * DAY_SECONDS + 10
+    expect(calendar(c.time).season).toBe('spring')
+    expect(pendingCampaign(c)).toBeNull()
+  })
+})
+
 describe('议事和老存档', () => {
   it('议事只说眼下最要紧的一步', () => {
     const s = start()
+    expect(agenda(s)[0]).toContain('酒店')
+    s.buildings.array = 1
     expect(agenda(s)[0]).toContain('聚义厅')
     s.buildings.hall = 1
     expect(agenda(s)[0]).toContain('山门')
@@ -446,7 +629,8 @@ describe('旧存档对上主线', () => {
   })
 
   it('照新主线玩的存档一点不动', () => {
-    for (const a of ARCS) {
+    // 柜上的账、林冲的家眷、过冬和冰上那几幕看的是当初怎么选、到没到时令，另有各自的测试
+    for (const a of ARCS.filter((x) => !['guest', 'letter', 'wife', 'winter', 'ice'].includes(x.id))) {
       const s = upTo(a.id)
       const before = JSON.stringify(s)
       expect(alignOldSave(s), a.id).toBe(false)
@@ -461,7 +645,7 @@ describe('和别的来客', () => {
     s.visitor = 'refugee'
     storyTick(s, 1)
     expect([s.matter, s.visitor]).toEqual(['lizhai', 'refugee'])
-    expect(currentMatter(s)!.title).toBe('白衣秀士')
+    expect(currentMatter(s)!.title).toBe('草厅三把椅子')
     expect(currentVisitor(s)!.id).toBe('refugee')
     // 正等着议的一幕不会被下一幕顶掉；打发了来客，那一幕还在
     s.buildings.array = 1
@@ -619,6 +803,7 @@ describe('剪径', () => {
     expect(odds(s, silk, 'force')).toBeGreaterThan(odds(start(), silk, 'force'))
     // 买路钱：同样的山寨，有商路的比没商路的多进账（月例两边一样发）
     const quiet = JSON.parse(JSON.stringify(s)) as GameState
+    quiet.trade = 0
     s.trade = 50
     tick(s, 100)
     tick(quiet, 100)

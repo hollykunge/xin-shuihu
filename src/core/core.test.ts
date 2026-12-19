@@ -5,7 +5,7 @@ import {
   heroesInReach, heroSkill, heroStats, idlePop, joinHero, maxHeroes, newGame, party, popCap, rates, recruit, recruitHero, seizeCamp, swapParty, tick, toggleParty,
   activeBonds, bondBonus, heroBonds, heroTrait, itemBonus, ownedRelics, ownsRelic,
 } from './camp'
-import { BONDS, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER, SPECS, TRAITS, traitDesc } from './data'
+import { BONDS, BUILDINGS, BUILDING_ORDER, CLASSES, CLASS_ORDER, HEROES, ITEMS, MAPS, MAP_ORDER, MONSTERS, RELIC_ORDER, SAGA_HEROES, SPECS, TRAITS, traitDesc } from './data'
 import { ROAD_EVENTS } from './events'
 import { woodUse } from './estate'
 import {
@@ -555,25 +555,21 @@ describe('叙事', () => {
     }
   })
 
-  it('名望够了，好汉会自己上门；请上山不花钱，婉拒了就不再自己来', async () => {
-    const { storyTick, chooseVisitor, currentVisitor, famousCandidates } = await import('./story')
+  it('有名有姓的好汉不会自己上门：名望再高，山门外来的也只是寻常来客', async () => {
+    const { storyTick, chooseVisitor, currentVisitor, ensureStory, VISITORS } = await import('./story')
     const s = rich()
     buildAll(s)
-    s.visitorTimer = 1e9 // 只看好汉来投
-    const first = famousCandidates(s)[0]
-    storyTick(s, 3600)
-    expect(s.visitor).toBe(`hero:${first.id}`)
-    const stone = s.res.stone
-    expect(currentVisitor(s)!.title).toContain(first.name)
-    chooseVisitor(s, 0)
-    expect(s.heroes.some((h) => h.who === first.id)).toBe(true)
-    expect(s.res.stone).toBe(stone)
-    const second = famousCandidates(s)[0]
-    storyTick(s, 3600)
-    expect(s.visitor).toBe(`hero:${second.id}`)
-    chooseVisitor(s, 1)
-    expect(s.heroes.some((h) => h.who === second.id)).toBe(false)
-    expect(famousCandidates(s).some((d) => d.id === second.id)).toBe(false)
+    for (let i = 0; i < 40; i++) {
+      storyTick(s, 3600)
+      if (!s.visitor) continue
+      expect(VISITORS.some((v) => v.id === s.visitor), s.visitor).toBe(true)
+      chooseVisitor(s, currentVisitor(s)!.options.length - 1)
+    }
+    expect(s.heroes.every((h) => !h.who || SAGA_HEROES.has(h.who))).toBe(true)
+    // 旧存档里正等在门外的好汉，请他先回去
+    s.visitor = 'hero:huarong'
+    ensureStory(s)
+    expect(s.visitor).toBeNull()
   })
 
   it('每位来客的最后一个选项永远可选，不会把玩家卡住', async () => {
@@ -584,20 +580,18 @@ describe('叙事', () => {
 })
 
 describe('存档', () => {
-  it('第 2 版存档补上新建筑、渔户和来投倒计时', async () => {
+  it('第 2 版存档补上新建筑和渔户', async () => {
     const { migrateSave, SAVE_VERSION } = await import('./camp')
     const old = newGame(1) as GameState
     old.version = 2
     old.buildings = { hut: 3, field: 1 } as GameState['buildings']
     old.jobs = { farmer: 2, woodcutter: 1, miner: 0, gatherer: 0 } as GameState['jobs']
-    delete (old as Partial<GameState>).fameTimer
     migrateSave(old)
     expect(old.version).toBe(SAVE_VERSION)
     expect(old.buildings.hut).toBe(3)
     expect(old.buildings.firearm).toBe(0)
     expect(old.buildings.pass).toBe(0)
     expect(old.jobs.fisher).toBe(0)
-    expect(old.fameTimer).toBeGreaterThan(0)
   })
 
   it('第 1 版存档（点灯开局）迁移为夺寨', async () => {

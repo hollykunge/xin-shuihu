@@ -3,9 +3,9 @@ import { buildingVisible, specReady } from './core/camp'
 import { BUILDINGS } from './core/data'
 import { FLAG_HEROES, flagRaised } from './core/story'
 import type { BuildingId, GameState } from './core/types'
-import spotsJson from './assets/camp5/spots.json'
+import spotsJson from './assets/dajuyi/spots.json'
 
-/** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/camp5/build.py 生成 */
+/** [左, 上, 右, 下]，全景的百分比坐标，由 art-src/liangshan/大聚义/tools/game.py 生成 */
 export type Rect = [number, number, number, number]
 export const SPOTS = spotsJson as unknown as Record<string, Rect>
 
@@ -43,8 +43,8 @@ export const LANDMARKS: Record<string, Landmark> = {
   flag: {
     name: '旗杆', shown: (s) => s.buildings.hall > 0,
     text: (s) => (flagRaised(s)
-      ? '梁山主峰顶上一面杏黄大旗，上写"替天行道"四个字。晴天里，隔着水泊都望得见。'
-      : `梁山主峰顶上一根高高的旗杆，杆上还空着。等六关八寨立齐、${FLAG_HEROES} 位好汉聚了义，再挂旗。`),
+      ? '忠义堂前一面杏黄大旗，上写"替天行道"四个字。晴天里，隔着水泊都望得见。'
+      : `忠义堂前一根高高的旗杆，杆上还空着。等六关八寨立齐、${FLAG_HEROES} 位好汉聚了义，再挂旗。`),
   },
   beach: {
     name: '金沙滩', shown: () => true,

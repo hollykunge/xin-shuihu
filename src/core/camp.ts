@@ -47,7 +47,6 @@ export function newGame(seed = 1): GameState {
     waylayCd: 0,
     waylays: 0,
     trade: 0,
-    fameTimer: FAME.firstHeroSeconds,
     levels: {},
     goodwill: ESTATE.goodwill.start,
     deeds: {},
@@ -103,7 +102,6 @@ export function migrateSave(s: GameState & { lampLit?: boolean }) {
   if (s.version === 2) {
     for (const id of Object.keys(BUILDINGS) as BuildingId[]) s.buildings[id] ??= 0
     for (const j of JOB_ORDER) s.jobs[j] ??= 0
-    s.fameTimer ??= FAME.firstHeroSeconds
     s.version = 3
   }
   // 加入风声之前的存档：从平静开始，已经在山上的好汉不追究

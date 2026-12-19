@@ -4,7 +4,7 @@ import { HEAT, HEROES, MONSTERS, RAID_FORCE, WANTED } from './data'
 import { move, startExpedition } from './explore'
 import { CAMPAIGNS, bribe, bribeCost, canBribe, defenders, fightRaid, heatLevel, heatTick, raidLoss, scoutRaid, warnSeconds } from './raid'
 import { ARCS } from './saga'
-import { chooseVisitor, currentVisitor } from './story'
+import { chooseVisitor } from './story'
 import type { GameState } from './types'
 
 /** 有山门、有四位无名好汉的山寨 */
@@ -40,16 +40,6 @@ describe('风声', () => {
   it('案底名单里的人都在名册上，阵容里的官兵都有数值', () => {
     for (const id of Object.keys(WANTED)) expect(HEROES.some((d) => d.id === id), id).toBe(true)
     for (const stage of RAID_FORCE) for (const force of stage) for (const id of force) expect(MONSTERS[id], id).toBeTruthy()
-  })
-
-  it('来投的好汉身上有案子，卡上会写明白', () => {
-    const s = camp()
-    s.visitor = 'hero:linchong'
-    const v = currentVisitor(s)!
-    expect(v.text).toContain(WANTED.linchong.why)
-    expect(v.options[0].hint).toContain(`风声 +${WANTED.linchong.heat}`)
-    chooseVisitor(s, 1)
-    expect(s.heat).toBe(0) // 婉拒就没事
   })
 
   it('缉捕使臣：给钱压风声，不给就涨', () => {

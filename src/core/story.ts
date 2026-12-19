@@ -1,10 +1,10 @@
 // 叙事：山寨志（里程碑剧情）与来客（带选择的小事件）。
 // 只读写存档，不依赖界面；机器人和节奏测试不调用这里，所以不影响数值节奏。
-import { addExp, addHeat, canAfford, fame, formatRes, gain, has, heroesInReach, joinHero, maxHeroes, pay, seatsTaken, popCap, say } from './camp'
-import { BUILDINGS, CLASSES, FAME, HEAT, HEROES, SPECS, TRAITS, traitDesc, WANTED } from './data'
+import { addExp, addHeat, canAfford, formatRes, gain, pay, popCap, say } from './camp'
+import { BUILDINGS, HEAT, HEROES, WANTED } from './data'
 import { acceptArc, ARCS, declineArc, done, nextArc, sagaTick, type Arc } from './saga'
 import { addGoodwill } from './estate'
-import type { GameState, HeroDef, Res } from './types'
+import type { GameState, Res } from './types'
 
 export interface Beat {
   id: string
@@ -59,7 +59,12 @@ export const BEATS: Beat[] = [
   {
     id: 'array', title: '山下酒店', art: 'array',
     when: (s) => s.buildings.array >= 1,
-    text: '水泊对岸开了一家小酒店，门前挑着酒旗，芦苇里藏着一只快船。\n\n来喝酒的有贩私盐的，有逃役的，有刺配路过的犯人。酒钱照收，消息也照收。真有落难的好汉，响箭一放，船就从芦苇里划出来接人。',
+    text: '水泊对岸开了一家小酒店，门前挑着酒旗，芦苇里藏着一只快船。\n\n来喝酒的有贩私盐的，有逃役的，有刺配路过的犯人。酒钱照收，消息也照收。山上要知道外头的事，先问这家店。',
+  },
+  {
+    id: 'vol1', title: '卷一　立寨', art: 'camp',
+    when: (s) => done(s, 'vol1'),
+    text: '草厅里的规矩立下了。对岸的酒店开了张，泊子里的鱼归谁，也有了说法。\n\n山上头一回来了个本事比你大的人，你拿了主意。\n\n这些眼下看都是小事。往后上山的人，会一件一件翻出来看。',
   },
   {
     id: 'hall', title: '聚义厅', art: 'hall',
@@ -201,9 +206,9 @@ export const VISITORS: Visitor[] = [
     ],
   },
   {
-    id: 'knock', title: '夜里的响箭', art: 'gate',
+    id: 'knock', title: '夜里喊船的人', art: 'gate',
     when: (s) => s.population >= 8,
-    text: '三更，对岸射过来一支响箭。一支，停一停，又是一支。\n\n守夜的人说，借着月光看过去，芦苇边站着好几个人，都低着头，手里没有火把。',
+    text: '三更，对岸有人喊船。喊一声，停一停，又是一声。\n\n守夜的人说，借着月光看过去，芦苇边站着好几个人，都低着头，手里没有火把。',
     options: [
       {
         label: '派船去接', hint: '也许是人',
@@ -215,7 +220,7 @@ export const VISITORS: Visitor[] = [
           return '是从别的庄子逃出来的人。寨里住不下了，他们歇了一夜，留下一船木料当谢礼，天亮就继续赶路（木材 +25）。'
         },
       },
-      { label: '不理会', hint: '民心 −1', run: (s) => { addGoodwill(s, -1); return '响箭射到天亮才停。早上派人过去看，沙滩上整整齐齐摆着几双草鞋。' } },
+      { label: '不理会', hint: '民心 −1', run: (s) => { addGoodwill(s, -1); return '喊声到天亮才停。早上派人过去看，沙滩上整整齐齐摆着几双草鞋。' } },
     ],
   },
   {
@@ -248,43 +253,13 @@ export function ensureStory(s: GameState) {
   s.visitorSeen ??= {}
   s.landmarks ??= {}
   s.tribute ??= 0
-  s.fameTimer ??= FAME.firstHeroSeconds
+  // 好汉不再自己上门：旧存档里正等在门外的那位，请他先回去，到了他那一卷再来
+  if (s.visitor && !VISITORS.some((v) => v.id === s.visitor)) { s.visitor = null; s.visitorTimer = 60 }
+  delete (s as { fameTimer?: number }).fameTimer
 }
 
-// ---------- 闻名来投 ----------
-
-const HERO_VISITOR = 'hero:'
-
-/** 会自己找上门的好汉：名望够了、没上山、没被婉拒过，声望高的先来 */
-export function famousCandidates(s: GameState): HeroDef[] {
-  return heroesInReach(s).filter((d) => !s.visitorSeen[HERO_VISITOR + d.id])
-}
-
-/** 好汉闻名来投的来客：请上山不花钱，婉拒了就不会再自己上门（仍可在聚义厅花钱去请） */
-function heroVisitor(d: HeroDef): Visitor {
-  const ta = d.female ? '她' : '他'
-  const spec = SPECS[d.spec]
-  const wanted = WANTED[d.id]
-  return {
-    id: HERO_VISITOR + d.id,
-    title: `${d.nick}${d.name}闻名来投`,
-    art: HERO_VISITOR + d.id,
-    when: () => true,
-    text: `${d.star}${d.nick}${d.name}。${d.bio}
-
-${ta}在山下酒店里坐了半日，听人说了不少梁山泊的事，这才放了响箭。"久闻寨主大名，特来入伙。"
-
-${ta}是个${CLASSES[d.cls].name}，精通${spec.name}，原著里做的是${spec.post}。${TRAITS[d.id] ? `\n\n绝技「${TRAITS[d.id].name}」：${traitDesc(TRAITS[d.id])}` : ''}${wanted ? `\n\n只是有一件：${ta}${wanted.why}。收下${ta}，官府早晚听到风声。` : ''}`,
-    options: [
-      {
-        label: '请上山入伙', hint: wanted ? `风声 +${wanted.heat}　要有空着的交椅` : '身上没有案子，要有空着的交椅',
-        can: (s) => seatsTaken(s) < maxHeroes(s) && !s.heroes.some((h) => h.who === d.id),
-        run: (s) => { joinHero(s, d, d.cls); return `聚义厅里摆了酒。${d.name}向众人唱了个大喏，坐了一把交椅。` },
-      },
-      { label: '婉拒', run: () => `${d.name}没说什么，拱了拱手，坐船走了。往后要请${ta}，得自己派人去。` },
-    ],
-  }
-}
+/** 好汉立绘的配图标识前缀 */
+const HERO_ART = 'hero:'
 
 // ---------- 主线里的一幕 ----------
 
@@ -298,10 +273,10 @@ function arcVisitor(a: Arc, s: GameState): Visitor {
   return {
     id: ARC_VISITOR + a.id,
     title: a.title,
-    art: a.heroes[0] ? HERO_VISITOR + a.heroes[0] : 'hero:gongsunsheng',
+    art: a.art ?? (a.heroes[0] ? HERO_ART + a.heroes[0] : 'hero:gongsunsheng'),
     when: () => true,
     text: a.text,
-    options: a.choices ? a.choices(s).map((c) => ({ label: c.label, hint: c.hint, cost: c.cost, run: c.run })) : [
+    options: a.choices ? a.choices(s).map((c) => ({ label: c.label, hint: c.hint, cost: c.cost, ...(c.can ? { can: c.can } : {}), run: c.run })) : [
       { label: a.ok ?? '收下', ...(hint ? { hint } : {}), run: (s) => { acceptArc(s, a); return a.after } },
       ...(a.optional ? [{ label: '眼下不收', run: (s: GameState) => { declineArc(s, a); return '你叫人送了些盘缠，请他们在山下酒店先住下。过些日子，他们还会再来问。' } }] : []),
     ],
@@ -329,8 +304,8 @@ export const hallName = (s: GameState) => (s.buildings.hall > 0 ? '聚义厅' : 
 
 /** 每秒调用：推进剧情与来客 */
 export function storyTick(s: GameState, dt: number) {
-  checkStory(s)
   sagaTick(s)
+  checkStory(s)
   if (!s.seized) return
   // 主线的一幕到了时候，摆到聚义厅里等着议；什么时候议由你定，不点就一直等着，来客照常上门
   if (s.matter && done(s, s.matter)) s.matter = null
@@ -342,20 +317,6 @@ export function storyTick(s: GameState, dt: number) {
     }
   }
   if (s.visitor) return
-  // 好汉闻名来投：名望越高、有筵宴厅，来得越勤；没空的交椅就先不来
-  if (has(s, 'hall')) {
-    s.fameTimer -= dt * (1 + fame(s) / 40 * FAME.heroPer40) * (has(s, 'feast') ? 1.5 : 1)
-    if (s.fameTimer <= 0) {
-      const d = famousCandidates(s)[0]
-      if (d && seatsTaken(s) < maxHeroes(s)) {
-        s.fameTimer = FAME.heroSeconds
-        s.visitor = HERO_VISITOR + d.id
-        say(s, `山下酒店来报：${d.nick}${d.name}闻名来投。`)
-        return
-      }
-      s.fameTimer = 60
-    }
-  }
   s.visitorTimer -= dt
   if (s.visitorTimer > 0) return
   const pool = eligible(s)
@@ -391,10 +352,6 @@ export function chooseMatter(s: GameState, index: number): string | null {
 }
 
 export function currentVisitor(s: GameState): Visitor | null {
-  if (s.visitor?.startsWith(HERO_VISITOR)) {
-    const d = HEROES.find((x) => HERO_VISITOR + x.id === s.visitor)
-    return d ? heroVisitor(d) : null
-  }
   return VISITORS.find((v) => v.id === s.visitor) ?? null
 }
 

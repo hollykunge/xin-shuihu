@@ -27,13 +27,13 @@ import { agenda, ERRANDS, errandBlocked, errandCrew, keyMissing, mapLocked, open
 import { BEATS, canChoose, chooseMatter, chooseVisitor, currentMatter, currentVisitor, dismissStory, flagRaised, hallName, storyTick } from './core/story'
 import type { BuildingId, GameState, Hero, JobId, Res, Slot, SpecId, Stats } from './core/types'
 import {
-  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, HERO_POSTER, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, ROUTE_IMAGE, ROUTE_SPRITE, Sprite, spriteOf, storyArt, wallSprite,
+  buildingImage, CAMP_ART, CAMP_ASPECT, CAMP_NIGHT, CAMP_ORDER, CAMP_OWNER, CAMP_SIZE, type CampArt, LANDMARK_IMAGE, HERO_PORTRAIT, HERO_POSTER, heroLayers, ITEM_IMAGE, JOB_IMAGE, MAP_IMAGE, ROUTE_IMAGE, ROUTE_SPRITE, Sprite, spriteOf, storyArt, wallSprite,
   CAMP_OUTLINE,
   CAMP_OUTLINE_LAYOUT,
 } from './art'
 import { calendar, DAY_SECONDS, dayName, monthLabel, SEASON_DAYS, SEASON_NAME, SEASONS, type Season } from './core/calendar'
 import { clampView, coverWorld, defaultView, elasticView, FLING_DECAY, focusView, labelZoom, scaleAbout, settleView, SPRING_MS, ZOOM_DEFAULT, ZOOM_FOCUS, ZOOM_NEAR, zoomAt, zoomMax, type View, type World } from './panzoom'
-import { CampAir, CampWater, CampBoats } from './campfx'
+import { CampAir, CampWater } from './campfx'
 import { LANDMARKS, sceneSpots, spotIndex, spotLabeled, SPOTS, spotBuilding, spotName } from './places'
 import { act, exportSave, importSave, onResChange, resetGame, save, useGame } from './store'
 import { ask, ConfirmHost } from './feel/confirm'
@@ -1577,19 +1577,19 @@ function BattleOverlay({ result, mapId, after, onClose }: BattleView & { onClose
 
 // ---------- 山寨全景 ----------
 
-// 每座建筑在全景里的位置：[横向中心 %, 离地 %, 宽度 %]
-// 全景里从远到近的叠放顺序；每层何时出现由 show 决定
 const JOB_OF: Record<string, JobId> = { field1: 'farmer', lumber: 'woodcutter', mine: 'miner', array: 'gatherer' }
-/** 全景里从远到近的叠放顺序（art-src/camp5 导出的 order.json）；每层何时出现由建造情况决定 */
+/** 全景图层从底到顶的次序（art-src/liangshan/大聚义 导出的 scene.json）；每层何时出现看它归哪处地块 */
 const LAYER_ORDER = Object.keys(CAMP_ORDER).sort((a, b) => CAMP_ORDER[a] - CAMP_ORDER[b])
-/** 已经出现在全景里的图层：建筑按建了几座，桃树、石碑和山顶的旗按剧情 */
+/** 这处地块眼下在不在图上：建筑按建了几座；地标按各自的条件（杏黄旗跟着忠义堂，没聚齐好汉时只有旗杆；桃树、石碑按剧情；断金亭一直在） */
+function ownerShown(s: GameState, owner: string): boolean {
+  if (owner === '*') return true
+  if (owner in LANDMARKS) return LANDMARKS[owner].shown(s)
+  const b = spotBuilding(owner)
+  return !!b && s.buildings[b] >= spotIndex(owner)
+}
+/** 已经出现在全景里的图层 */
 function sceneLayers(s: GameState): string[] {
-  return LAYER_ORDER.filter((id) => {
-    if (id === 'tree' || id === 'stele') return !!s.landmarks[id]
-    if (id === 'flag') return s.buildings.hall > 0
-    const b = spotBuilding(id)
-    return !!b && s.buildings[b] >= spotIndex(id)
-  })
+  return LAYER_ORDER.filter((id) => ownerShown(s, CAMP_OWNER[id]))
 }
 
 function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampArt; layers: string[]; s: GameState; badges?: boolean; picked?: string | null; pressed?: string | null; life?: boolean }) {
@@ -1597,15 +1597,22 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
     <>
       <img className="base" src={art.base} alt="" draggable={false} />
       {life && <CampWater />}
-      {/* 寨门建成后，山门外才停着船 */}
-      {life && layers.includes('gate') && <CampBoats />}
       {layers.map((id) => {
         if (!art.layout[id]) return null // 这一套全景还没画这座建筑
         const [x, y, w] = art.layout[id]
+        // 院地、道路、船和附属的小建筑：不能点。盖起一处时先铺地面和路（淡入），再立起建筑；附属建筑和船跟正身一起弹起来
+        if (id.includes('.')) {
+          const up = /\.[xb]\d+$/.test(id)
+          return (
+            <div key={id} className={up ? 'gnd up' : 'gnd'} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
+              <img src={art.layer[id]} alt="" draggable={false} />
+            </div>
+          )
+        }
         const job = JOB_OF[id]
         return (
           <div key={id} className={`bld b-${id}${id === picked ? ' sel' : ''}${id === pressed ? ' press' : ''}`} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
-            {/* 山顶的旗：聚齐好汉之前只有一根空杆 */}
+            {/* 堂前的旗：聚齐好汉之前只有一根空杆 */}
             <img src={art.layer[id === 'flag' && !flagRaised(s) ? 'pole' : id]} alt="" draggable={false} />
             {badges && job && s.jobs[job] > 0 && <i>{s.jobs[job]}</i>}
           </div>
@@ -1629,7 +1636,7 @@ function Scenery({ art, layers, s, badges, picked, pressed, life }: { art: CampA
 /** 上一次看全景时的倍数和位置：切到别的页再回来，画面还在原处 */
 let savedView: View | null = null
 /** 全景底图的像素宽度，用来算最大能放大到几倍 */
-const CAMP_IMAGE_WIDTH = 2048
+const CAMP_IMAGE_WIDTH = CAMP_SIZE[0]
 /** 全景每边藏起来的出血占画框宽/高的几成：拖过头最多只能拉开这么多，拉到图边为止 */
 const CAMP_BLEED = 0.02
 

@@ -307,8 +307,6 @@ export interface GameState {
   unrest: { hero: number; left: number; snap: string } | null
   /** 火并了：动手的人的名字。此时游戏停在这里，只能「惊醒」 */
   coup: string | null
-  /** 下一位好汉闻名来投的倒计时（秒，名望越高走得越快） */
-  fameTimer: number
   /** 玩家自己题的旗字（一到两个字），写在主城左上角的圆旗上；没题过就是空 */
   flagText?: string
   /** 扩建过的房屋到了几级；没写的是 1 级 */

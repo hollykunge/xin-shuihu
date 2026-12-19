@@ -1,10 +1,11 @@
 // 主线：好汉什么时候出现、怎么上山，照原著的回目来。
 // 六种上山的路数：随寨（开局就在）、打下一处归附、阵前擒将、路上撞见（见 events.ts 的 join）、派人去请（差事）、走投无路来投。
-// 还没做出地图的那些回目（清风寨、江州、大名府……）里的好汉不在这里，暂时仍旧「闻名来投」。
-import { addHeat, isAway, joinHero, party, say, sway } from './camp'
+// 还没写到的那几卷（江州、大名府……）里的好汉不在这里，眼下先不上山，等写到那一卷。
+import { addHeat, gain, isAway, joinHero, party, popCap, say, sway } from './camp'
+import { calendar } from './calendar'
 import { BALANCE, LOYALTY } from './data'
 import { coup } from './loyalty'
-import { note } from './estate'
+import { addGoodwill, deed, note } from './estate'
 import { HEROES, MAPS, SAGA_HEROES, WANTED } from './data'
 import type { GameState, Hero, Res } from './types'
 
@@ -20,6 +21,8 @@ export interface Arc {
   /** 应下之后的一段话 */
   after: string
   heroes: string[]
+  /** 这张卡配什么图（同山寨志的配图标识）；不填就画头一位上山的人 */
+  art?: string
   when: (s: GameState) => boolean
   /** 走投无路来投的可以不收；不填就是随寨、归附、擒将这类推不掉的 */
   optional?: true
@@ -37,6 +40,8 @@ export interface ArcChoice {
   label: string
   hint?: string
   cost?: Res
+  /** 这条路眼下走不走得通；不填就是走得通 */
+  can?: () => boolean
   run: () => string
 }
 
@@ -46,17 +51,110 @@ const arc = (id: string) => ARCS.find((a) => a.id === id)!
 export const ARC_RETRY = 600
 
 export const ARCS: Arc[] = [
+  // ---------- 卷一　立寨（第十一、十二回） ----------
   {
-    id: 'lizhai', title: '白衣秀士', heroes: ['duqian', 'songwan'], heat: 0, ok: '排定座次',
+    id: 'lizhai', title: '草厅三把椅子', heroes: ['duqian', 'songwan'], heat: 0,
     when: (s) => s.seized,
-    text: '寨子立起来了。跟你一同上山的杜迁坐了第二把交椅；没过几日，又来了个一般高大的汉子宋万，坐了第三把。\n\n两个人的武艺都只平常，你的更不必说。可三个人一条心，守着这八百里水泊，打家劫舍，也够过活了。',
-    after: '杜迁说："哥哥是读书人，凡事哥哥拿主意。"\n\n那时候，山上还没有一个本事比你大的人。',
+    text: '寨子立起来了。跟你一同上山的杜迁坐了第二把交椅；没过几日，又来了个一般高大的汉子宋万，坐了第三把。\n\n两个人的武艺都只平常，你的更不必说。可三个人一条心，守着这八百里水泊，打家劫舍，也够过活了。\n\n座次排定，头一件事是立规矩。山下的路上走的有客商，有官差，也有逃荒的穷人。杜迁、宋万都看着你。',
+    after: '',
+    choices: (s) => {
+      const tail = '\n\n杜迁说："哥哥是读书人，凡事哥哥拿主意。"\n\n那时候，山上还没有一个本事比你大的人。'
+      return [
+        {
+          label: '只取客商财帛，不许动穷苦人', hint: '民心 +5',
+          run: () => {
+            acceptArc(s, arc('lizhai'))
+            addGoodwill(s, 5)
+            note(s, '寨规', 'spare', '草厅上立规矩：只取客商财帛，不许动穷苦人。')
+            return `"过往客商，取他财帛。挑担的、逃荒的，一个不许动。"${tail}`
+          },
+        },
+        {
+          label: '客商留下买路钱，放人过去', hint: '商路 +8',
+          run: () => {
+            acceptArc(s, arc('lizhai'))
+            s.trade = Math.min(100, s.trade + 8)
+            note(s, '寨规', 'toll', '草厅上立规矩：客商留下买路钱，放人过去。')
+            return `"留下三成买路钱，保他平安过去。路上的人敢走，日日才有进账。"${tail}`
+          },
+        },
+        {
+          label: '过路的不论贫富，一概留下', hint: '钱帛 +15　民心 −5',
+          run: () => {
+            acceptArc(s, arc('lizhai'))
+            gain(s, { stone: 15 })
+            addGoodwill(s, -5)
+            note(s, '寨规', 'all', '草厅上立规矩：过路的不论贫富，一概留下。')
+            return `"山寨要养人，顾不得许多。有什么，劫什么。"${tail}`
+          },
+        },
+      ]
+    },
   },
   {
-    id: 'zhugui', title: '旱地忽律朱贵', heroes: ['zhugui'], heat: 0, ok: '叫他看店',
+    id: 'zhugui', title: '旱地忽律朱贵', heroes: ['zhugui'], heat: 0,
     when: (s) => s.buildings.array > 0,
-    text: '山下酒店挑起了酒旗。你叫沂州来的朱贵做掌柜，专一探听往来客商：有财帛的，报上山来；孤单客人，就在店里用蒙汗药麻翻。\n\n他把账本和一张鹊画弓摆在柜上。"有好汉来投，我放一枝响箭，船就从芦苇里划出来。"',
-    after: '朱贵把弓挂在了墙上。往后上山的人，都要先从他店里过。',
+    text: '山下酒店挑起了酒旗。掌柜是沂州来的朱贵，早年在江湖上做客，折了本钱，流落到这里。\n\n他问你这店怎么开。照江湖上的做法是黑店：有财帛的，报上山来；孤单客人，就在店里用蒙汗药麻翻。也可以正经卖酒，只探听消息，不害人性命。\n\n他把账本和一张鹊画弓摆在柜上。"哪一样开法都使得。山上要接人，我放一枝响箭，船就从芦苇里划出来。"',
+    after: '',
+    choices: (s) => [
+      {
+        label: '开黑店', hint: '钱帛 +25　民心 −4　风声 +3',
+        run: () => {
+          acceptArc(s, arc('zhugui'))
+          gain(s, { stone: 25 })
+          addGoodwill(s, -4)
+          addHeat(s, 3)
+          note(s, '酒店', 'black', '山下酒店开的是黑店，孤单客人用蒙汗药麻翻。')
+          return '朱贵点了点头，把一包蒙汗药收进了柜里。\n\n他把弓挂在了墙上。往后上山的人，都要先从他店里过。'
+        },
+      },
+      {
+        label: '开客栈，只探消息', hint: '商路 +8　民心 +3',
+        run: () => {
+          acceptArc(s, arc('zhugui'))
+          s.trade = Math.min(100, s.trade + 8)
+          addGoodwill(s, 3)
+          note(s, '酒店', 'inn', '山下酒店开的是客栈，只卖酒、探消息，不害人性命。')
+          return '朱贵看了你一眼，有些意外，没说什么。\n\n他把弓挂在了墙上。往后上山的人，都要先从他店里过。'
+        },
+      },
+    ],
+  },
+  {
+    id: 'fish', title: '水泊归谁', heroes: [], heat: 0, art: 'camp',
+    when: (s) => done(s, 'zhugui') && s.time - s.saga.zhugui >= 40,
+    text: '石碣村来了几个打鱼的，站在金沙滩上不敢近前，托小喽啰带话。\n\n梁山泊这一片水深，鱼也肥。从前他们年年进来下网；自从山寨立起来，没人敢来了，只能在石碣湖里打些小鱼，一家老小吃不饱。\n\n他们问：往后这泊子里，还许不许人打鱼？',
+    after: '',
+    choices: (s) => [
+      {
+        label: '不许。这泊子是山寨的', hint: '民心 −8',
+        run: () => {
+          acceptArc(s, arc('fish'))
+          addGoodwill(s, -8)
+          note(s, '渔户', 'ban', '石碣村的渔户来问，你不许外人进泊子打鱼。')
+          return '打鱼的回去了。\n\n后来有人听见，石碣村的酒店里有个汉子拍着桌子骂：那伙强人占了泊子，绝了我们的衣饭。'
+        },
+      },
+      {
+        label: '许，十条里抽一条', hint: '粮草 +30　民心 +2',
+        run: () => {
+          acceptArc(s, arc('fish'))
+          gain(s, { grain: 30 })
+          addGoodwill(s, 2)
+          note(s, '渔户', 'tithe', '石碣村的渔户来问，你许他们进泊子打鱼，十条里抽一条。')
+          return '打鱼的商量了一阵，应下了。头一回交上来的鱼，装了两大筐。\n\n石碣村的人说起梁山泊，口气松了些，也说不上亲近。'
+        },
+      },
+      {
+        label: '随便打，山寨不管', hint: '民心 +6',
+        run: () => {
+          acceptArc(s, arc('fish'))
+          addGoodwill(s, 6)
+          note(s, '渔户', 'free', '石碣村的渔户来问，你许他们随便进泊子打鱼，分文不取。')
+          return '打鱼的没想到是这句话，在滩上作了好几个揖。\n\n往后水面上有什么动静，常有渔船先摇过来报一声。'
+        },
+      },
+    ],
   },
   {
     id: 'linchong', title: '豹子头林冲', heroes: ['linchong'],
@@ -84,6 +182,16 @@ export const ARCS: Arc[] = [
         },
       },
       {
+        label: '把担心当面说破', hint: '林冲上山　人心 55　杜迁、宋万人心 −5',
+        run: () => {
+          acceptArc(s, arc('linchong'))
+          here(s, 'linchong')!.loyalty = 55
+          sway(['duqian', 'songwan'].flatMap((id) => here(s, id) ?? []), -5)
+          note(s, '林冲', 'frank', '林冲带着柴进的荐书上山，你把怕他的话当面说了，留他坐了第四把交椅。')
+          return '"教头的本事，我们三个加在一起也不及。留你，是怕江湖上说我容不得人；不敢留你，是怕这把交椅坐不稳。话说在前头，教头自己掂量。"\n\n厅上静了半晌。杜迁、宋万面面相觑，没料到你把这话说出了口。\n\n林冲起身叉手："头领肯说这一句，林冲便信得过。林冲只求一个安身的去处，别无他想。"'
+        },
+      },
+      {
         label: '送五十两银子，请他另投别处', cost: { stone: 5 }, hint: '全山人心 −5　他过些日子还会再来',
         run: () => {
           declineArc(s, arc('linchong'))
@@ -94,8 +202,195 @@ export const ARCS: Arc[] = [
     ],
   },
   {
+    id: 'guest', title: '柜上的账', heroes: [], heat: 0, art: 'hero:zhugui',
+    when: (s) => deed(s, '酒店') === 'black' && !!here(s, 'zhugui') && s.time - s.saga.zhugui >= 300,
+    text: '朱贵上山来，脸色不大好看。\n\n昨夜店里麻翻了一个孤单客人，搜包袱时翻出一角公文：是济州府差往郓城县下文书的公人。人还没醒，捆在后头的剥人凳上。\n\n"哥哥，这一个，怕是不该麻翻的。"',
+    after: '',
+    choices: (s) => [
+      {
+        label: '拿解药救醒，赔个不是，送他上路', hint: '风声 +5',
+        run: () => {
+          acceptArc(s, arc('guest'))
+          addHeat(s, 5)
+          note(s, '柜上', 'free', '朱贵麻翻了济州府的公人，你叫他救醒，送人上了路。')
+          return '公人醒过来，摸了摸包袱，一句话没说，走了。\n\n济州府知道了水泊对岸这家店是谁开的。'
+        },
+      },
+      {
+        label: '照店里的老规矩办', hint: '钱帛 +10　民心 −3',
+        run: () => {
+          acceptArc(s, arc('guest'))
+          gain(s, { stone: 10 })
+          addGoodwill(s, -3)
+          note(s, '柜上', 'kill', '朱贵麻翻了济州府的公人，你叫他照老规矩办了。')
+          return '朱贵没再说话，下山去了。\n\n那角公文没有送到郓城。过了些日子，济州府又差了一个人来，这回没在店里歇脚。'
+        },
+      },
+      {
+        label: '救醒他，使钱买他做个耳目', cost: { stone: 20 }, hint: '往后官兵来，消息早到一分钟',
+        run: () => {
+          acceptArc(s, arc('guest'))
+          note(s, '柜上', 'spy', '朱贵麻翻了济州府的公人，你使钱买下他，做了府里的耳目。')
+          return '公人醒过来，看了看桌上的银子，又看了看朱贵手边的刀，把银子收了。\n\n往后济州府里点兵，头一个知道的是朱贵的店。'
+        },
+      },
+    ],
+  },
+  {
+    id: 'letter', title: '林冲的家眷', heroes: [], heat: 0, art: 'hero:linchong',
+    when: (s) => {
+      const lin = here(s, 'linchong')
+      return !!lin && !lin.away && lin.loyalty >= 50 && s.time - (s.saga.linchong ?? s.time) >= 120 && !done(s, 'qixing')
+    },
+    text: '林冲来厅上找你，站了一会儿才开口。\n\n"小人自从上山，心里只挂着一件事。娘子还在东京岳丈张教头家里，高太尉的儿子不肯罢休。小人想搬取她上山。"\n\n这话他在心里搁了很久。先前不说，是不知道这山上能不能长住。',
+    after: '',
+    choices: (s) => [
+      {
+        label: '即刻派人去东京', cost: { stone: 10 }, hint: '林冲人心 +5　多一件差事：去东京接林娘子',
+        run: () => {
+          acceptArc(s, arc('letter'))
+          sway([here(s, 'linchong')!], 5)
+          note(s, '林娘子', 'send', '林冲想接家眷上山，你当即应了，派人去东京。')
+          return '"教头早该说。"你叫人取了盘缠。\n\n林冲写了书信，封好，在手里攥了半天才递过来。\n\n议事里多了一件差事：去东京接林娘子。'
+        },
+      },
+      {
+        label: '眼下寨子不稳，过些日子再说', hint: '林冲人心 −10',
+        run: () => {
+          acceptArc(s, arc('letter'))
+          sway([here(s, 'linchong')!], -10)
+          note(s, '林娘子', 'wait', '林冲想接家眷上山，你说过些日子再说。')
+          return '林冲说："头领说得是。"\n\n他再没有提过这件事。'
+        },
+      },
+    ],
+  },
+  {
+    id: 'wife', title: '林娘子上山', heroes: [], heat: 5, ok: '摆酒接风', art: 'hero:linchong',
+    when: (s) => done(s, 'errand:wife'),
+    text: '去东京的人回来了，带回来两乘轿子：林娘子、使女锦儿，还有岳丈张教头。\n\n高衙内逼亲逼得紧，娘子几回要寻短见，都叫锦儿拦下了。去的人说，再晚几个月，怕是接不着人了。',
+    after: '林冲在金沙滩上接着，半天说不出话。\n\n当晚他敬了你一碗酒，什么也没说。',
+    run: (s) => {
+      const lin = here(s, 'linchong')
+      if (lin) sway([lin], 30)
+      note(s, '林娘子', 'saved', '林娘子、张教头从东京接上了山。')
+    },
+  },
+  {
+    id: 'winter', title: '头一个冬天', heroes: [], heat: 0, art: 'camp',
+    when: (s) => calendar(s.time).season === 'winter',
+    text: '头一场雪下来，库里的粮比账上少得快。天冷，人吃得多，田里又没有收成。\n\n这天金沙滩上来了一群逃荒的，二三十口，老的小的都有。说是济州一带遭了灾，官府的赈粮没见着一粒。\n\n杜迁来问：收不收？',
+    after: '',
+    choices: (s) => {
+      const room = Math.max(0, popCap(s) - s.population)
+      const stay = Math.min(3, room)
+      return [
+        {
+          label: '开仓，都收下', cost: { grain: 40 }, hint: `${stay ? `流民 +${stay}　` : ''}民心 +6`,
+          run: () => {
+            acceptArc(s, arc('winter'))
+            s.population += stay
+            addGoodwill(s, 6)
+            note(s, '过冬', 'open', '头一个冬天，逃荒的人到了金沙滩，你开仓都收下了。')
+            return `粥棚搭在金沙滩上，烧了三天。${stay ? `有几家留了下来（流民 +${stay}）。` : '寨里住不下，'}余下的吃了几顿饱饭，开春前陆续走了。\n\n走的人把梁山泊三个字带到了很远的地方。`
+          },
+        },
+        {
+          label: '只留年轻力壮的', cost: { grain: 10 }, hint: `${room ? '流民 +1　' : ''}民心 −2`,
+          run: () => {
+            acceptArc(s, arc('winter'))
+            if (room) s.population++
+            addGoodwill(s, -2)
+            note(s, '过冬', 'pick', '头一个冬天，逃荒的人到了金沙滩，你只留下了年轻力壮的。')
+            return '挑出来的人上了船。余下的站在滩上，看着船划进芦苇里。\n\n有个老人朝山上望了很久，转身领着孩子走了。'
+          },
+        },
+        {
+          label: '一人给一升米，请他们往别处去', cost: { grain: 15 }, hint: '民心 +2',
+          run: () => {
+            acceptArc(s, arc('winter'))
+            addGoodwill(s, 2)
+            note(s, '过冬', 'alms', '头一个冬天，逃荒的人到了金沙滩，你一人给了一升米，请他们往别处去。')
+            return '米是宋万一升一升量出去的。领了米的人磕了头，沿着湖岸往南走了。\n\n库里的粮，还得撑到开春。'
+          },
+        },
+        {
+          label: '关了寨门', hint: '民心 −6',
+          run: () => {
+            acceptArc(s, arc('winter'))
+            addGoodwill(s, -6)
+            note(s, '过冬', 'shut', '头一个冬天，逃荒的人到了金沙滩，你关了寨门。')
+            return '渡船都收回了芦苇里。那群人在对岸等了两天，散了。\n\n雪化以后，有人在滩上拾到一只小孩的鞋。'
+          },
+        },
+      ]
+    },
+  },
+  {
+    id: 'ice', title: '湖面冻实了', heroes: [], heat: 0, art: 'camp',
+    when: (s) => { const c = calendar(s.time); return c.season === 'winter' && c.month >= 11 && s.heroes.length > 0 },
+    text: '冬月里连着冷了十几天，水泊冻实了。喽啰在冰上走了个来回，说过得去车马。\n\n这一泊水是山寨的城墙。往年官府没有船，只能在对岸看着；如今不用船了。朱贵店里传来消息：郓城县的县尉正在点土兵。',
+    after: '',
+    choices: (s) => [
+      {
+        label: '连夜凿冰', cost: { wood: 30 }, hint: '湖心凿开一道水沟，上头虚盖一层雪',
+        run: () => {
+          acceptArc(s, arc('ice'))
+          mark(s, 'ice:ready')
+          note(s, '冰', 'cut', '湖面冻实了，你叫人连夜在湖心凿开了一道水沟。')
+          return '全寨的人拿着镐头斧子上了冰。凿开的水沟有两丈宽，天亮前又结了一层薄冰，撒上雪，看不出来。'
+        },
+      },
+      {
+        label: '冰上堆柴草，等他们来了放火', cost: { wood: 15 }, hint: '民心 −3：要烧掉一片芦苇荡',
+        run: () => {
+          acceptArc(s, arc('ice'))
+          mark(s, 'ice:ready')
+          addGoodwill(s, -3)
+          note(s, '冰', 'fire', '湖面冻实了，你叫人在冰上堆了柴草，预备放火。')
+          return '柴草、芦苇捆子沿着金沙滩外的冰面堆了一圈，浇上了鱼油。\n\n那片芦苇荡是渔户冬天打柴的地方。'
+        },
+      },
+      {
+        label: '请渔户指路报信', hint: deed(s, '渔户') === 'ban' ? '你不许人家打鱼，没人肯来' : '哪里冰薄，打鱼的最清楚',
+        can: () => deed(s, '渔户') !== 'ban',
+        run: () => {
+          acceptArc(s, arc('ice'))
+          mark(s, 'ice:ready')
+          note(s, '冰', 'fisher', '湖面冻实了，石碣村的渔户来指了哪里冰薄。')
+          return '石碣村来了两个老渔户，在冰上走了半日，拿鱼叉一处一处戳给你看：这里底下有暗流，冻不实；那里是泉眼。\n\n他们说，土兵从对岸一动身，村里就有人来报。'
+        },
+      },
+      {
+        label: '使钱叫县尉回去', cost: { stone: 40 }, hint: '这一仗不用打了',
+        run: () => {
+          acceptArc(s, arc('ice'))
+          mark(s, 'camp:ice')
+          note(s, '冰', 'bribe', '湖面冻实了，你使钱买退了郓城县的土兵。')
+          return '银子是朱贵托人送进县衙后门的。\n\n县尉带着土兵在湖边站了一个时辰，回去报了个"冰薄难行"。这个冬天他没有再来。'
+        },
+      },
+      {
+        label: '不必预备，来了再打',
+        run: () => {
+          acceptArc(s, arc('ice'))
+          note(s, '冰', 'none', '湖面冻实了，你没有另作预备。')
+          return '你叫人把山门守紧。\n\n冰面上一马平川，没有一处可以藏人。'
+        },
+      },
+    ],
+  },
+  // ---------- 卷二　生辰纲（第十四至二十回） ----------
+  {
     id: 'qixing', title: '晁盖七人来投', heroes: ['chaogai', 'wuyong', 'gongsunsheng', 'liutang', 'ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi'], heat: 35,
-    when: (s) => s.buildings.hall > 0,
+    when: (s) => done(s, 'vol1') && s.buildings.hall > 0,
+    // 阮家兄弟是石碣村打鱼的：当初泊子里许不许人下网，他们记着
+    run: (s) => {
+      const ruan = ['ruanxiaoer', 'ruanxiaowu', 'ruanxiaoqi'].flatMap((id) => here(s, id) ?? [])
+      const fish = deed(s, '渔户')
+      if (fish === 'ban') { sway(ruan, -15); say(s, '阮家兄弟还记着：当初这泊子里不许他们下网（人心 −15）。') }
+      if (fish === 'free') { sway(ruan, 10); say(s, '阮家兄弟还记着：当初这泊子许他们随便下网（人心 +10）。') }
+    },
     text: '济州来了七个人，为头的是东溪村的晁保正，后面跟着教书的吴用、会法术的公孙胜、赤发鬼刘唐、石碣村打鱼的阮家三兄弟。\n\n他们在黄泥冈上劫了蔡太师十万贯生辰纲，事发了，济州府正在拿人。\n\n筵席上，七个人说起路上的事，林冲听得眼睛发亮。你越听越心惊：这一伙人的本事和名头，哪一个都在你之上。\n\n酒吃到一半，该你说话了。',
     after: '',
     choices: (s) => {
@@ -142,6 +437,17 @@ export const ARCS: Arc[] = [
     when: (s) => done(s, 'errand:jail'),
     text: '白胜是叫人背上山的，两条腿在牢里打坏了。他不敢进厅，跪在门外。\n\n"是我供出来的，"他说，"打不过了。"',
     after: '你叫人扶他起来。"换了我，也未必扛得住。"\n\n他哭了一场，后来养好了腿，做了山寨的探子。',
+  },
+  {
+    id: 'late', title: '东京来信', heroes: [], heat: 0, ok: '陪他坐一夜', art: 'hero:linchong',
+    when: (s) => done(s, 'qixing') && !!here(s, 'linchong') && deed(s, '林娘子') !== 'send' && deed(s, '林娘子') !== 'saved' && s.time - s.saga.qixing >= 120,
+    text: '林冲到底派了人去东京搬取家眷。两个月后，去的人回来了。\n\n娘子被高太尉威逼亲事，半年前已经自缢死了。张教头半月前也染病身故。只剩下使女锦儿，招了女婿在家过活。',
+    after: '林冲听完，潸然泪下。从此他心里再没有牵挂。',
+    run: (s) => {
+      const lin = here(s, 'linchong')
+      if (lin && deed(s, '林娘子') === 'wait') { sway([lin], -15); say(s, '林冲没有提你当初说的"过些日子"（人心 −15）。') }
+      note(s, '林娘子', 'late', '林冲派人去东京接家眷，娘子半年前已经自缢。')
+    },
   },
   {
     id: 'yangxiong', title: '杨雄石秀来投', heroes: ['yangxiong', 'shixiu'], heat: 10, ok: '收下，发兵祝家庄',
@@ -249,11 +555,19 @@ export function declineArc(s: GameState, a: Arc) {
   sway(s.heroes, -LOYALTY.turnedAway)
 }
 
+// ---------- 卷的节点 ----------
+
+/** 卷一要办完的几幕（林冲那一幕另算：留下、打发都作数） */
+const VOL1 = ['lizhai', 'zhugui', 'fish']
+
+/** 卷一「立寨」过了没有。过了，卷二晁盖那伙人才会来 */
+export const volumeOneDone = (s: GameState) => done(s, 'vol1')
+
 // ---------- 旧存档对上主线 ----------
 
 /** 打下了这一处，这几幕就都过去了 */
 const PAST: Record<string, string[]> = {
-  altar: ['lizhai', 'zhugui', 'linchong', 'qixing', 'yangxiong', 'dengzhou'],
+  altar: ['lizhai', 'zhugui', 'fish', 'linchong', 'qixing', 'yangxiong', 'dengzhou'],
   valley: ['zhujia', 'leave', 'back'],
   backhill: ['chaijin', 'xuning', 'lingzhen', 'sanshan'],
 }
@@ -401,6 +715,11 @@ export interface Errand {
 
 export const ERRANDS: Errand[] = [
   {
+    id: 'wife', title: '去东京接林娘子', seconds: 300,
+    open: (s) => deed(s, '林娘子') === 'send',
+    text: '林娘子还在东京岳丈张教头家里，高衙内不肯罢休。带上林冲的书信，把一家人悄悄接出城。',
+  },
+  {
     id: 'jail', title: '去济州大牢救白胜', seconds: 180,
     open: (s) => done(s, 'camp:hetao'),
     text: '白胜还押在济州大牢里。使些钱买通牢子，趁夜把人背出来。',
@@ -447,6 +766,13 @@ export function startErrand(s: GameState, id: string, heroId: number): boolean {
 
 /** 每秒调用：差事办完了就记一笔（倒计时在 camp.tick 里走，离线也算） */
 export function sagaTick(s: GameState) {
+  // 卷一的节点：寨规立了、店开了、泊子有了说法、林冲的事拿了主意（留下，或者打发过一回）
+  if (!done(s, 'vol1') && VOL1.every((id) => done(s, id)) && (done(s, 'linchong') || done(s, 'no:linchong'))) {
+    mark(s, 'vol1')
+    say(s, '卷一「立寨」到这里。往后来的人，名头一个比一个大。')
+  }
+  // 卷一加了「水泊归谁」之前的存档：晁盖都上了山，这件事就算过去了
+  if (done(s, 'qixing')) { s.saga.fish ??= s.saga.qixing; s.saga.vol1 ??= s.saga.qixing }
   for (const r of s.errands.filter((x) => x.left <= 0)) {
     const h = s.heroes.find((x) => x.id === r.hero)
     mark(s, `errand:${r.id}`)
@@ -473,6 +799,7 @@ export function agenda(s: GameState): string[] {
   }
   if (out.length) return out
   const steps: [boolean, string][] = [
+    [s.buildings.array < 1, '在水泊对岸开一家酒店，山上要有个耳目。'],
     [s.buildings.hall < 1, '把聚义厅立起来，山寨才像个山寨。'],
     [s.buildings.gate < 1, '修起山门和渡船，才下得了山。'],
     [!s.mapsCleared.altar, '祝家庄扣着时迁，扬言要踏平梁山泊。'],
