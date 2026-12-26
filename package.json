@@ -1,5 +1,6 @@
 {
-  "name": "sanguo",
+  "name": "xin-shuihu",
+  "description": "《新水浒》是一款改编自《水浒传》的放置经营 RPG。你是梁山寨主王伦，筹粮筑寨，招揽好汉，抵御官军。林冲雪夜来投，你会请他坐第四把交椅，还是要他先纳投名状？",
   "private": true,
   "version": "0.0.0",
   "type": "module",
